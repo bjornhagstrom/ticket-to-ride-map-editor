@@ -82,14 +82,6 @@ export function MapEditor() {
   // The route just drawn, with − and + on the map (and digit keys) to set its wagon spaces at once.
   const [justDrawn, setJustDrawn] = useState<string | null>(null);
   const justDrawnRoute = justDrawn && tool === "route" ? data.routes.find((route) => route.id === justDrawn) : undefined;
-  // Where its − and + go: above the middle of the route as drawn.
-  const chipAt = (() => {
-    if (!justDrawnRoute) return null;
-    const points = pointsFor(data, justDrawnRoute);
-    if (points.length < 2) return null;
-    const middle = points.length === 2 ? { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 } : points[Math.floor(points.length / 2)];
-    return { x: middle.x, y: Math.max(24, middle.y - 30) };
-  })();
   const [routeCurved, setRouteCurved] = useState(true);
   const [routeLineStyle, setRouteLineStyle] = useState<string | undefined>(undefined);
   const [stopSymbol, setStopSymbol] = useState<StopSymbol>("none");
@@ -405,6 +397,26 @@ export function MapEditor() {
   // The board as it lies or stands; wagons are always measured against the lying board's width, the
   // same number of millimetres per map unit either way.
   const format = boardOf(data);
+  // The same box for a route being edited: the selected one in Select & move. It goes with the selection.
+  const editedRoute = tool === "select" && selectedRoute ? data.routes.find((route) => route.id === selectedRoute) : undefined;
+  const chipRoute = justDrawnRoute ?? editedRoute;
+  // Where its − and + go. A route just drawn: above the middle of the route. A route being edited has + and bend handles on one side of
+  // each stretch, so the box goes on the other side of its middle stretch, far enough out to clear the line.
+  const chipAt = (() => {
+    if (!chipRoute) return null;
+    const points = pointsFor(data, chipRoute);
+    if (points.length < 2) return null;
+    if (justDrawnRoute) {
+      const middle = points.length === 2 ? { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 } : points[Math.floor(points.length / 2)];
+      return { x: middle.x, y: Math.max(24, middle.y - 30) };
+    }
+    const index = Math.floor((points.length - 1) / 2), from = points[index], to = points[index + 1];
+    const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1;
+    const normal = { x: dy / length, y: -dx / length };
+    const reach = 58 * Math.abs(normal.x) + 17 * Math.abs(normal.y) + 26;
+    const x = (from.x + to.x) / 2 + normal.x * reach, y = (from.y + to.y) / 2 + normal.y * reach;
+    return { x: Math.max(62, Math.min(format.width - 62, x)), y: Math.max(24, Math.min(format.height - 24, y)) };
+  })();
   const holdSaveRef = useRef(false);
   // Tickets that name stops an import replaced, waiting for the person to say what became of them.
   const [rebind, setRebind] = useState<{ groups: RebindGroup[]; ticketIds: Set<string>; stopKey: string; choices: Map<string, string | null> } | null>(null);
@@ -1141,8 +1153,8 @@ export function MapEditor() {
   const lockAllNames = (locked: boolean) => change((draft) => { for (const stop of draft.stops) stop.labelLocked = locked || undefined; return draft; });
   const insertRouteBend = (routeId: string, index: number, point: Point) => change((draft) => { for (const route of bendTargets(draft, routeId)) { const points = [...(route.points ?? [])]; points.splice(index, 0, { ...point }); route.points = points; } return draft; });
   const removeRouteBend = (routeId: string, index: number) => change((draft) => { for (const route of bendTargets(draft, routeId)) { if (!route.points) continue; const points = route.points.filter((_, item) => item !== index); route.points = points.length ? points : undefined; } return draft; });
-  const fewerWagons = () => { if (justDrawnRoute && justDrawnRoute.length > 1) setLengthOf(justDrawnRoute.id, justDrawnRoute.length - 1); };
-  const moreWagons = () => { if (justDrawnRoute) setLengthOf(justDrawnRoute.id, justDrawnRoute.length + 1); };
+  const fewerWagons = () => { if (chipRoute && chipRoute.length > 1) setLengthOf(chipRoute.id, chipRoute.length - 1); };
+  const moreWagons = () => { if (chipRoute) setLengthOf(chipRoute.id, chipRoute.length + 1); };
   const addSuggestedRoute = (suggestion: RouteSuggestion) => change((draft) => { draft.routes.push({ id: `r-${Date.now()}`, a: suggestion.a, b: suggestion.b, length: suggestion.suggestedLength, type: routeType, color: suggestion.suggestedColor }); return draft; });
   const openStyles = (target: StyleTarget) => { setStyleTarget(target); setShowStyles(true); };
   // The number for this print or export: the same if nothing changed since the last one, the next if
@@ -1447,13 +1459,13 @@ export function MapEditor() {
         {hint && hint.atTop && <MapHint atTop title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}
         <svg className={cn("map-canvas", format.orientation === "portrait" && "standing", `tool-${tool}`, drawingId && "is-editing", hasMarks && "has-marks", rulesPicking && "picking-rules")} style={{ aspectRatio: `${format.width} / ${format.height}` }} viewBox={`0 0 ${format.width} ${format.height}`} onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={stopDragging} onPointerCancel={stopDragging}>
           <MapArtwork data={data} tool={tool} highlightRoutes={highlightRoutes} scaleWidthMm={scaleWidthMm} selectedRoute={selectedRoute} selectedStop={selectedStop} selectedBackground={selectedBackground} imageSelected={imageSelected} selectedNote={selectedNote} bottleneckRoutes={showAnalysis ? bottleneckRoutes : undefined} pendingStop={pendingStop} pickTo={pickTo} previewRoutes={balanceRoutes ?? pinnedRoutes ?? (showCrossings ? crossingRoutes : preview?.routes)} crossingMarks={showCrossings ? crossings.map(({ at }) => at) : undefined} previewStop={balanceStop ?? pin?.stop ?? null} previewLabel={preview?.label ?? null} onStopHover={setHoveredStop} draft={{ type: backgroundType === "line" ? "line" : "area", points: draftPoints, fill: backgroundFill, stroke: backgroundStroke, dots: backgroundType !== "rectangle" && backgroundType !== "circle" }} onRoute={(id) => { setSelectedRoute(id); setSelectedStop(null); setSelectedBackground(null); setSelectedNote(null); leaveDrawTool(); }} onRouteSlot={toggleLocomotiveSlot} onRouteBendInsert={insertRouteBend} onRouteBendRemove={removeRouteBend} onStop={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (tool === "select" && (shiftHeld || !stopById(data, id)?.locked)) { beginDrag(); dragStopRef.current = id; } }} onWaypoint={(routeId, index, grabOffset) => { beginDrag(); dragWaypointRef.current = { routeId, index, grabOffset }; }} onBackground={(id) => { setSelectedBackground(id); setSelectedRoute(null); setSelectedStop(null); setSelectedNote(null); leaveDrawTool(); }} onBackgroundPoint={(shapeId, index) => { beginDrag(); dragBackgroundPointRef.current = { shapeId, index }; setActivePoint({ shapeId, index }); }} activePoint={activePoint} onBackgroundPointRemove={removeBackgroundPoint} editingBackground={tool === "background" ? drawingId : null} onBackgroundEdit={editBackgroundShape} onBackgroundLabel={(shapeId) => { beginDrag(); dragBackgroundLabelRef.current = shapeId; }} onBackgroundMove={(shapeId, clientX, clientY) => startShapeMove(shapeId, clientX, clientY)} onImageSelect={chooseImage} onImageMove={(point) => { chooseImage(); const img = data.backgroundImage; if (img) { beginDrag(); dragImageRef.current = { mode: "move", offsetX: point.x - img.x, offsetY: point.y - img.y }; } }} onImageScale={() => { beginDrag(); dragImageRef.current = { mode: "scale" }; }} onImageRotate={() => { beginDrag(); dragImageRef.current = { mode: "rotate" }; }} suggestionPreview={hoveredSuggestion ? (() => { const a = stopById(data, hoveredSuggestion.a), b = stopById(data, hoveredSuggestion.b); return a && b ? { a, b } : undefined; })() : undefined} onStopLabel={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (shiftHeld || !stopById(data, id)?.labelLocked) { beginDrag(); dragStopLabelRef.current = id; } }} onNoteSelect={chooseNote} onNoteMove={(id, point) => { chooseNote(id); const note = data.notes.find((item) => item.id === id); if (note) { beginDrag(); dragNoteRef.current = { id, mode: "move", offsetX: point.x - note.x, offsetY: point.y - note.y }; } }} onNoteResize={(id) => { beginDrag(); dragNoteRef.current = { id, mode: "resize" }; }} onNoteToggle={(id) => change((draft) => { const note = draft.notes.find((item) => item.id === id); if (note) note.collapsed = !note.collapsed || undefined; return draft; })} />
-          {/* The route just drawn: − and + to set its wagon spaces without leaving the Draw route tool. */}
-          {chipAt && justDrawnRoute && <g className="length-chip" transform={`translate(${chipAt.x},${chipAt.y})`} onPointerDown={(event) => event.stopPropagation()}>
+          {/* The route just drawn, or the one being edited: − and + to set its wagon spaces. */}
+          {chipAt && chipRoute && <g className="length-chip" transform={`translate(${chipAt.x},${chipAt.y})`} onPointerDown={(event) => event.stopPropagation()}>
             <rect x={-58} y={-17} width={116} height={34} rx={17} />
-            <g role="button" aria-label="Fewer wagon spaces" aria-disabled={justDrawnRoute.length <= 1} className="length-chip-button" transform="translate(-39,0)" onClick={fewerWagons}><circle r={13} /><text y={5}>−</text></g>
-            <text className="length-chip-count" y={6}>{justDrawnRoute.length}</text>
+            <g role="button" aria-label="Fewer wagon spaces" aria-disabled={chipRoute.length <= 1} className="length-chip-button" transform="translate(-39,0)" onClick={fewerWagons}><circle r={13} /><text y={5}>−</text></g>
+            <text className="length-chip-count" y={6}>{chipRoute.length}</text>
             <g role="button" aria-label="More wagon spaces" className="length-chip-button" transform="translate(39,0)" onClick={moreWagons}><circle r={13} /><text y={5}>+</text></g>
-            <title>Wagon spaces on the route just drawn: − and +, or a digit key. Esc puts this away.</title>
+            <title>{justDrawnRoute ? "Wagon spaces on the route just drawn: − and +, or a digit key. Esc puts this away." : "Wagon spaces on the selected route: − and +."}</title>
           </g>}
         </svg>
         {hint && !hint.atTop && <MapHint atTop={false} title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}

@@ -6185,6 +6185,29 @@ const sectionStart = (n) => {
     const edit3 = await shapeNow();
     check("and Undo again takes back the whole move in one step", Math.abs(edit3.x - edit0.x) < 1 && Math.abs(edit3.y - edit0.y) < 1, JSON.stringify(edit3));
     await sh.context().close();
+    // 3. The box for the wagon spaces comes up when a route is edited, beside the + and the diamond that bend it, not over them.
+    const rt = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    rt.on("pageerror", (e) => errors.push(String(e)));
+    await rt.goto(BASE, { waitUntil: "networkidle" });
+    await rt.getByRole("button", { name: "Load the example map" }).click(); await rt.waitForTimeout(500);
+    check("with no route selected there is no box for wagon spaces", (await rt.locator(".length-chip").count()) === 0);
+    const lengthOfFirst = () => rt.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).routes[0].length);
+    const hitBox = await rt.locator(".route-hit").first().boundingBox();
+    await rt.locator(".route-hit").first().click({ force: true, position: { x: hitBox.width / 2, y: hitBox.height / 2 } }); await rt.waitForTimeout(400);
+    const selectedLen = await rt.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); return m.routes.map((r) => r.length); });
+    const chipText = async () => ((await rt.locator(".length-chip-count").textContent().catch(() => "")) || "").trim();
+    check("with a route selected the box for wagon spaces shows its number", (await rt.locator(".length-chip").count()) === 1 && selectedLen.some((n) => String(n) === "") === false && /^\d+$/.test(await chipText()), await chipText());
+    const clash = await rt.evaluate(() => { const chip = document.querySelector(".length-chip rect").getBoundingClientRect(); const over = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; return [...document.querySelectorAll(".bend-insert-handle, .waypoint-handle")].filter((h) => over(chip, h.getBoundingClientRect())).length; });
+    check("the box sits beside the + and the bend handles, not over any of them", clash === 0, String(clash));
+    const before3 = await chipText();
+    await rt.locator('[aria-label="More wagon spaces"]').click(); await rt.waitForTimeout(300);
+    check("+ gives the route one more wagon space, and the box follows", Number(await chipText()) === Number(before3) + 1, `${before3} then ${await chipText()}`);
+    await rt.locator('[aria-label="Fewer wagon spaces"]').click(); await rt.locator('[aria-label="Fewer wagon spaces"]').click(); await rt.waitForTimeout(300);
+    check("− takes one away, down to 1 at the least", Number(await chipText()) === Number(before3) - 1 || Number(before3) === 1, await chipText());
+    const corner = await rt.evaluate(() => { const r = document.querySelector(".map-canvas").getBoundingClientRect(); return { x: r.right - 12, y: r.bottom - 12 }; });
+    await rt.mouse.click(corner.x, corner.y); await rt.waitForTimeout(300);
+    check("when the route is let go of (a click on the empty board) the box goes", (await rt.locator(".length-chip").count()) === 0);
+    await rt.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;
