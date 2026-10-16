@@ -6156,6 +6156,35 @@ const sectionStart = (n) => {
     check("saved with the box empty, the deck is named by the hint", deckNames.some((n) => n.startsWith(hint)), deckNames.join(" | "));
     await sm.keyboard.press("Escape"); await sm.waitForTimeout(300);
     await sm.context().close();
+    // 2. Draw background: a press on the shape being edited and a drag moves it, without Shift; a press and a release without a drag puts in a point.
+    const sh = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    sh.on("pageerror", (e) => errors.push(String(e)));
+    await sh.goto(BASE, { waitUntil: "networkidle" });
+    await sh.getByRole("button", { name: "Start with a blank map" }).click(); await sh.waitForTimeout(500);
+    if (await sh.locator('[role="dialog"]').count()) { await sh.keyboard.press("Escape"); await sh.waitForTimeout(300); }
+    await sh.getByRole("button", { name: /Draw background/ }).click(); await sh.waitForTimeout(200);
+    await sh.locator(".background-tools select").selectOption({ label: "Rectangle" });
+    const rc = await sh.evaluate(() => { const r = document.querySelector(".map-canvas").getBoundingClientRect(); return { x: r.left + r.width * 0.2, y: r.top + r.height * 0.3, x2: r.left + r.width * 0.5, y2: r.top + r.height * 0.6 }; });
+    await sh.mouse.move(rc.x, rc.y); await sh.mouse.down(); await sh.mouse.move(rc.x2, rc.y2, { steps: 5 }); await sh.mouse.up(); await sh.waitForTimeout(400);
+    const shapeNow = () => sh.evaluate(() => { const b = JSON.parse(localStorage.getItem("ttr-map")).background; return { n: b.length, points: b[0].points.length, x: Math.min(...b[0].points.map((q) => q.x)), y: Math.min(...b[0].points.map((q) => q.y)) }; });
+    // Off the middle, where the handle of the shape's name sits, and off the corners.
+    const mid = { x: rc.x + (rc.x2 - rc.x) * 0.3, y: rc.y + (rc.y2 - rc.y) * 0.3 };
+    await sh.mouse.click(mid.x, mid.y); await sh.waitForTimeout(300);
+    const edit0 = await shapeNow();
+    check("a click on a shape makes it the one being edited, and adds no point", edit0.n === 1 && edit0.points === 4, JSON.stringify(edit0));
+    await sh.mouse.move(mid.x, mid.y); await sh.mouse.down(); await sh.mouse.move(mid.x + 90, mid.y + 60, { steps: 8 }); await sh.mouse.up(); await sh.waitForTimeout(400);
+    const edit1 = await shapeNow();
+    check("a press on the shape being edited and a drag moves it, without Shift, and puts in no point", edit1.points === 4 && edit1.x > edit0.x + 20 && edit1.y > edit0.y + 20, `${JSON.stringify(edit0)} then ${JSON.stringify(edit1)}`);
+    const mid2 = { x: mid.x + 90, y: mid.y + 60 };
+    await sh.mouse.move(mid2.x, mid2.y); await sh.mouse.down(); await sh.mouse.up(); await sh.waitForTimeout(400);
+    const edit2 = await shapeNow();
+    check("a press and a release without a drag puts in a point, and moves nothing", edit2.points === 5 && Math.abs(edit2.x - edit1.x) < 1 && Math.abs(edit2.y - edit1.y) < 1, JSON.stringify(edit2));
+    await sh.keyboard.press("Control+z"); await sh.waitForTimeout(300);
+    check("Undo takes back the point only", (await shapeNow()).points === 4);
+    await sh.keyboard.press("Control+z"); await sh.waitForTimeout(300);
+    const edit3 = await shapeNow();
+    check("and Undo again takes back the whole move in one step", Math.abs(edit3.x - edit0.x) < 1 && Math.abs(edit3.y - edit0.y) < 1, JSON.stringify(edit3));
+    await sh.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;
