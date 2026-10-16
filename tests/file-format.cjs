@@ -212,6 +212,13 @@ check("a name from a script that has no such letters is called map as before", s
   check("the default name for a new deck is the same shape", storage.defaultDeckName("My map", new Date(2026, 9, 15, 21, 40)) === "My map 2026-10-15 21:40", storage.defaultDeckName("My map", new Date(2026, 9, 15, 21, 40)));
 }
 
+// A note that was folded is folded when the map is opened again, from a file too (the owner, 2026-10-15).
+{
+  const folded = { ...sample, notes: sample.notes.map((note) => ({ ...note, collapsed: true })) };
+  const back = storage.normalizeMap(storage.readMapFile(JSON.parse(JSON.stringify(storage.writeMapFile("map", storage.mapPayload(folded), folded)))).payload);
+  check("a folded note is still folded after a round trip through a map file", back.notes.length > 0 && back.notes.every((note) => note.collapsed === true), JSON.stringify(back.notes.map((n) => n.collapsed)));
+}
+
 console.log("PASS:"); ok.forEach((line) => console.log("  ✓ " + line));
 if (bad.length) { console.log("FAIL:"); bad.forEach((line) => console.log("  ✗ " + line)); }
 console.log(`\n${ok.length} passed, ${bad.length} failed`);
