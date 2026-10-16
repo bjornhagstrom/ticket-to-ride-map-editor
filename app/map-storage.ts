@@ -580,6 +580,11 @@ export function formatStampLabel(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** The name a deck gets when the person gives none: the map's name, the date and the time. */
+export function defaultDeckName(mapName: string, date: Date = new Date()): string {
+  return `${mapName.trim() || "Map"} ${formatStampLabel(date)}`;
+}
+
 // Imported sets always arrive as new sets with fresh ids, so an import can never quietly overwrite
 // a deck that is being compared against it. A map always has at least one deck already, so every
 // imported deck is stamped with the moment it arrived and can be told apart from the rest.
@@ -599,7 +604,8 @@ export function normalizeTicketFile(value: unknown, data: MapData): { sets: Tick
   const stamp = Date.now();
   const setIdMap = new Map<string, string>();
   const sets = incomingSets.map((set, index) => {
-    let label = `${String(set.label ?? "Imported deck").trim() || "Imported deck"} · ${arrived}`;
+    const named = typeof set.label === "string" ? set.label.trim() : "";
+    let label = named ? `${named} · ${arrived}` : defaultDeckName(data.name);
     // Two decks in one file can share a name, and two imports can land in the same minute.
     if (usedLabels.has(label.toLowerCase())) { let attempt = 2; while (usedLabels.has(`${label} ${attempt}`.toLowerCase())) attempt += 1; label = `${label} ${attempt}`; }
     usedLabels.add(label.toLowerCase());

@@ -4,6 +4,12 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## Unreleased
+
+Changes since the last release, to go into the next version.
+
+- Save as a new deck in Build a full deck of tickets works with the name box left empty: the box shows, in grey, the map's name, the date and the time, and the deck gets that name; a deck that arrives from a ticket file with no name gets it too.
+
 ## 1.7.1 · 2026-10-16
 
 **Version 1.7.1: fixes after a user test**

@@ -1560,10 +1560,10 @@ const sectionStart = (n) => {
   check("Shuffle, replace and save-as-new are offered", await page.locator(".suggest-dialog").getByRole("button", { name: "Shuffle" }).isVisible() && await page.locator(".suggest-dialog").getByRole("button", { name: /^Replace/ }).isVisible() && await page.locator(".suggest-dialog").getByRole("button", { name: /Save as a new deck/ }).isVisible());
   check("and shows the official range beside each measure", suggestRows.some((row) => /official/.test(row[3])), suggestRows[2].join(" | "));
   // A suggestion goes either into a deck you name yourself or over the one you are in.
-  check("a new deck cannot be saved without a name", await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled());
+  check("a new deck can be saved with the name box empty: the box shows, in grey, the map's name, the date and the time", !(await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled()) && (await page.locator("#suggest-name").inputValue()) === "" && /^.+ \d{4}-\d\d-\d\d \d\d:\d\d$/.test((await page.locator("#suggest-name").getAttribute("placeholder")) || ""), (await page.locator("#suggest-name").getAttribute("placeholder")) || "");
   await page.locator("#suggest-name").fill("Trial deck");
   await page.waitForTimeout(300);
-  check("and can once it has one", !(await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled()));
+  check("and still can once it has one", !(await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled()));
   check("replacing names the deck it would overwrite", /Replace/.test(await page.getByRole("button", { name: /^Replace/ }).textContent()), await page.getByRole("button", { name: /^Replace/ }).textContent());
   await page.getByRole("button", { name: /Save as a new deck/ }).click();
   await page.waitForTimeout(1000);
@@ -6136,6 +6136,26 @@ const sectionStart = (n) => {
       check("on a phone no cell of the print table runs over its edge", overflowing === 0, String(overflowing));
       await ph.context().close();
     }
+  }
+
+  // 83. Four small things the owner asked for on 2026-10-15 (a deck named by default, drag to move a shape, the wagons box on a route being edited, notes that stay folded).
+  if (wants(83)) {
+  sectionStart(83);
+    const sm = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    sm.on("pageerror", (e) => errors.push(String(e)));
+    await sm.goto(BASE, { waitUntil: "networkidle" });
+    await sm.getByRole("button", { name: "Load the example map" }).click(); await sm.waitForTimeout(500);
+    // 1. A deck from Build a full deck of tickets needs no name.
+    await sm.getByRole("button", { name: "Tickets", exact: true }).click(); await sm.waitForTimeout(400);
+    await sm.getByRole("button", { name: /Add a deck/ }).click(); await sm.waitForTimeout(250);
+    await sm.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click(); await sm.waitForSelector(".suggest-dialog", { timeout: 20000 }); await sm.waitForTimeout(600);
+    const hint = (await sm.locator("#suggest-name").getAttribute("placeholder")) || "";
+    check("the name box for a new deck shows the map's name, the date and the time as a hint, and is empty", /^Example map \d{4}-\d\d-\d\d \d\d:\d\d$/.test(hint) && (await sm.locator("#suggest-name").inputValue()) === "", hint);
+    await sm.getByRole("button", { name: /Save as a new deck/ }).click(); await sm.waitForTimeout(1200);
+    const deckNames = await sm.locator("#ticket-set option").allTextContents();
+    check("saved with the box empty, the deck is named by the hint", deckNames.some((n) => n.startsWith(hint)), deckNames.join(" | "));
+    await sm.keyboard.press("Escape"); await sm.waitForTimeout(300);
+    await sm.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

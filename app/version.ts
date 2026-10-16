@@ -10,6 +10,7 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "Save as a new deck in Build a full deck of tickets works with the name box left empty: the box shows, in grey, the map's name, the date and the time, and the deck gets that name; a deck that arrives from a ticket file with no name gets it too.",
 ];
 
 export const RELEASES: Release[] = [

@@ -200,6 +200,18 @@ check("other letters of the alphabets around do too: ø, æ, ß, é, ñ, ł", st
 check("a name with nothing to keep is called map, and hyphens are not left at the ends", storage.fileNameBase("???") === "map" && storage.fileNameBase("  (Test) ") === "test" && storage.fileNameBase("") === "map");
 check("a name from a script that has no such letters is called map as before", storage.fileNameBase("地図") === "map");
 
+// A deck that arrives with no name of its own is named after the map, the date and the time (the owner, 2026-10-15).
+{
+  const stamp = /\d{4}-\d\d-\d\d \d\d:\d\d$/;
+  const arrived = storage.normalizeTicketFile({ sets: [{ id: "x" }], tickets: [] }, sample).sets[0].label;
+  check("a deck with no name takes the map's name, the date and the time", arrived.startsWith(sample.name + " ") && stamp.test(arrived), arrived);
+  const blank = storage.normalizeTicketFile({ sets: [{ id: "x", label: "   " }], tickets: [] }, sample).sets[0].label;
+  check("and so does one whose name is only spaces", blank.startsWith(sample.name + " ") && stamp.test(blank), blank);
+  const named = storage.normalizeTicketFile({ sets: [{ id: "x", label: "Long journeys" }], tickets: [] }, sample).sets[0].label;
+  check("a deck with a name keeps it, with the moment it arrived", named.startsWith("Long journeys · ") && stamp.test(named), named);
+  check("the default name for a new deck is the same shape", storage.defaultDeckName("My map", new Date(2026, 9, 15, 21, 40)) === "My map 2026-10-15 21:40", storage.defaultDeckName("My map", new Date(2026, 9, 15, 21, 40)));
+}
+
 console.log("PASS:"); ok.forEach((line) => console.log("  ✓ " + line));
 if (bad.length) { console.log("FAIL:"); bad.forEach((line) => console.log("  ✗ " + line)); }
 console.log(`\n${ok.length} passed, ${bad.length} failed`);

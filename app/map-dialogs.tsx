@@ -368,7 +368,7 @@ export function StopTicketsDialog({ open, onOpenChange, stopName, band, tickets,
 }
 
 // Build a full deck of tickets for the map that is open, then let the person edit it as ordinary tickets.
-export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, data, current, suggestion, style, onStyle, wagons, onWagons, deckSize, onDeckSize, keepExisting, onKeepExisting, busy, deckName, onDeckName, currentDeck, currentCounts, onShuffle, onApply }: { behind?: string; tension: DeckTension; onTension: (tension: DeckTension) => void;
+export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, data, current, suggestion, style, onStyle, wagons, onWagons, deckSize, onDeckSize, keepExisting, onKeepExisting, busy, deckName, defaultName, onDeckName, currentDeck, currentCounts, onShuffle, onApply }: { behind?: string; tension: DeckTension; onTension: (tension: DeckTension) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: MapData;
@@ -384,6 +384,7 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
   onKeepExisting: (keep: boolean) => void;
   busy: boolean;
   deckName: string;
+  defaultName: string;
   onDeckName: (name: string) => void;
   currentDeck: string;
   /** The tickets in the deck now, and how many of them are marked long: all of them, whether or not they are within a player's reach. */
@@ -486,12 +487,12 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
 
       <div className="suggest-apply">
         <div><Label htmlFor="suggest-name">Name for a new deck</Label>
-          <Input id="suggest-name" value={deckName} onChange={(event) => onDeckName(event.target.value)} placeholder="Give it a name" /></div>
+          <Input id="suggest-name" value={deckName} onChange={(event) => onDeckName(event.target.value)} placeholder={defaultName} /></div>
         <p className="helper">Shuffle asks for another deck from the same map: the search is not deterministic, so a second try is a genuinely different reading. Replacing throws away the tickets in {currentDeck}.</p>
         <div className="suggest-apply-buttons">
           <Button variant="outline" disabled={busy} onClick={onShuffle}>Shuffle</Button>
           <Button variant="outline" disabled={busy || !suggestion?.tickets.length} onClick={() => onApply("replace")}>Replace {currentDeck}</Button>
-          <Button disabled={busy || !suggestion?.tickets.length || !deckName.trim()} onClick={() => onApply("new")}>Save as a new deck</Button>
+          <Button disabled={busy || !suggestion?.tickets.length} onClick={() => onApply("new")}>Save as a new deck</Button>
         </div>
       </div>
 
