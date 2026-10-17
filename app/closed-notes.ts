@@ -30,6 +30,20 @@ function writeClosed(closed: Map<string, string>) {
   try { localStorage.setItem(CLOSED_NOTES_KEY, JSON.stringify([...closed].slice(-200))); } catch { /* not remembered */ }
 }
 
+/** The notes the editor ships, as they are in the map now: each one folded is remembered with its text, each one open is forgotten. Run whenever the notes change. */
+export function rememberShippedFolds(notes: Pick<NoteBox, "id" | "text" | "collapsed">[]) {
+  const shipped = new Set(BUILT_IN_NOTES.map((entry) => entry.id));
+  const all = readClosed();
+  let changed = false;
+  for (const note of notes) {
+    if (!shipped.has(note.id)) continue;
+    const fingerprint = noteTextFingerprint(note.text);
+    if (note.collapsed && all.get(note.id) !== fingerprint) { all.set(note.id, fingerprint); changed = true; }
+    if (!note.collapsed && all.has(note.id)) { all.delete(note.id); changed = true; }
+  }
+  if (changed) writeClosed(all);
+}
+
 /** A note was folded (closed = true) or opened again. */
 export function rememberNoteFolded(note: Pick<NoteBox, "id" | "text">, closed: boolean) {
   const all = readClosed();
@@ -51,7 +65,7 @@ export function withClosedNotes(map: MapData): MapData {
 export const BUILT_IN_NOTES: { id: string; since: string; fingerprint: string }[] = [
   { id: "playtest", since: "1.0.0", fingerprint: "3q8zsu" },
   { id: "example-note", since: "1.0.0", fingerprint: "c5ll76" },
-  { id: "problem-note", since: "1.0.0", fingerprint: "72yq1e" },
+  { id: "problem-note", since: "1.7.1", fingerprint: "72yq1e" },
 ];
 
 /**

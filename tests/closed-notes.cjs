@@ -37,6 +37,7 @@ check("a folded note of the editor's own, in a file from an editor older than it
 check("in a file from the version where the text last changed, it stays folded", reopened(folded("example-note"), since) === true);
 check("in a file from a later version, it stays folded", reopened(folded("example-note"), APP_VERSION) === true && reopened(folded("example-note"), "99.0.0") === true);
 check("a file that says nothing about its version is left as it is", reopened(folded("example-note"), undefined) === true && reopened(folded("example-note"), "x.y") === true && reopened(folded("example-note"), 7) === true);
+check("the map with problems' note, reworded in 1.7.1, comes up open from a 1.7.0 file and stays folded from a 1.7.1 one (found by the review of 1.7.2)", reopened(folded("problem-note"), "1.7.0") === undefined && reopened(folded("problem-note"), "1.7.1") === true);
 check("a note the person wrote is never opened by an upgrade", reopened(folded("note-1700000000000"), older) === true);
 check("an id like __proto__ or toString is a note of the person's", reopened(folded("__proto__"), older) === true && reopened(folded("toString"), older) === true && reopened(folded("constructor"), older) === true);
 check("a note that was open stays as it is", notes.reopenedByUpgrade({ ...data.initialMap, notes: [{ id: "example-note", x: 0, y: 0, width: 1, height: 1, text: "t" }] }, older).notes[0].collapsed === undefined);

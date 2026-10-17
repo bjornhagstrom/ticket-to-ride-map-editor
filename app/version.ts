@@ -15,7 +15,7 @@ export const UNRELEASED: string[] = [
   "A note that comes with a map, such as the example's or the playtest box, starts folded the next time if you folded it away, and comes up open again only if its text has changed since. Folding a note no longer makes the example count as changed.",
   "The box with − and + for the wagon spaces, which came up only for a route just drawn, comes up for a selected route too, on the side of the route away from the + and the handles that bend it.",
   "In Draw background, a press on the shape being edited and a drag moves the whole shape, without Shift; a press and a release without a drag still puts in a point. The drag is one step for Undo.",
-  "Save as a new deck in Build a full deck of tickets works with the name box left empty: the box shows, in grey, the map's name, the date and the time, and the deck gets that name; a deck that arrives from a ticket file with no name gets it too.",
+  "Save as a new deck in Build a full deck of tickets works with the name box left empty: the box shows, in grey, the map's name, the date and the time, and the deck gets that name; a deck that arrives from a ticket file (JSON) with no name gets it too.",
 ];
 
 export const RELEASES: Release[] = [

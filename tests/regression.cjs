@@ -6185,6 +6185,11 @@ const sectionStart = (n) => {
     await sh.mouse.move(mid2.x, mid2.y); await sh.mouse.down(); await sh.mouse.up(); await sh.waitForTimeout(400);
     const edit2 = await shapeNow();
     check("a press and a release without a drag puts in a point, and moves nothing", edit2.points === 5 && Math.abs(edit2.x - edit1.x) < 1 && Math.abs(edit2.y - edit1.y) < 1, JSON.stringify(edit2));
+    // A click is rarely still: a hand on a trackpad moves a pixel or two between press and release. That is still a click, not a drag (found by the review of 1.7.2).
+    await sh.mouse.move(mid2.x + 30, mid2.y + 20); await sh.mouse.down(); await sh.mouse.move(mid2.x + 32, mid2.y + 21, { steps: 2 }); await sh.mouse.up(); await sh.waitForTimeout(400);
+    const edit2b = await shapeNow();
+    check("a press with a slip of two pixels before the release is a click: a point is put in and the shape stays", edit2b.points === 6 && Math.abs(edit2b.x - edit1.x) < 1 && Math.abs(edit2b.y - edit1.y) < 1, JSON.stringify(edit2b));
+    await sh.keyboard.press("Control+z"); await sh.waitForTimeout(300);
     await sh.keyboard.press("Control+z"); await sh.waitForTimeout(300);
     check("Undo takes back the point only", (await shapeNow()).points === 4);
     await sh.keyboard.press("Control+z"); await sh.waitForTimeout(300);
@@ -6232,6 +6237,12 @@ const sectionStart = (n) => {
     await freshWelcome();
     await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
     check("and then it starts open again: what was opened is no longer remembered as closed", (await folded()) === 0);
+    // A fold taken back with Undo is not remembered either (found by the review of 1.7.2).
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    await cn.keyboard.press("Control+z"); await cn.waitForTimeout(400);
+    await freshWelcome();
+    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    check("a fold taken back with Undo is forgotten: the example comes up with its note open", (await folded()) === 0);
     // The text changed since it was closed (as an upgrade of the editor does): it is seen again.
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
     await cn.evaluate(() => { const pairs = JSON.parse(localStorage.getItem("ttr-closed-notes")); localStorage.setItem("ttr-closed-notes", JSON.stringify(pairs.map(([id]) => [id, "text-from-an-older-editor"]))); });
@@ -6339,7 +6350,7 @@ const sectionStart = (n) => {
     await ax.getByRole("button", { name: "Done" }).click().catch(() => {}); await ax.waitForTimeout(300);
     await ax.getByRole("button", { name: "Map balance", exact: true }).click(); await ax.waitForTimeout(700); await scan("Map balance");
     await ax.keyboard.press("Escape"); await ax.waitForTimeout(300);
-    await ax.getByRole("button", { name: "Rules", exact: true }).click().catch(() => {}); await ax.waitForTimeout(500); await scan("the Rules panel");
+    await ax.getByRole("button", { name: "Rules", exact: true }).click(); await ax.waitForTimeout(500); await scan("the Rules panel");
     await ax.getByRole("button", { name: "Done" }).click().catch(() => {}); await ax.waitForTimeout(300);
     await ax.getByRole("button", { name: "Settings" }).click(); await ax.waitForTimeout(500);
     const pages = await ax.locator(".settings-nav-item").allTextContents();
@@ -6388,15 +6399,15 @@ const sectionStart = (n) => {
       await fg.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click(); await fg.waitForSelector(".suggest-dialog", { timeout: 20000 }); await fg.waitForTimeout(900);
       const dialog = await fg.evaluate(() => { const rows = [...document.querySelectorAll(".suggest-table tr")]; const now = (label) => { const tr = rows.find((r) => r.children[0] && r.children[0].textContent.trim() === label); return tr && tr.children[1] ? Number(tr.children[1].textContent.replace(/[^0-9.\-]/g, "")) : null; }; const reachRow = rows.find((r) => r.children[0] && r.children[0].textContent.trim() === "Reach"); const ref = reachRow ? /(\d+) % of (\d+) wagons/.exec(reachRow.textContent) : null; return { tickets: now("Tickets"), long: now("Long tickets"), reach: ref ? { now: now("Reach"), percent: Number(ref[1]), wagons: Number(ref[2]) } : null }; });
       check(`${mapName}: the deck dialog's Now column counts the deck's tickets and long tickets as the map holds them`, dialog.tickets === held.deckTickets && dialog.long === held.deckLong, `${JSON.stringify(dialog)} against ${held.deckTickets} and ${held.deckLong} long`);
-      if (dialog.reach) check(`${mapName}: the reach in the deck dialog is its share of the wagons, rounded down`, Math.floor(dialog.reach.percent * dialog.reach.wagons / 100 + 1e-9) === dialog.reach.now || Math.round(dialog.reach.percent * dialog.reach.wagons / 100) === dialog.reach.now, JSON.stringify(dialog.reach));
+      check(`${mapName}: the reach in the deck dialog is its share of the wagons, rounded down`, Boolean(dialog.reach) && Math.floor(dialog.reach.percent * dialog.reach.wagons / 100 + 1e-9) === dialog.reach.now || Math.round(dialog.reach.percent * dialog.reach.wagons / 100) === dialog.reach.now, JSON.stringify(dialog.reach));
       await fg.keyboard.press("Escape"); await fg.waitForTimeout(300);
       await fg.getByRole("button", { name: "Done" }).click().catch(() => {}); await fg.waitForTimeout(300);
       await fg.getByRole("button", { name: "Map balance", exact: true }).click(); await fg.waitForTimeout(800);
       const balance = ((await fg.locator(".balance-panel").innerText()) || "").replace(/\s+/g, " ");
       const conn = /\((\d+) of (\d+) connections/.exec(balance);
-      if (conn) check(`${mapName}: Map balance counts connections as the map's distinct pairs of stops (a double route is one)`, Number(conn[2]) === held.connections, `${conn[0]} against ${held.connections}`);
+      check(`${mapName}: Map balance counts connections as the map's distinct pairs of stops (a double route is one)`, Boolean(conn) && Number(conn[2]) === held.connections, `${conn ? conn[0] : "no count of connections in Map balance"} against ${held.connections}`);
       const wag = /\((\d+) × (\d+) wagons for (\d+) spaces\)/.exec(balance), eachRule = /\((\d+) each\)/.exec(balance);
-      if (wag && eachRule && dialog.reach) check(`${mapName}: the wagons a player has are the same in Map balance and the deck dialog`, Number(wag[2]) === Number(eachRule[1]) && Number(wag[2]) === dialog.reach.wagons, `${wag[0]} ${eachRule[0]} against ${dialog.reach.wagons}`);
+      check(`${mapName}: the wagons a player has are the same in Map balance and the deck dialog`, Boolean(wag && eachRule && dialog.reach) && Number(wag[2]) === Number(eachRule[1]) && Number(wag[2]) === dialog.reach.wagons, wag && eachRule && dialog.reach ? `${wag[0]} ${eachRule[0]} against ${dialog.reach.wagons}` : "a figure was not found");
       await fg.context().close();
     }
   }

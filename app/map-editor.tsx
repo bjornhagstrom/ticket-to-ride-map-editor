@@ -27,7 +27,7 @@ import { useTicketSuggestion } from "./use-ticket-suggestion";
 import { SettingsDialog, type StyleTarget } from "./map-styles";
 import { plural } from "./plural";
 import { isUnchangedBuiltIn } from "./built-in-maps";
-import { rememberNoteFolded, reopenedByUpgrade, SAVED_BY_KEY, withClosedNotes } from "./closed-notes";
+import { rememberShippedFolds, reopenedByUpgrade, SAVED_BY_KEY, withClosedNotes } from "./closed-notes";
 import { sharedStopNames, unevenDoubleRoutes } from "./map-analysis";
 import { balanceRangesFor, connectionCount, fittingLength, bandsOf, bandCuts, mapDiameter, deckFigures, defaultStyle, deckRuleFor, TICKET_SUGGESTER, evaluateTicketDeck, suggestedDeckSize, ticketEndStopCount, type TicketStyle, autoPlaceLabels, turnAndTidy, tidyNames, labelledStops, setupBalance, stopCoverage, ticketBand, type TicketBand, reviewTickets, ticketPointsPerSpace, ticketCoverage, type RouteSuggestion, labelCovers, labelAngleOptions, routeSamplePoints, colourLengthTable, crossings as crossingList, networkShape, SHAPE_OFFICIAL, buildAdjacency, networkStats, routeSpacing, shortestPath, suggestRoutes } from "./map-analysis";
 import { canvasPoint, canvasPointRaw, pointsFor, samePair, stopById } from "./map-geometry";
@@ -373,7 +373,9 @@ export function MapEditor() {
   // A whole shape being dragged: where the pointer was, and the shape as it was then, so that the move is always from the start and not a sum of steps.
   const dragBackgroundShapeRef = useRef<{ id: string; start: Point; original: BackgroundShape } | null>(null);
   // Where a press on the shape being edited began: let go without a drag, it puts in a point there.
-  const pressPointRef = useRef<Point | null>(null);
+  const pressPointRef = useRef<{ point: Point; clientX: number; clientY: number } | null>(null);
+  // A press that moves less than this many screen pixels before it is let go is a click (a hand on a trackpad is never quite still).
+  const CLICK_SLACK_PX = 4;
   // A rectangle or a circle being dragged out.
   const drawShapeRef = useRef<{ kind: "rectangle" | "circle"; start: Point; end: Point } | null>(null);
   const dragImageRef = useRef<{ mode: "move"; offsetX: number; offsetY: number } | { mode: "scale" | "rotate" } | null>(null);
@@ -449,6 +451,8 @@ export function MapEditor() {
     } else { try { if (!localStorage.getItem(GUIDE_SEEN_KEY)) setShowGuide(true); } catch { /* storage blocked */ } }
     setReady(true);
   }); }, []);
+  // What the person has folded of the notes the editor ships is remembered from the map itself, so a fold taken back with Undo, or by the button in Properties, is forgotten as well.
+  useEffect(() => { if (ready) rememberShippedFolds(data.notes); }, [ready, data.notes]);
   useEffect(() => { if (!ready) return; try { localStorage.setItem(ACTIVE_DECK_KEY, ticketSetId); } catch { /* not remembered */ } }, [ready, ticketSetId]);
   useEffect(() => { if (!ready) return; if (holdSaveRef.current) { if (data === emptyMap) return; holdSaveRef.current = false; } localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); try { localStorage.setItem(SAVED_BY_KEY, APP_VERSION); } catch { /* not remembered */ } const timer = window.setTimeout(() => setSaved(true), 0); return () => window.clearTimeout(timer); }, [data, ready]);
   useEffect(() => {
@@ -937,11 +941,11 @@ export function MapEditor() {
           return;
         }
       }
-      // The shape being edited takes no clicks of its own: a press on it and a drag moves it, as with Shift; a press and a release without a drag puts in a point (when the pointer is let go). Alt starts a new shape on top of it.
+      // The shape being edited takes no clicks of its own: a press on it and a drag moves it, as with Shift; a press and a release without a drag puts in a point (when the pointer is let go). With Alt the press is not taken here: it starts a new rectangle or circle, or adds a point as any click does.
       if (!event.altKey && drawingId) {
         const editing = data.background.find((shape) => shape.id === drawingId && !shape.locked && shape.type !== "label");
         if (editing && shapeAt([editing], canvasPointRaw(event.currentTarget, event.clientX, event.clientY, format.height, format.width))) {
-          pressPointRef.current = point;
+          pressPointRef.current = { point, clientX: event.clientX, clientY: event.clientY };
           startShapeMove(editing.id, event.clientX, event.clientY);
           return;
         }
@@ -979,6 +983,9 @@ export function MapEditor() {
     }
     if (dragBackgroundShapeRef.current) {
       const target = dragBackgroundShapeRef.current;
+      // Still within a click's slack of where the press began: nothing moves yet.
+      const press = pressPointRef.current;
+      if (press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) < CLICK_SLACK_PX) return;
       const free = canvasPointRaw(event.currentTarget, event.clientX, event.clientY, format.height, format.width);
       // Like a background image, a shape keeps a corner of itself on the board, so it cannot be dropped where nothing could select it again.
       const xs = target.original.points.map((q) => q.x), ys = target.original.points.map((q) => q.y);
@@ -1067,7 +1074,7 @@ export function MapEditor() {
     dragSnapshotRef.current = null;
     draggedRef.current = false;
     dragBackgroundShapeRef.current = null;
-    if (press && !moved) addDrawingPoint(press);
+    if (press && !moved) addDrawingPoint(press.point);
     // A rectangle or a circle is made when the pointer is let go, if it was dragged far enough to be one.
     const drawn = drawShapeRef.current;
     drawShapeRef.current = null;
@@ -1462,7 +1469,7 @@ export function MapEditor() {
         {!phone && <div className="map-status">{statusChips}</div>}
         {hint && hint.atTop && <MapHint atTop title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}
         <svg className={cn("map-canvas", format.orientation === "portrait" && "standing", `tool-${tool}`, drawingId && "is-editing", hasMarks && "has-marks", rulesPicking && "picking-rules")} style={{ aspectRatio: `${format.width} / ${format.height}` }} viewBox={`0 0 ${format.width} ${format.height}`} onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={stopDragging} onPointerCancel={stopDragging}>
-          <MapArtwork data={data} tool={tool} highlightRoutes={highlightRoutes} scaleWidthMm={scaleWidthMm} selectedRoute={selectedRoute} selectedStop={selectedStop} selectedBackground={selectedBackground} imageSelected={imageSelected} selectedNote={selectedNote} bottleneckRoutes={showAnalysis ? bottleneckRoutes : undefined} pendingStop={pendingStop} pickTo={pickTo} previewRoutes={balanceRoutes ?? pinnedRoutes ?? (showCrossings ? crossingRoutes : preview?.routes)} crossingMarks={showCrossings ? crossings.map(({ at }) => at) : undefined} previewStop={balanceStop ?? pin?.stop ?? null} previewLabel={preview?.label ?? null} onStopHover={setHoveredStop} draft={{ type: backgroundType === "line" ? "line" : "area", points: draftPoints, fill: backgroundFill, stroke: backgroundStroke, dots: backgroundType !== "rectangle" && backgroundType !== "circle" }} onRoute={(id) => { setSelectedRoute(id); setSelectedStop(null); setSelectedBackground(null); setSelectedNote(null); leaveDrawTool(); }} onRouteSlot={toggleLocomotiveSlot} onRouteBendInsert={insertRouteBend} onRouteBendRemove={removeRouteBend} onStop={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (tool === "select" && (shiftHeld || !stopById(data, id)?.locked)) { beginDrag(); dragStopRef.current = id; } }} onWaypoint={(routeId, index, grabOffset) => { beginDrag(); dragWaypointRef.current = { routeId, index, grabOffset }; }} onBackground={(id) => { setSelectedBackground(id); setSelectedRoute(null); setSelectedStop(null); setSelectedNote(null); leaveDrawTool(); }} onBackgroundPoint={(shapeId, index) => { beginDrag(); dragBackgroundPointRef.current = { shapeId, index }; setActivePoint({ shapeId, index }); }} activePoint={activePoint} onBackgroundPointRemove={removeBackgroundPoint} editingBackground={tool === "background" ? drawingId : null} onBackgroundEdit={editBackgroundShape} onBackgroundLabel={(shapeId) => { beginDrag(); dragBackgroundLabelRef.current = shapeId; }} onBackgroundMove={(shapeId, clientX, clientY) => startShapeMove(shapeId, clientX, clientY)} onImageSelect={chooseImage} onImageMove={(point) => { chooseImage(); const img = data.backgroundImage; if (img) { beginDrag(); dragImageRef.current = { mode: "move", offsetX: point.x - img.x, offsetY: point.y - img.y }; } }} onImageScale={() => { beginDrag(); dragImageRef.current = { mode: "scale" }; }} onImageRotate={() => { beginDrag(); dragImageRef.current = { mode: "rotate" }; }} suggestionPreview={hoveredSuggestion ? (() => { const a = stopById(data, hoveredSuggestion.a), b = stopById(data, hoveredSuggestion.b); return a && b ? { a, b } : undefined; })() : undefined} onStopLabel={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (shiftHeld || !stopById(data, id)?.labelLocked) { beginDrag(); dragStopLabelRef.current = id; } }} onNoteSelect={chooseNote} onNoteMove={(id, point) => { chooseNote(id); const note = data.notes.find((item) => item.id === id); if (note) { beginDrag(); dragNoteRef.current = { id, mode: "move", offsetX: point.x - note.x, offsetY: point.y - note.y }; } }} onNoteResize={(id) => { beginDrag(); dragNoteRef.current = { id, mode: "resize" }; }} onNoteToggle={(id) => { const note = data.notes.find((item) => item.id === id); if (note) rememberNoteFolded(note, !note.collapsed); change((draft) => { const target = draft.notes.find((item) => item.id === id); if (target) target.collapsed = !target.collapsed || undefined; return draft; }); }} />
+          <MapArtwork data={data} tool={tool} highlightRoutes={highlightRoutes} scaleWidthMm={scaleWidthMm} selectedRoute={selectedRoute} selectedStop={selectedStop} selectedBackground={selectedBackground} imageSelected={imageSelected} selectedNote={selectedNote} bottleneckRoutes={showAnalysis ? bottleneckRoutes : undefined} pendingStop={pendingStop} pickTo={pickTo} previewRoutes={balanceRoutes ?? pinnedRoutes ?? (showCrossings ? crossingRoutes : preview?.routes)} crossingMarks={showCrossings ? crossings.map(({ at }) => at) : undefined} previewStop={balanceStop ?? pin?.stop ?? null} previewLabel={preview?.label ?? null} onStopHover={setHoveredStop} draft={{ type: backgroundType === "line" ? "line" : "area", points: draftPoints, fill: backgroundFill, stroke: backgroundStroke, dots: backgroundType !== "rectangle" && backgroundType !== "circle" }} onRoute={(id) => { setSelectedRoute(id); setSelectedStop(null); setSelectedBackground(null); setSelectedNote(null); leaveDrawTool(); }} onRouteSlot={toggleLocomotiveSlot} onRouteBendInsert={insertRouteBend} onRouteBendRemove={removeRouteBend} onStop={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (tool === "select" && (shiftHeld || !stopById(data, id)?.locked)) { beginDrag(); dragStopRef.current = id; } }} onWaypoint={(routeId, index, grabOffset) => { beginDrag(); dragWaypointRef.current = { routeId, index, grabOffset }; }} onBackground={(id) => { setSelectedBackground(id); setSelectedRoute(null); setSelectedStop(null); setSelectedNote(null); leaveDrawTool(); }} onBackgroundPoint={(shapeId, index) => { beginDrag(); dragBackgroundPointRef.current = { shapeId, index }; setActivePoint({ shapeId, index }); }} activePoint={activePoint} onBackgroundPointRemove={removeBackgroundPoint} editingBackground={tool === "background" ? drawingId : null} onBackgroundEdit={editBackgroundShape} onBackgroundLabel={(shapeId) => { beginDrag(); dragBackgroundLabelRef.current = shapeId; }} onBackgroundMove={(shapeId, clientX, clientY) => startShapeMove(shapeId, clientX, clientY)} onImageSelect={chooseImage} onImageMove={(point) => { chooseImage(); const img = data.backgroundImage; if (img) { beginDrag(); dragImageRef.current = { mode: "move", offsetX: point.x - img.x, offsetY: point.y - img.y }; } }} onImageScale={() => { beginDrag(); dragImageRef.current = { mode: "scale" }; }} onImageRotate={() => { beginDrag(); dragImageRef.current = { mode: "rotate" }; }} suggestionPreview={hoveredSuggestion ? (() => { const a = stopById(data, hoveredSuggestion.a), b = stopById(data, hoveredSuggestion.b); return a && b ? { a, b } : undefined; })() : undefined} onStopLabel={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (shiftHeld || !stopById(data, id)?.labelLocked) { beginDrag(); dragStopLabelRef.current = id; } }} onNoteSelect={chooseNote} onNoteMove={(id, point) => { chooseNote(id); const note = data.notes.find((item) => item.id === id); if (note) { beginDrag(); dragNoteRef.current = { id, mode: "move", offsetX: point.x - note.x, offsetY: point.y - note.y }; } }} onNoteResize={(id) => { beginDrag(); dragNoteRef.current = { id, mode: "resize" }; }} onNoteToggle={(id) => { change((draft) => { const target = draft.notes.find((item) => item.id === id); if (target) target.collapsed = !target.collapsed || undefined; return draft; }); }} />
           {/* The route just drawn, or the one being edited: − and + to set its wagon spaces. */}
           {chipAt && chipRoute && <g className="length-chip" transform={`translate(${chipAt.x},${chipAt.y})`} onPointerDown={(event) => event.stopPropagation()}>
             <rect x={-58} y={-17} width={116} height={34} rx={17} />
