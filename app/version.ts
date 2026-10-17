@@ -10,15 +10,22 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+];
+
+export const RELEASES: Release[] = [
+  {
+    version: "1.7.2",
+    date: "2026-10-17",
+    title: "Version 1.7.2: smaller things made easier",
+    changes: [
   "For screen readers and the keyboard: the tables that scroll sideways can be reached with Tab, the buttons in the print table and the tour's play button are named by what they show, a ticket's row is no longer a button with buttons inside it, and the links in the text of About and What's new are underlined.",
   "A map file, or a map kept in the browser, from an older editor opens the editor's own notes open again if their text has changed since, and changing the text of a folded note opens it.",
   "A note that comes with a map, such as the example's or the playtest box, starts folded the next time if you folded it away, and comes up open again only if its text has changed since. Folding a note no longer makes the example count as changed.",
   "The box with − and + for the wagon spaces, which came up only for a route just drawn, comes up for a selected route too, on the side of the route away from the + and the handles that bend it.",
   "In Draw background, a press on the shape being edited and a drag moves the whole shape, without Shift; a press and a release without a drag still puts in a point. The drag is one step for Undo.",
   "Save as a new deck in Build a full deck of tickets works with the name box left empty: the box shows, in grey, the map's name, the date and the time, and the deck gets that name; a deck that arrives from a ticket file (JSON) with no name gets it too.",
-];
-
-export const RELEASES: Release[] = [
+    ],
+  },
   {
     version: "1.7.1",
     date: "2026-10-16",

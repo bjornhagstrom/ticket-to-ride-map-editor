@@ -4,9 +4,9 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
-## Unreleased
+## 1.7.2 · 2026-10-17
 
-Changes since the last release, to go into the next version.
+**Version 1.7.2: smaller things made easier**
 
 - For screen readers and the keyboard: the tables that scroll sideways can be reached with Tab, the buttons in the print table and the tour's play button are named by what they show, a ticket's row is no longer a button with buttons inside it, and the links in the text of About and What's new are underlined.
 - A map file, or a map kept in the browser, from an older editor opens the editor's own notes open again if their text has changed since, and changing the text of a folded note opens it.
