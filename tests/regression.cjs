@@ -6208,6 +6208,59 @@ const sectionStart = (n) => {
     await rt.mouse.click(corner.x, corner.y); await rt.waitForTimeout(300);
     check("when the route is let go of (a click on the empty board) the box goes", (await rt.locator(".length-chip").count()) === 0);
     await rt.context().close();
+    // 4. A note the editor ships with a map (the example's, the playtest box) that was folded starts folded the next time, unless its text has changed (an upgrade).
+    const cn = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    cn.on("pageerror", (e) => errors.push(String(e)));
+    await cn.goto(BASE, { waitUntil: "networkidle" });
+    const folded = () => cn.locator(".map-canvas .note-box-text.one-line").count();
+    const freshWelcome = async () => { await cn.evaluate(() => { const keep = localStorage.getItem("ttr-closed-notes"); localStorage.clear(); if (keep !== null) localStorage.setItem("ttr-closed-notes", keep); }); await cn.reload({ waitUntil: "networkidle" }); await cn.waitForTimeout(400); };
+    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    check("the example map's note arrives open the first time", (await folded()) === 0);
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    check("folded, it is folded", (await folded()) === 1);
+    await freshWelcome();
+    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    check("the example map loaded again has its note folded, as the person left it", (await folded()) === 1 && (await cn.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).notes.some((n) => n.collapsed === true))));
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    check("opened again by the person, it is open", (await folded()) === 0);
+    await freshWelcome();
+    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    check("and then it starts open again: what was opened is no longer remembered as closed", (await folded()) === 0);
+    // The text changed since it was closed (as an upgrade of the editor does): it is seen again.
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    await cn.evaluate(() => { const pairs = JSON.parse(localStorage.getItem("ttr-closed-notes")); localStorage.setItem("ttr-closed-notes", JSON.stringify(pairs.map(([id]) => [id, "text-from-an-older-editor"]))); });
+    await freshWelcome();
+    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    check("a note whose text is not the one that was closed comes up open", (await folded()) === 0);
+    // The playtest box of a new map, and Start over.
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    await cn.getByRole("button", { name: "Settings" }).click(); await cn.waitForTimeout(300);
+    await cn.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await cn.getByRole("button", { name: "Start over…" }).click(); await cn.waitForTimeout(300);
+    if (await cn.locator('[role="alertdialog"]').count()) await cn.getByRole("alertdialog").getByRole("button", { name: "Start over", exact: true }).click(); await cn.waitForTimeout(500);
+    check("the playtest box of a new map is open the first time", (await folded()) === 0);
+    await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
+    await cn.getByRole("button", { name: "Settings" }).click(); await cn.waitForTimeout(300);
+    await cn.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await cn.getByRole("button", { name: "Start over…" }).click(); await cn.waitForTimeout(300);
+    if (await cn.locator('[role="alertdialog"]').count()) await cn.getByRole("alertdialog").getByRole("button", { name: "Start over", exact: true }).click(); await cn.waitForTimeout(500);
+    check("and once folded it starts folded after Start over", (await folded()) === 1);
+    // Whatever is in the browser's store, the editor starts.
+    for (const junk of ["not json", "{\"__proto__\":\"x\"}", "[1,2,[\"example-note\"]]", "null"]) {
+      await cn.evaluate((value) => { localStorage.clear(); localStorage.setItem("ttr-closed-notes", value); }, junk);
+      await cn.reload({ waitUntil: "networkidle" }); await cn.waitForTimeout(300);
+      await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(400);
+      check(`a closed-notes store holding ${junk.slice(0, 12)} does no harm: the note is open`, (await cn.locator(".note-box").count()) >= 1 && (await folded()) === 0);
+    }
+    await cn.context().close();
+    // Folding a note is not a change to the map: the example, folded, is still one of the editor's own, so replacing it asks nothing.
+    const fo = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    fo.on("pageerror", (e) => errors.push(String(e)));
+    await fo.goto(BASE, { waitUntil: "networkidle" });
+    await fo.getByRole("button", { name: "Load the example map" }).click(); await fo.waitForTimeout(500);
+    await fo.locator(".note-fold").first().dispatchEvent("pointerdown"); await fo.waitForTimeout(300);
+    await fo.getByRole("button", { name: "Settings" }).click(); await fo.waitForTimeout(300);
+    await fo.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await fo.getByRole("button", { name: "Start over…" }).click(); await fo.waitForTimeout(400);
+    check("the example map with only its note folded is still the editor's own: Start over asks nothing", (await fo.locator('[role="alertdialog"]').count()) === 0);
+    await fo.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;
