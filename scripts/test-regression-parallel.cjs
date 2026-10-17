@@ -29,14 +29,24 @@ const record = flag("--record");
 const FAST = { TTR_WAIT_SCALE: "0.5", TTR_WAIT_FLOOR: "250", TTR_FULL_WAITS: "37,55" };
 if (flag("--fast")) for (const [key, value] of Object.entries(FAST)) if (!process.env[key]) process.env[key] = value;
 
-const timesFile = path.join(root, "tests", "section-times.json");
+const timesFile = process.env.TTR_SECTION_TIMES || path.join(root, "tests", "section-times.json");
 const known = fs.existsSync(timesFile) ? JSON.parse(fs.readFileSync(timesFile, "utf8")).sections : {};
 // The number of sections is read from the suite itself, so a section added later is run too, not skipped
 // without a word.
 const SECTIONS = Math.max(...[...fs.readFileSync(path.join(root, "tests", "regression.cjs"), "utf8").matchAll(/wants\((\d+)\)/g)].map((m) => Number(m[1])));
 const chain = [...Array(32).keys()].map((i) => i + 1).concat([34]);
 const alone = [33, ...Array.from({ length: SECTIONS - 34 }, (_, i) => 35 + i)];
-const weight = (n) => Number(known[n] ?? 10);
+// A section with no recorded time is estimated from its own source, so a new one is shared out fairly before anyone has timed it: the
+// recorded times fit about 0.42 s a fixed wait and 0.08 s a check (the figures of 2026-10-17, with --fast; roughly right is enough).
+const suiteSource = fs.readFileSync(path.join(root, "tests", "regression.cjs"), "utf8");
+const estimate = (n) => {
+  const start = suiteSource.indexOf(`sectionStart(${n});`);
+  if (start < 0) return 10;
+  const next = suiteSource.indexOf("sectionStart(", start + 10);
+  const body = suiteSource.slice(start, next < 0 ? undefined : next);
+  return Math.max(3, Math.round((0.42 * (body.match(/waitForTimeout/g) || []).length + 0.08 * (body.match(/\bcheck\(/g) || []).length) * 10) / 10);
+};
+const weight = (n) => Number(known[n] ?? estimate(n));
 
 // The chain is one job. The sections that run alone are placed longest first on the least loaded of the
 // other workers.

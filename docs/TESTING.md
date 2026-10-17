@@ -146,3 +146,9 @@ the board, where a point goes beside the last point of a line, the points a tick
 print sheets, and the Delete key while a box is open. Those five now have checks: `tests/geometry.cjs`, `tests/export-reminder.cjs`, more in
 `tests/setup-balance.cjs` and `tests/print-plan.cjs`, and one in section 80. `npm run test:weak-checks` looks for checks that cannot fail (see
 REVIEW.md). What is still to do is in BACKLOG.md under "Test suite upkeep".
+
+`tests/section-times.json` was re-recorded on 2026-10-17: it had stopped at section 58, and the 25 sections after it were counted as 10 s each, so one
+job in six held the heavy ones and took 172 s while the others took about 105. With the times in, the six jobs take 110 to 112 s each and a whole
+run 112 s (merge tier's regression step: 171 s before, 112 s after, on the same laptop). A section with no recorded time is now estimated from its own
+source (about 0.42 s a fixed wait and 0.08 s a check), so a new section is shared out fairly at once; `npm run test:regression:parallel -- --record`
+still rewrites the file from a run and is worth doing after a few new sections.
