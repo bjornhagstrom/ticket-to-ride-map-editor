@@ -160,3 +160,9 @@ document has changed for 120 ms, at the latest as long as written". The whole su
 opening, a CSS transition, a tooltip's delay, a debounced save make no change in the document that the page could be seen to be waiting for). The conclusion: a wait is
 fixed because what it waits for is invisible to the page; the real fix is a wait for the condition itself, one place at a time, and the shorter fixed waits of `--fast`
 stay as the cheap middle way. Not worth a second try as a blanket rule.
+
+**Added the same day:** section 84 runs axe (axe-core, a development dependency only, MPL-2.0; nothing of it is in `out/`) over sixteen views, from the welcome box
+to the phone's menu; it found seven kinds of fault, all fixed at once, so `tests/axe-known.json` is empty and any new finding fails. Section 85 reads the same figures
+(the tickets of a deck, its long tickets, stops, routes, connections, reach, wagons) from every place that shows them on the example map and the map with problems, and
+compares them with what the map holds. The release tier's dev-server run (`--dev`) now runs the sections it is for (`DEV_SECTIONS` in `scripts/tier-lib.cjs`: the chain,
+33, the effect- and state-heavy ones, the phone, drawing and editing, access): about 1,000 checks in 150 s instead of the whole suite a third time (about 300 s).

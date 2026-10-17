@@ -38,7 +38,7 @@ function TourVideo() {
   };
   return <div className="tour-video" aria-busy={asked && !loaded}>
     {asked && <iframe className={loaded ? "is-loaded" : undefined} src={`https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?autoplay=1&rel=0`} title="A tour of the map editor" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen onLoad={() => setLoaded(true)} />}
-    {!loaded && <button type="button" className="tour-video-play" disabled={asked} aria-label="Play the tour of the editor, 80 seconds, from YouTube" onPointerEnter={warmUp} onClick={() => setAsked(true)}>
+    {!loaded && <button type="button" className="tour-video-play" disabled={asked} aria-label="Play the tour of the editor. A tour in 80 seconds · plays from YouTube" onPointerEnter={warmUp} onClick={() => setAsked(true)}>
       <img src="/ttr/images/tour-poster.jpg" width={960} height={540} alt="" />
       {!asked && <span className="tour-video-button"><Play /></span>}
       <span className="tour-video-note">{asked ? "Loading the player…" : "A tour in 80 seconds · plays from YouTube"}</span>
@@ -80,7 +80,7 @@ export function AnalysisPanel({ behind, official, wide, onToggleWide, onAddParal
   const shapeRanges = balanceRangesFor(data);
   // A number in the colour table marks the routes it counts while it is pointed at.
   const classicRows = compareWithClassics(data);
-  const pointAt = (length: number | null, colour: string | null) => ({ className: cn("colour-cell", pinKey === `cell:${length ?? "*"}:${colour ?? "*"}` && "pinned"), "aria-pressed": pinKey === `cell:${length ?? "*"}:${colour ?? "*"}`, onClick: () => onPin(`cell:${length ?? "*"}:${colour ?? "*"}`, colourRouteIds(data, length, colour), null), onPointerEnter: () => onPreviewRoutes(colourRouteIds(data, length, colour)), onPointerLeave: () => onPreviewRoutes(null) });
+  const pointAt = (length: number | null, colour: string | null) => ({ className: cn("colour-cell", pinKey === `cell:${length ?? "*"}:${colour ?? "*"}` && "pinned"), onClick: () => onPin(`cell:${length ?? "*"}:${colour ?? "*"}`, colourRouteIds(data, length, colour), null), onPointerEnter: () => onPreviewRoutes(colourRouteIds(data, length, colour)), onPointerLeave: () => onPreviewRoutes(null) });
   const players = data.players ?? { min: 2, max: 5 };
   const laneFrom = lanesOpenFrom(data.laneRule);
   const sortedStops = [...data.stops].sort((a, b) => (stats.hubDegree.get(b.id) ?? 0) - (stats.hubDegree.get(a.id) ?? 0));
@@ -131,7 +131,7 @@ export function AnalysisPanel({ behind, official, wide, onToggleWide, onAddParal
       <div className="analysis-section">
         <h3>Hub degree per stop</h3>
         <p className="helper">Click a row to keep that stop ringed on the map, and click again to let go; double-click to pick the stop for editing. Neighbours + weighted links (parallel routes between the same pair count extra). Higher means more central; sorted from most to least connected.</p>
-        {sortedStops.length === 0 ? <p className="helper">No stops yet.</p> : <div className="analysis-table-scroll"><table className="analysis-table">
+        {sortedStops.length === 0 ? <p className="helper">No stops yet.</p> : <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table">
           <thead><tr><th>Stop</th><th>Neighbours</th><th>Links</th><th>Hub degree</th></tr></thead>
           <tbody>{sortedStops.map((stop) => <tr key={stop.id} className={cn("analysis-row-link", (stats.neighbours.get(stop.id) ?? 0) < 2 && "analysis-warning-row", pinKey === `stop:${stop.id}` && "pinned")} aria-pressed={pinKey === `stop:${stop.id}`} tabIndex={0} role="button" onPointerEnter={() => onPreviewStop(stop.id)} onPointerLeave={() => onPreviewStop(null)} onClick={() => onPin(`stop:${stop.id}`, null, stop.id)} onDoubleClick={() => onSelectStop(stop.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPin(`stop:${stop.id}`, null, stop.id); } }}><td>{stop.name}</td><td>{stats.neighbours.get(stop.id) ?? 0}</td><td>{stats.links.get(stop.id) ?? 0}</td><td>{stats.hubDegree.get(stop.id) ?? 0}</td></tr>)}</tbody>
         </table></div>}
@@ -140,7 +140,7 @@ export function AnalysisPanel({ behind, official, wide, onToggleWide, onAddParal
         <h3>Room per wagon</h3>
         <p className="helper">Click a row to keep that route marked on the map, and click again to let go; double-click to pick the route for editing. How long each route is drawn against what a real board would use for the same wagon count: {Math.round((wagonOf(data).length + wagonOf(data).gap) * 10) / 10} mm per space plus {Math.round(wagonOf(data).endMargin * 10) / 10} mm of end margin, on a {Math.round(scaleWidthMm).toLocaleString("en-GB")} mm board. {data.wagonMm ? "The map's own wagon is used (Settings → Board → Custom size → Real sizes); the end margin and the gap follow its proportions unless they were given." : "Those figures are fitted from the published Ticket to Ride Europe map, which scores 97–106% against them throughout."} Well under means the wagons are cramped; well over means the line looks roomier on screen than the finished board plays.</p>
         {spacing.length >= 3 && spacing.filter((item) => item.verdict === "short").length * 2 >= spacing.length && <p className="helper helper-warning">{spacing.filter((item) => item.verdict === "short").length} of the {spacing.length} routes are too short for their wagons. The map was probably drawn for a bigger board: move the stops further apart, give the routes fewer wagons, or give this board a smaller wagon (Settings → Board → Custom size → Real sizes).</p>}
-        {spacing.length === 0 ? <p className="helper">No card routes yet.</p> : <div className="analysis-table-scroll"><table className="analysis-table">
+        {spacing.length === 0 ? <p className="helper">No card routes yet.</p> : <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table">
           <thead><tr><th>Route</th><th>Wagons</th><th>Drawn</th><th>Needs</th><th>Room</th></tr></thead>
           <tbody>{[...spacing].sort((a, b) => a.ratio - b.ratio).map((item) => <tr key={item.route.id} className={cn("analysis-row-link", item.verdict !== "ok" && "analysis-warning-row", pinKey === `route:${item.route.id}` && "pinned")} aria-pressed={pinKey === `route:${item.route.id}`} tabIndex={0} role="button" onPointerEnter={() => onPreviewRoutes([item.route.id])} onPointerLeave={() => onPreviewRoutes(null)} onClick={() => onPin(`route:${item.route.id}`, [item.route.id], null)} onDoubleClick={() => onSelectRoute(item.route.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPin(`route:${item.route.id}`, [item.route.id], null); } }}>
             <td>{stopName(item.route.a)} → {stopName(item.route.b)}</td>
@@ -154,7 +154,7 @@ export function AnalysisPanel({ behind, official, wide, onToggleWide, onAddParal
       <div className="analysis-section">
         <h3>Colour × length distribution</h3>
         <p className="helper">Counts card-route colours by length, and below them the wagon spaces each colour adds up to. Point at a number to see its routes on the map; click to keep them marked, and click again to let go. Pre-built infrastructure routes (no train cards) are excluded.</p>
-        {colourTable.grandTotal === 0 ? <p className="helper">No card routes yet.</p> : <div className="analysis-table-scroll"><table className="analysis-table colour-table">
+        {colourTable.grandTotal === 0 ? <p className="helper">No card routes yet.</p> : <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table colour-table">
           <thead><tr><th>Length</th>{colourTable.colours.map((colour) => <th key={colour}>{colorLabelOf(colour)}</th>)}<th>Total</th></tr></thead>
           <tbody>
             {colourTable.lengths.map((length) => <tr key={length}>
@@ -169,7 +169,7 @@ export function AnalysisPanel({ behind, official, wide, onToggleWide, onAddParal
         {classicRows && <div className="classic-compare">
           <h4>Against the seven classic maps</h4>
           <p className="helper">{CLASSIC_ROUTE_MAPS.join(", ")}: the lowest and highest of their seven, and the median. Official maps differ a lot in route lengths and in grey routes, but share their wagons very evenly between the colours. Colour balance is the largest colour’s wagons against the average colour’s: 1.00 is perfectly even.</p>
-          <div className="analysis-table-scroll"><table className="analysis-table classic-table">
+          <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table classic-table">
             <thead><tr><th>Measure</th><th>This map</th><th>Classic maps</th><th /></tr></thead>
             <tbody>{classicRows.map((row) => {
               const digits = row.unit === "×" ? 2 : 0;
@@ -308,9 +308,9 @@ export function TicketsPanel({ behind, compare, onHoverTicket, lengthView, wide,
 
       <div className="analysis-section">
         <p className="helper">Point at a row to see that ticket&apos;s shortest path on the map; click to keep it marked, and click again to let go. Suggested points come from this map&apos;s own tickets, not from a fixed table.</p>
-        <div className="analysis-table-scroll"><table className="analysis-table">
+        <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table">
           <thead><tr>{heading("ticket", "Ticket")}{heading("spaces", "Spaces")}{heading("points", "Points")}{heading("suggested", "Suggested")}{heading("long", "Long")}<th /></tr></thead>
-          <tbody>{sorted.map((review) => <tr key={review.ticket.id} className={cn("analysis-row-link", review.verdict !== "ok" && "analysis-warning-row", review.ticket.id === selected && "analysis-row-active")} tabIndex={0} role="button"
+          <tbody>{sorted.map((review) => <tr key={review.ticket.id} className={cn("analysis-row-link", review.verdict !== "ok" && "analysis-warning-row", review.ticket.id === selected && "analysis-row-active")} tabIndex={0} aria-current={review.ticket.id === selected ? "true" : undefined}
             onPointerEnter={() => onHoverTicket(review.ticket.id)} onPointerLeave={() => onHoverTicket(null)} onFocus={() => onHoverTicket(review.ticket.id)} onBlur={() => onHoverTicket(null)}
             onClick={() => onSelect(review.ticket.id === selected ? null : review.ticket.id)}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(review.ticket.id === selected ? null : review.ticket.id); } }}>
@@ -463,7 +463,7 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
       {report?.note && <p className="helper helper-warning">{report.note}</p>}
       {suggestion && suggestion.tickets.length < deckSize && <p className="helper">Only {plural(suggestion.tickets.length, "different ticket")} could be made for this map, so that is the size of the deck, not {deckSize}.</p>}
 
-      <div className={cn("analysis-table-scroll", busy && "suggest-busy")}><table className="analysis-table suggest-table">
+      <div className={cn("analysis-table-scroll", busy && "suggest-busy")} tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table suggest-table">
         <thead><tr><th>Measure</th><th>Now</th><th>Suggested</th><th>Reference</th></tr></thead>
         <tbody>
           {row("Tickets", `${currentCounts.tickets}`, report ? `${report.regular + report.long}` : "—", `${rule.ticketsPerStop} per stop`)}
@@ -522,7 +522,7 @@ function OfficialFigures({ official, stats, setup, data }: { data: MapData; offi
   return <div className="analysis-section against-official">
     <h3>{ranges.small ? "Against the small official maps" : "Against the official maps"}</h3>
     <p className="helper">This map beside what {ranges.source} measure, each with its own deck at a full table. Outside the range is not a fault: it says how this map differs. The tickets of this map are read with the rules of {readRule.label}, which allow a ticket to be as long as {Math.round(readRule.lengthCap * 100)} % of the wagons ({data.wagonsPerPlayer ?? 45} each); with other rules some figures change.{ranges.small ? " With only two small maps measured the ranges are narrow, so a figure just outside them says little." : ""}</p>
-    <div className="analysis-table-scroll"><table className="analysis-table official-table">
+    <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table official-table">
       <thead><tr><th>Figure</th><th>This map</th><th>{ranges.small ? "Small official maps" : "Official maps"}</th></tr></thead>
       <tbody>{rows.map(([label, here, range]) => <tr key={label}><td>{label}</td><td>{here}</td><td>{range}</td></tr>)}</tbody>
     </table></div>

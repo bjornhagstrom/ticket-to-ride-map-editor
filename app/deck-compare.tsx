@@ -57,7 +57,7 @@ export function DeckCompare({ view }: { view: DeckCompareView }) {
       <NativeSelect id="compare-with" aria-label="Compare with" value={view.otherId} onChange={(event) => view.onOther(event.target.value)}>
         {view.others.map((deck) => <NativeSelectOption key={deck.id} value={deck.id}>{deck.label}</NativeSelectOption>)}
       </NativeSelect></div>
-    <div className="analysis-table-scroll"><table className="compare-table">
+    <div className="analysis-table-scroll" tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="compare-table">
       <thead><tr><th>Figure</th><th className="cmp-a" title={view.a.label}>{view.a.label}</th><th className="cmp-b" title={view.b.label}>{view.b.label}</th><th className="cmp-delta">Other − this</th></tr></thead>
       <tbody>{groups.map((group) => [
         <tr key={group.title} className="compare-group"><th colSpan={4}>{group.title}</th></tr>,

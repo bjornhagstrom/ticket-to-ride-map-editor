@@ -31,3 +31,5 @@
 .about figure { margin: 18px 0 6px; }
 .about figure img { display: block; width: 100%; height: auto; border: 1px solid #ddd4c6; border-radius: 8px; background: #f7f1e5; }
 .about figcaption { margin-top: 6px; font-size: 14px; color: #4a4339; }
+/* A link inside a line of text is told from the text by more than its colour (axe: link-in-text-block). */
+.about p a:not(.about-back),.about li a{text-decoration:underline;text-underline-offset:2px}

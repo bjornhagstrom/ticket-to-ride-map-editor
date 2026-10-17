@@ -91,4 +91,7 @@ async function startDev(root) {
   return null;
 }
 
-module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES };
+// The sections the release tier runs against the dev server (scripts/test-tiers.cjs says why these).
+const DEV_SECTIONS = "1-34,37,51,59-62,66-70,77-84";
+
+module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES, DEV_SECTIONS };

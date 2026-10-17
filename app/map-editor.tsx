@@ -1455,7 +1455,7 @@ export function MapEditor() {
       </aside>
       {phone && <div className={cn("phone-status", statusFolded && "folded")}>
         <Button type="button" id="phone-status-toggle" variant="ghost" size="icon" aria-expanded={!statusFolded} aria-label={statusFolded ? "Show the facts about the map" : "Fold away the facts about the map"} onClick={() => foldStatus(!statusFolded)}>{statusFolded ? <ChevronDown /> : <ChevronUp />}</Button>
-        {!statusFolded ? <div className="map-status">{saveState}{statusChips}</div> : <span className="phone-status-folded">Facts about the map</span>}
+        {!statusFolded ? <div className="map-status" tabIndex={0} role="region" aria-label="Facts about the map">{saveState}{statusChips}</div> : <span className="phone-status-folded">Facts about the map</span>}
       </div>}
       <section ref={mapWrapRef} className="map-wrap" style={{ "--phone-map-width": phoneMapWidth === null ? "100%" : `${phoneMapWidth}px` } as React.CSSProperties} onPointerDownCapture={() => setPhoneSheet(null)}>
         {litTicket && <div className="highlight-chip"><TicketIcon /><span>{stopById(data, litTicket.a)?.name} → {stopById(data, litTicket.b)?.name}</span><Button variant="ghost" size="icon" aria-label="Stop showing this ticket" onClick={() => setSelectedTicket(null)}><X /></Button></div>}

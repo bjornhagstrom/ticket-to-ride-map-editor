@@ -10,6 +10,7 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "For screen readers and the keyboard: the tables that scroll sideways can be reached with Tab, the buttons in the print table and the tour's play button are named by what they show, a ticket's row is no longer a button with buttons inside it, and the links in the text of About and What's new are underlined.",
   "A map file, or a map kept in the browser, from an older editor opens the editor's own notes open again if their text has changed since, and changing the text of a folded note opens it.",
   "A note that comes with a map, such as the example's or the playtest box, starts folded the next time if you folded it away, and comes up open again only if its text has changed since. Folding a note no longer makes the example count as changed.",
   "The box with − and + for the wagon spaces, which came up only for a route just drawn, comes up for a selected route too, on the side of the route away from the + and the handles that bend it.",

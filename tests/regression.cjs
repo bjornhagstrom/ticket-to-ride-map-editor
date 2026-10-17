@@ -5774,7 +5774,7 @@ const sectionStart = (n) => {
     await rp.context().close();
   }
 
-  // 82. What the user test of 1.7.0 found: each group of fixes adds its checks here.
+  // 82. What the user test of 1.7.0 found (2026-10-15), kept together as the record of that test, group by group as the fixes were made. New work goes into a section of its own.
   if (wants(82)) {
   sectionStart(82);
     const up = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
@@ -6307,6 +6307,98 @@ const sectionStart = (n) => {
     check("a note folded with the button in Properties is folded the next time the example is loaded", (await nv2.locator(".map-canvas .note-box-text.one-line").count()) === 1);
     await nv2.context().close();
     await nv.context().close();
+  }
+
+  // 84. Access, checked by axe (axe-core, WCAG 2.0 and 2.1 levels A and AA): the main views of the editor have no violation of those rules that a machine can find. It
+  // is a floor, not the whole of access (it cannot say whether a view is usable with a keyboard or a screen reader: BACKLOG, "Keyboard access to the objects on the map").
+  // A finding that cannot be fixed now goes into tests/axe-known.json with the reason and a count that may not grow; a new rule, or more nodes, fails.
+  if (wants(84)) {
+  sectionStart(84);
+    const axeSource = fs.readFileSync(path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js"), "utf8");
+    const knownFile = path.join(__dirname, "axe-known.json");
+    const known = fs.existsSync(knownFile) ? JSON.parse(fs.readFileSync(knownFile, "utf8")).known : {};
+    const ax = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    ax.on("pageerror", (e) => errors.push(String(e)));
+    const scan = async (view, p = ax) => {
+      await p.evaluate(axeSource);
+      const found = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, first: v.nodes[0].target.join(" ").slice(0, 80) })));
+      const fresh = found.filter((v) => !Object.hasOwn(known, `${view}|${v.id}`) || v.nodes > known[`${view}|${v.id}`].max);
+      check(`${view}: nothing axe can find that is not already known`, fresh.length === 0, fresh.map((v) => `${v.impact} ${v.id} x${v.nodes} (${v.first})`).join("; "));
+    };
+    await ax.goto(BASE, { waitUntil: "networkidle" });
+    await scan("the welcome box");
+    await ax.getByRole("button", { name: "Load the example map" }).click(); await ax.waitForTimeout(600);
+    await scan("the example map");
+    const stopBox = await ax.locator("g.stop").first().boundingBox(); await ax.mouse.click(stopBox.x + stopBox.width / 2, stopBox.y + stopBox.height / 2); await ax.waitForTimeout(300);
+    await scan("a stop selected, with its Properties");
+    for (const name of ["Add stop", "Draw route", "Add ticket", "Draw background", "Add note"]) {
+      await ax.locator(`.tool-row .tool-button[aria-label="${name}"]`).first().click().catch(() => {}); await ax.waitForTimeout(250);
+    }
+    await ax.locator('.tool-row .tool-button[aria-label="Select & move"]').first().click().catch(() => {}); await ax.waitForTimeout(200);
+    await ax.getByRole("button", { name: "Tickets", exact: true }).click(); await ax.waitForTimeout(500); await scan("the Tickets panel");
+    await ax.getByRole("button", { name: "Done" }).click().catch(() => {}); await ax.waitForTimeout(300);
+    await ax.getByRole("button", { name: "Map balance", exact: true }).click(); await ax.waitForTimeout(700); await scan("Map balance");
+    await ax.keyboard.press("Escape"); await ax.waitForTimeout(300);
+    await ax.getByRole("button", { name: "Rules", exact: true }).click().catch(() => {}); await ax.waitForTimeout(500); await scan("the Rules panel");
+    await ax.getByRole("button", { name: "Done" }).click().catch(() => {}); await ax.waitForTimeout(300);
+    await ax.getByRole("button", { name: "Settings" }).click(); await ax.waitForTimeout(500);
+    const pages = await ax.locator(".settings-nav-item").allTextContents();
+    for (let i = 0; i < pages.length; i += 1) { await ax.locator(".settings-nav-item").nth(i).click(); await ax.waitForTimeout(350); await scan(`Settings, ${pages[i].trim()}`); }
+    await ax.keyboard.press("Escape"); await ax.waitForTimeout(300);
+    await ax.getByRole("button", { name: "Print map" }).click(); await ax.waitForTimeout(600); await scan("the Print dialog");
+    await ax.keyboard.press("Escape"); await ax.waitForTimeout(300);
+    await ax.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await scan("the About page");
+    await ax.goto(BASE.replace(/\/$/, "") + "/whats-new/", { waitUntil: "networkidle" }); await scan("What's new");
+    await ax.context().close();
+    // The phone: the sheets and the header menu.
+    const axp = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
+    axp.on("pageerror", (e) => errors.push(String(e)));
+    await axp.goto(BASE, { waitUntil: "networkidle" });
+    await axp.getByRole("button", { name: "Load the example map" }).click(); await axp.waitForTimeout(600);
+    await scan("the phone, the map", axp);
+    await axp.locator("#phone-menu").click().catch(() => {}); await axp.waitForTimeout(300); await scan("the phone, the menu", axp);
+    await axp.keyboard.press("Escape"); await axp.waitForTimeout(200);
+    await axp.context().close();
+  }
+
+  // 85. The same figure, said in different places, is the same figure (the largest group in the user test of 1.7.0: a deck of 15 tickets was 15 in one panel and 8 in another, a
+  // reach was 13 in one text and 29 in the next). The figures are read from every surface that shows them, as a person would read them, and put side by side with what the map holds.
+  if (wants(85)) {
+  sectionStart(85);
+    for (const [mapName, start] of [["the example map", "Load the example map"], ["the map with problems", "Load a map with problems"]]) {
+      const fg = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+      fg.on("pageerror", (e) => errors.push(String(e)));
+      await fg.goto(BASE, { waitUntil: "networkidle" });
+      await fg.getByRole("button", { name: start }).click(); await fg.waitForTimeout(700);
+      const held = await fg.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); const first = m.ticketSets[0].id; const inDeck = (set) => m.tickets.filter((t) => (t.set ?? first) === set.id); const pairs = new Set(m.routes.map((r) => [r.a, r.b].sort().join("\u0000"))); return { stops: m.stops.length, routes: m.routes.length, connections: pairs.size, deck: m.ticketSets[0].label, deckTickets: inDeck(m.ticketSets[0]).length, deckLong: inDeck(m.ticketSets[0]).filter((t) => t.long).length, others: m.ticketSets.length - 1 }; });
+      const facts = ((await fg.locator(".map-status").first().innerText()) || "").replace(/\s+/g, " ");
+      const num = (re, text) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
+      check(`${mapName}: the facts row counts the stops and the routes the map holds`, num(/(\d+) stops?/, facts) === held.stops && num(/(\d+) routes?/, facts) === held.routes, `${facts} against ${held.stops} stops, ${held.routes} routes`);
+      check(`${mapName}: and the tickets of the deck being worked on`, num(/(\d+) tickets?/, facts) === held.deckTickets, `${facts} against ${held.deckTickets}`);
+      await fg.getByRole("button", { name: "Tickets", exact: true }).click(); await fg.waitForTimeout(600);
+      const optionCount = await fg.evaluate(() => { const o = document.querySelector("#ticket-set").selectedOptions[0]; const m = /\((\d+)\)\s*$/.exec(o ? o.textContent : ""); return m ? Number(m[1]) : null; });
+      const listRows = await fg.locator(".analysis-table tbody tr").count();
+      check(`${mapName}: the deck's number in the list of decks, the rows of the Tickets panel and the facts row are one number`, optionCount === held.deckTickets && listRows === held.deckTickets, `option ${optionCount}, rows ${listRows}, held ${held.deckTickets}`);
+      let compared = null;
+      if (held.others > 0) {
+        compared = await fg.evaluate(() => { const row = (label) => [...document.querySelectorAll(".deck-compare tr")].find((tr) => tr.children[0] && tr.children[0].textContent.trim() === label); const cell = (label, col) => { const tr = row(label); return tr && tr.children[col] ? Number(tr.children[col].textContent.replace(/[^0-9.\-]/g, "")) : null; }; return { tickets: cell("Tickets", 1), long: cell("Long tickets", 1) }; });
+        check(`${mapName}: Compare decks counts the deck's tickets and long tickets as the map holds them`, compared.tickets === held.deckTickets && compared.long === held.deckLong, `${JSON.stringify(compared)} against ${held.deckTickets} and ${held.deckLong} long`);
+      }
+      await fg.getByRole("button", { name: /Add a deck/ }).click(); await fg.waitForTimeout(250);
+      await fg.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click(); await fg.waitForSelector(".suggest-dialog", { timeout: 20000 }); await fg.waitForTimeout(900);
+      const dialog = await fg.evaluate(() => { const rows = [...document.querySelectorAll(".suggest-table tr")]; const now = (label) => { const tr = rows.find((r) => r.children[0] && r.children[0].textContent.trim() === label); return tr && tr.children[1] ? Number(tr.children[1].textContent.replace(/[^0-9.\-]/g, "")) : null; }; const reachRow = rows.find((r) => r.children[0] && r.children[0].textContent.trim() === "Reach"); const ref = reachRow ? /(\d+) % of (\d+) wagons/.exec(reachRow.textContent) : null; return { tickets: now("Tickets"), long: now("Long tickets"), reach: ref ? { now: now("Reach"), percent: Number(ref[1]), wagons: Number(ref[2]) } : null }; });
+      check(`${mapName}: the deck dialog's Now column counts the deck's tickets and long tickets as the map holds them`, dialog.tickets === held.deckTickets && dialog.long === held.deckLong, `${JSON.stringify(dialog)} against ${held.deckTickets} and ${held.deckLong} long`);
+      if (dialog.reach) check(`${mapName}: the reach in the deck dialog is its share of the wagons, rounded down`, Math.floor(dialog.reach.percent * dialog.reach.wagons / 100 + 1e-9) === dialog.reach.now || Math.round(dialog.reach.percent * dialog.reach.wagons / 100) === dialog.reach.now, JSON.stringify(dialog.reach));
+      await fg.keyboard.press("Escape"); await fg.waitForTimeout(300);
+      await fg.getByRole("button", { name: "Done" }).click().catch(() => {}); await fg.waitForTimeout(300);
+      await fg.getByRole("button", { name: "Map balance", exact: true }).click(); await fg.waitForTimeout(800);
+      const balance = ((await fg.locator(".balance-panel").innerText()) || "").replace(/\s+/g, " ");
+      const conn = /\((\d+) of (\d+) connections/.exec(balance);
+      if (conn) check(`${mapName}: Map balance counts connections as the map's distinct pairs of stops (a double route is one)`, Number(conn[2]) === held.connections, `${conn[0]} against ${held.connections}`);
+      const wag = /\((\d+) × (\d+) wagons for (\d+) spaces\)/.exec(balance), eachRule = /\((\d+) each\)/.exec(balance);
+      if (wag && eachRule && dialog.reach) check(`${mapName}: the wagons a player has are the same in Map balance and the deck dialog`, Number(wag[2]) === Number(eachRule[1]) && Number(wag[2]) === dialog.reach.wagons, `${wag[0]} ${eachRule[0]} against ${dialog.reach.wagons}`);
+      await fg.context().close();
+    }
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

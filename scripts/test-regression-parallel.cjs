@@ -47,11 +47,14 @@ const estimate = (n) => {
   return Math.max(3, Math.round((0.42 * (body.match(/waitForTimeout/g) || []).length + 0.08 * (body.match(/\bcheck\(/g) || []).length) * 10) / 10);
 };
 const weight = (n) => Number(known[n] ?? estimate(n));
+// --sections 1-34,37,59-62 runs only those (the chain counts as one if any of 1 to 32 or 34 is named). The release tier uses it for the dev server.
+const picked = (() => { const raw = value("--sections", ""); if (!raw) return null; const set = new Set(); for (const part of raw.split(",")) { const m = /^(\d+)(?:-(\d+))?$/.exec(part.trim()); if (m) for (let n = Number(m[1]); n <= Number(m[2] || m[1]); n++) set.add(n); } return set; })();
+if (picked) { for (let i = alone.length - 1; i >= 0; i -= 1) if (!picked.has(alone[i])) alone.splice(i, 1); if (!chain.some((n) => picked.has(n))) chain.length = 0; }
 
 // The chain is one job. The sections that run alone are placed longest first on the least loaded of the
 // other workers.
 const bins = Array.from({ length: workers }, () => ({ sections: [], load: 0, chain: false }));
-bins[0].chain = true; bins[0].load = chain.reduce((sum, n) => sum + weight(n), 0);
+bins[0].chain = chain.length > 0; bins[0].load = chain.reduce((sum, n) => sum + weight(n), 0);
 for (const n of [...alone].sort((a, b) => weight(b) - weight(a))) {
   const bin = bins.reduce((best, b) => (b.load < best.load ? b : best), bins[0]);
   bin.sections.push(n); bin.load += weight(n);

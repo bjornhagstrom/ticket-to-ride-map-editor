@@ -298,7 +298,7 @@ export function PrintDialog({ open, onOpenChange, format, orientation = "landsca
           <tbody>{table.map((row) => <tr key={row.paper.id} data-paper={row.paper.id}>
             <th scope="row">{row.paper.label}</th>
             {row.cells.map((cell) => <td key={cell.label}><button type="button" data-pages={cell.pages} aria-pressed={sameChoice(cell.choice, current)}
-              aria-label={`${row.paper.label}, ${cell.label}: ${cell.pages} sheet${cell.pages === 1 ? "" : "s"} at ${Math.round(cell.scale * 100)} %`}
+              aria-label={`${cell.pages} sheet${cell.pages === 1 ? "" : "s"} ${Math.round(cell.scale * 100)} %: ${row.paper.label}, ${cell.label}`}
               onClick={() => onChoice(cell.choice)}><span>{cell.pages} sheet{cell.pages === 1 ? "" : "s"}</span> <small>{Math.round(cell.scale * 100)} %</small></button></td>)}
           </tr>)}</tbody>
         </table>

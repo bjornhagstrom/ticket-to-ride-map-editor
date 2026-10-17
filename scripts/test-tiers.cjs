@@ -93,10 +93,13 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
         t = Date.now();
         if (!dev) record("dev server starts", false, t);
         else {
-          const r = await run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: `http://localhost:${dev.port}/ttr/` });
+          // Not the whole suite a third time (decided 2026-10-17, after the dev run of 1.7.1 found nothing the two production runs did not): the sections that
+          // draw every panel and dialog (the chain and 33), the ones built on effects and state (the export reminder 37, the tension slider 51, imports and
+          // deleting 59 to 62, the phone 66 to 70, drawing and editing 77 to 83) and access (84). What it is for, keys, effects run twice and hydration, shows on any of them.
+          const r = await run("node", ["scripts/test-regression-parallel.cjs", "--sections", lib.DEV_SECTIONS], { TTR_URL: `http://localhost:${dev.port}/ttr/` });
           await dev.close();
           const sum = lib.regressionSummary(r.out);
-          record("regression, Chromium, dev server, waits as written", r.code === 0 && sum !== null && sum.failed === 0, t, sum ? `${sum.passed} checks` : "no summary");
+          record(`regression, Chromium, dev server, waits as written, sections ${lib.DEV_SECTIONS}`, r.code === 0 && sum !== null && sum.failed === 0, t, sum ? `${sum.passed} checks` : "no summary");
           if (r.code !== 0) show(r.out);
         }
       }
