@@ -27,7 +27,7 @@ import { useTicketSuggestion } from "./use-ticket-suggestion";
 import { SettingsDialog, type StyleTarget } from "./map-styles";
 import { plural } from "./plural";
 import { isUnchangedBuiltIn } from "./built-in-maps";
-import { rememberNoteFolded, withClosedNotes } from "./closed-notes";
+import { rememberNoteFolded, reopenedByUpgrade, SAVED_BY_KEY, withClosedNotes } from "./closed-notes";
 import { sharedStopNames, unevenDoubleRoutes } from "./map-analysis";
 import { balanceRangesFor, connectionCount, fittingLength, bandsOf, bandCuts, mapDiameter, deckFigures, defaultStyle, deckRuleFor, TICKET_SUGGESTER, evaluateTicketDeck, suggestedDeckSize, ticketEndStopCount, type TicketStyle, autoPlaceLabels, turnAndTidy, tidyNames, labelledStops, setupBalance, stopCoverage, ticketBand, type TicketBand, reviewTickets, ticketPointsPerSpace, ticketCoverage, type RouteSuggestion, labelCovers, labelAngleOptions, routeSamplePoints, colourLengthTable, crossings as crossingList, networkShape, SHAPE_OFFICIAL, buildAdjacency, networkStats, routeSpacing, shortestPath, suggestRoutes } from "./map-analysis";
 import { canvasPoint, canvasPointRaw, pointsFor, samePair, stopById } from "./map-geometry";
@@ -428,7 +428,8 @@ export function MapEditor() {
     if (stored) {
       try {
         const { map, repairs } = repairMap(JSON.parse(stored));
-        setData(map); localStorage.setItem(GUIDE_SEEN_KEY, "1");
+        let savedBy: string | null = null; try { savedBy = localStorage.getItem(SAVED_BY_KEY); } catch { /* unknown: the notes stay as they are */ }
+        setData(reopenedByUpgrade(map, savedBy)); localStorage.setItem(GUIDE_SEEN_KEY, "1");
         // The deck that was open when the page was left, if the map still has it.
         try { const deck = localStorage.getItem(ACTIVE_DECK_KEY); if (deck && map.ticketSets.some((set) => set.id === deck)) setTicketSetId(deck); } catch { /* not remembered */ }
         if (repairs.length) toast.warning(`Your map opened, but not all of it could be used. ${repairs.join(" ")}`, { duration: 20000 });
@@ -449,7 +450,7 @@ export function MapEditor() {
     setReady(true);
   }); }, []);
   useEffect(() => { if (!ready) return; try { localStorage.setItem(ACTIVE_DECK_KEY, ticketSetId); } catch { /* not remembered */ } }, [ready, ticketSetId]);
-  useEffect(() => { if (!ready) return; if (holdSaveRef.current) { if (data === emptyMap) return; holdSaveRef.current = false; } localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); const timer = window.setTimeout(() => setSaved(true), 0); return () => window.clearTimeout(timer); }, [data, ready]);
+  useEffect(() => { if (!ready) return; if (holdSaveRef.current) { if (data === emptyMap) return; holdSaveRef.current = false; } localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); try { localStorage.setItem(SAVED_BY_KEY, APP_VERSION); } catch { /* not remembered */ } const timer = window.setTimeout(() => setSaved(true), 0); return () => window.clearTimeout(timer); }, [data, ready]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (lengthKeyRef.current(event)) return;
@@ -1194,7 +1195,7 @@ export function MapEditor() {
   };
   // A map opened from a file: it is safe in that file, so counting changes starts again; and it is another map, so the last export was not its own.
   const applyMapImport = (incoming: MapData) => {
-    change(() => withClosedNotes(incoming));
+    change(() => incoming);
     setReminder(forNewMap);
     clearSelection(); setDanger(null); setPendingImport(null);
   };
@@ -1301,7 +1302,9 @@ export function MapEditor() {
           else applyNetworkImport(stops, routes, lineStyles, routeTypeStyles, stopTypeStyles, wagonStyles, tickets);
           return;
         }
-        const { map: incoming, repairs } = repairMap(raw);
+        const { map: repaired, repairs } = repairMap(raw);
+        // Notes the editor ships and the person folded stay folded; those whose text is newer than the editor that wrote the file are open.
+        const incoming = reopenedByUpgrade(withClosedNotes(repaired), parsed.app?.version);
         // Damaged parts are left out and said, so nothing goes missing without a word.
         if (repairs.length) toast.warning(`The map opened, but not all of it could be used. ${repairs.join(" ")}`, { duration: 20000 });
         // An older copy of this same map would hand out numbers already on paper: say so, and suggest a name.

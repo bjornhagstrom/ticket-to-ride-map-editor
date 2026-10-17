@@ -14,6 +14,7 @@ import { scaleShape, SIZE_STEP } from "./background-shapes";
 import { type StyleTarget } from "./map-styles";
 import { type StopCoverage, ticketBands, type TicketBand } from "./map-analysis";
 import { cn } from "@/lib/utils";
+import { rememberNoteFolded } from "./closed-notes";
 
 // One ticket as the stop panel lists it: the far end and the points. Decks are kept apart, so a
 // ticket never has to say which one it belongs to.
@@ -117,9 +118,9 @@ export function RouteProperties({ route, stops, routes, routeTypeStyles, change,
 export function NoteProperties({ note, change, onDelete }: { note: NoteBox; change: (fn: (draft: MapData) => MapData) => void; onDelete: () => void }) {
   const update = (values: Partial<NoteBox>) => change((draft) => { const item = draft.notes.find((entry) => entry.id === note.id); if (item) Object.assign(item, values); return draft; });
   return <div className="property-form">
-    <div><Label htmlFor="note-text">Evaluation note</Label><Textarea id="note-text" rows={5} value={note.text} onChange={(event) => update({ text: event.target.value })} /></div>
+    <div><Label htmlFor="note-text">Evaluation note</Label><Textarea id="note-text" rows={5} value={note.text} onChange={(event) => update({ text: event.target.value, collapsed: undefined })} /></div>
     <p className="helper">Shown on screen, in print and in the PNG, for reviewers evaluating the map. Drag the corner handle on the map to resize it.</p>
-    <Button variant="outline" onClick={() => update({ collapsed: !note.collapsed || undefined })}>{note.collapsed ? "Expand note" : "Collapse note"}</Button>
+    <Button variant="outline" onClick={() => { rememberNoteFolded(note, !note.collapsed); update({ collapsed: !note.collapsed || undefined }); }}>{note.collapsed ? "Expand note" : "Collapse note"}</Button>
     <Button variant="outline" onClick={() => update({ locked: !note.locked })}>{note.locked ? <Unlock /> : <Lock />}{note.locked ? "Unlock note" : "Lock note"}</Button>
     <Button variant="destructive" onClick={onDelete}><Trash2 />Delete note</Button>
   </div>;

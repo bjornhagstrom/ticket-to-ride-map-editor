@@ -3,8 +3,11 @@
 // fingerprint of its text; when the text is not the one that was closed (the editor's own wording changed in an upgrade) the note comes
 // up open again. Only a convenience: nothing here is in a map file, and a store that cannot be read is no store.
 import type { MapData, NoteBox } from "./map-data";
+import { newerEditor } from "./version";
 
 export const CLOSED_NOTES_KEY = "ttr-closed-notes";
+/** The version of the editor that last saved the map kept in this browser (a file says it in its own envelope). */
+export const SAVED_BY_KEY = "ttr-map-saved-by";
 
 /** A short fingerprint of a note's text (djb2): enough to tell one wording from another. */
 export function noteTextFingerprint(text: string): string {
@@ -39,4 +42,26 @@ export function withClosedNotes(map: MapData): MapData {
   const closed = readClosed();
   if (!closed.size || !map.notes.length) return map;
   return { ...map, notes: map.notes.map((note) => closed.get(note.id) === noteTextFingerprint(note.text) && !note.collapsed ? { ...note, collapsed: true } : note) };
+}
+
+// The notes the editor ships with its own maps, and the version in which the text of each last changed. A file that holds one of them
+// folded, written by an editor older than that, opens with it open: the wording is new, so it is to be seen again. A text of
+// these is never changed without a new line here: `tests/closed-notes.cjs` compares each with its fingerprint and fails otherwise. When a
+// text changes, set `since` to the version that carries the change and `fingerprint` to the new one (the test prints it).
+export const BUILT_IN_NOTES: { id: string; since: string; fingerprint: string }[] = [
+  { id: "playtest", since: "1.0.0", fingerprint: "3q8zsu" },
+  { id: "example-note", since: "1.0.0", fingerprint: "c5ll76" },
+  { id: "problem-note", since: "1.0.0", fingerprint: "72yq1e" },
+];
+
+/**
+ * The map with the editor's own notes opened again where their text is newer than the editor that wrote the file. `writtenBy` is the
+ * version in the file's envelope (or the one that saved the map kept in this browser); a version that is not there or is not a version
+ * leaves the notes as they are.
+ */
+export function reopenedByUpgrade(map: MapData, writtenBy: unknown): MapData {
+  if (typeof writtenBy !== "string" || !/^\d+\.\d+\.\d+/.test(writtenBy.trim())) return map;
+  const newer = new Map(BUILT_IN_NOTES.map((entry) => [entry.id, entry.since]));
+  if (!map.notes.some((note) => note.collapsed && newer.has(note.id) && newerEditor(newer.get(note.id), writtenBy.trim()))) return map;
+  return { ...map, notes: map.notes.map((note) => { if (!note.collapsed || !newer.has(note.id) || !newerEditor(newer.get(note.id), writtenBy.trim())) return note; const { collapsed, ...open } = note; void collapsed; return open; }) };
 }

@@ -141,6 +141,15 @@ not a way to move a whole map: the background, styles and settings are only in t
    becomes the id or an empty text, a number a plain default, a switch or an optional mark is left out; the reader says how many.
    `tests/hostile-maps.cjs` and section 68 of the browser suite set one odd value at a time in every field to prove it.
 
+### Notes the editor ships (a reading rule, not a field)
+
+`notes[].collapsed` says a note is folded and is kept as it is. The editor ships a few notes of its own (`playtest`, `example-note`,
+`problem-note`; the list is `BUILT_IN_NOTES` in `app/closed-notes.ts`, each with the version in which its text last changed). When a file
+holds one of them folded and its envelope's `app.version` is older than that, the note is opened when the file is read, because its
+wording is new. A file with no `app.version`, or a version that is not one, is left as it is; a note the person wrote is never touched.
+The map kept in the browser has no envelope, so the editor that saved it is kept beside it (`ttr-map-saved-by`) and the same rule applies.
+Nothing is added to the file. A text in the list is never changed without changing its line there: `tests/closed-notes.cjs` fails otherwise.
+
 ## What you can rely on
 
 - The envelope fields above, and their meaning.

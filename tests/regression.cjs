@@ -6261,6 +6261,46 @@ const sectionStart = (n) => {
     await fo.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await fo.getByRole("button", { name: "Start over…" }).click(); await fo.waitForTimeout(400);
     check("the example map with only its note folded is still the editor's own: Start over asks nothing", (await fo.locator('[role="alertdialog"]').count()) === 0);
     await fo.context().close();
+    // A note of the editor's own that is folded in a file from an editor older than its text is open; the editor of the file said so in its envelope.
+    const nv = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    nv.on("pageerror", (e) => errors.push(String(e)));
+    await nv.goto(BASE, { waitUntil: "networkidle" });
+    await nv.getByRole("button", { name: "Load the example map" }).click(); await nv.waitForTimeout(500);
+    const noteFile = (writtenBy) => { const file = path.join(os.tmpdir(), `ttr-notes83-${writtenBy || "none"}-${Date.now()}.json`); const envelope = { format: "ticket-to-ride-map", version: 4, kind: "map", payload: { name: "Notes", format: "board-2x3", stops: [{ id: "a", name: "Alpha", type: "city", x: 200, y: 200 }, { id: "b", name: "Beta", type: "city", x: 600, y: 300 }], routes: [{ id: "r1", a: "a", b: "b", length: 3, type: "city", color: "red" }], notes: [{ id: "example-note", x: 40, y: 24, width: 300, height: 134, text: "Print this map for a quick playtest.", collapsed: true }, { id: "note-1", x: 400, y: 24, width: 200, height: 100, text: "Mine.", collapsed: true }] } }; if (writtenBy) envelope.app = { name: "Ticket to Ride map editor", version: writtenBy }; fs.writeFileSync(file, JSON.stringify(envelope)); return file; };
+    const openFile = async (writtenBy) => { const file = noteFile(writtenBy); await nv.locator('input[type="file"][accept="application/json"]').setInputFiles(file); await nv.waitForTimeout(700); if (await nv.locator('[role="alertdialog"]').count()) { await nv.getByRole("alertdialog").getByRole("button", { name: /Replace|Continue/ }).first().click(); await nv.waitForTimeout(500); } fs.unlinkSync(file); return nv.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem("ttr-map")).notes.map((n) => [n.id, n.collapsed === true]))); };
+    const fromOld = await openFile("0.5.0");
+    check("the editor's own note, folded in a file from an editor older than its text, comes up open; the person's own note stays folded", fromOld["example-note"] === false && fromOld["note-1"] === true, JSON.stringify(fromOld));
+    await nv.reload({ waitUntil: "networkidle" }); await nv.waitForTimeout(400);
+    const same = await openFile("1.0.0");
+    check("from the version where its text last changed, it stays folded", same["example-note"] === true && same["note-1"] === true, JSON.stringify(same));
+    const nothing = await openFile(null);
+    check("a file that says nothing about its editor is left as it is", nothing["example-note"] === true, JSON.stringify(nothing));
+    // The map kept in this browser: the editor that saved it is remembered, so the same holds when the page is opened again.
+    await nv.evaluate(() => { const map = JSON.parse(localStorage.getItem("ttr-map")); map.notes = map.notes.map((n) => ({ ...n, collapsed: true })); localStorage.setItem("ttr-map", JSON.stringify(map)); localStorage.setItem("ttr-map-saved-by", "0.5.0"); });
+    await nv.reload({ waitUntil: "networkidle" }); await nv.waitForTimeout(500);
+    const restored = await nv.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem("ttr-map")).notes.map((n) => [n.id, n.collapsed === true])));
+    check("a map kept in this browser by an older editor opens with the editor's own note open too", restored["example-note"] === false && restored["note-1"] === true && (await nv.evaluate(() => localStorage.getItem("ttr-map-saved-by"))) !== "0.5.0", JSON.stringify(restored));
+    // Someone changes the text of a folded note: it is open again.
+    await nv.locator(".note-box").first().click({ position: { x: 20, y: 10 }, force: true }).catch(() => {}); await nv.waitForTimeout(400);
+    if ((await nv.locator("#note-text").count()) === 0) await nv.evaluate(() => 0);
+    if (await nv.locator("#note-text").count()) {
+      await nv.locator("#note-text").fill("New information."); await nv.waitForTimeout(400);
+      const edited = await nv.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).notes.map((n) => n.collapsed === true));
+      check("changing the text of a folded note opens it", edited.some((x) => x === false) && (await nv.locator(".map-canvas .note-box-text.one-line").count()) < 2, JSON.stringify(edited));
+    } else check("changing the text of a folded note opens it", false, "the note's properties did not open");
+    // The Collapse note button in Properties is remembered like the arrow on the map.
+    const nv2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    nv2.on("pageerror", (e) => errors.push(String(e)));
+    await nv2.goto(BASE, { waitUntil: "networkidle" });
+    await nv2.getByRole("button", { name: "Load the example map" }).click(); await nv2.waitForTimeout(500);
+    await nv2.locator(".note-box").first().click({ position: { x: 20, y: 10 }, force: true }); await nv2.waitForTimeout(400);
+    await nv2.getByRole("button", { name: "Collapse note" }).click(); await nv2.waitForTimeout(300);
+    await nv2.evaluate(() => { const keep = localStorage.getItem("ttr-closed-notes"); localStorage.clear(); localStorage.setItem("ttr-closed-notes", keep); });
+    await nv2.reload({ waitUntil: "networkidle" }); await nv2.waitForTimeout(400);
+    await nv2.getByRole("button", { name: "Load the example map" }).click(); await nv2.waitForTimeout(500);
+    check("a note folded with the button in Properties is folded the next time the example is loaded", (await nv2.locator(".map-canvas .note-box-text.one-line").count()) === 1);
+    await nv2.context().close();
+    await nv.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

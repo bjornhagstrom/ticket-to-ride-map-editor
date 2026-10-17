@@ -10,6 +10,7 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "A map file, or a map kept in the browser, from an older editor opens the editor's own notes open again if their text has changed since, and changing the text of a folded note opens it.",
   "A note that comes with a map, such as the example's or the playtest box, starts folded the next time if you folded it away, and comes up open again only if its text has changed since. Folding a note no longer makes the example count as changed.",
   "The box with − and + for the wagon spaces, which came up only for a route just drawn, comes up for a selected route too, on the side of the route away from the + and the handles that bend it.",
   "In Draw background, a press on the shape being edited and a drag moves the whole shape, without Shift; a press and a release without a drag still puts in a point. The drag is one step for Undo.",

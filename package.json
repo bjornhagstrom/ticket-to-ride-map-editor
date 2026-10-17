@@ -28,6 +28,7 @@
     "test:suggester": "node tests/ticket-suggester.cjs",
     "test:calibration": "node tests/ticket-calibration.cjs",
     "test:file-format": "node tests/file-format.cjs",
+    "test:closed-notes": "node tests/closed-notes.cjs",
     "test:print-plan": "node tests/print-plan.cjs",
     "test:markdown": "node tests/markdown.cjs",
     "test:releases": "node tests/releases.cjs",
