@@ -17,7 +17,7 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-print-plan-"));
 execFileSync("npx", ["tsc", "app/print-plan.ts", "app/map-data.ts",
   "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"],
   { cwd: root, stdio: "inherit" });
-const { printPlan, printChoices, printChoiceFor, papers, splits, cardSize } = require(path.join(out, "print-plan.js"));
+const { printPlan, printChoices, printChoiceFor, papers, splits, cardSize, sheetsFor } = require(path.join(out, "print-plan.js"));
 const { mapFormats } = require(path.join(out, "map-data.js"));
 
 const ok = [];
@@ -202,6 +202,13 @@ check("every cell says what printPlan says", printChoices("board-2x3").table.eve
   check("on the standard board a saved Full size stays Full size", printPlan("board-2x3", { split: "full", paper: "a4", size: "standard" }).choice.split === "full");
   check("the standard and extended boards keep their Full size columns", printChoices("board-2x3").columns.length === 4 && printChoices("board-2x4").columns.includes("Full size"), JSON.stringify([printChoices("board-2x3").columns, printChoices("board-2x4").columns]));
 }
+
+// How many sheets a length needs: as many as fit it, with a hair of tolerance so that a length that is a whole number of sheets, up to the rounding of
+// the arithmetic, is not given one sheet more (2.1 / 0.3 is 7.000000000000001 in floating point).
+check("a length that is exactly some sheets takes those sheets", sheetsFor(272, 272) === 1 && sheetsFor(544, 272) === 2 && sheetsFor(816, 272) === 3);
+check("a length a little over takes one more, and a little under takes the same", sheetsFor(272.01, 272) === 2 && sheetsFor(271.99, 272) === 1);
+check("a length that is a whole number of sheets up to rounding is not given another one", sheetsFor(2.1, 0.3) === 7 && sheetsFor(815.7, 271.9) === 3 && sheetsFor(16.8, 2.4) === 7, [sheetsFor(2.1, 0.3), sheetsFor(815.7, 271.9), sheetsFor(16.8, 2.4)].join());
+check("nothing to print is still one sheet", sheetsFor(0, 272) === 1);
 
 console.log(ok.map((line) => `  ✓ ${line}`).join("\n"));
 if (bad.length) console.log(bad.map((line) => `  ✗ ${line}`).join("\n"));

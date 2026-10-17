@@ -104,7 +104,7 @@ In this order, most important first. Each is a question with a concrete way to l
    publishes, pushes or messages anyone.
 4. **Tests.** Is each new behaviour covered by a check that fails without it? Is a test written to match
    what the code does rather than what it should? Does a changed expectation say why? Is something
-   untested that the change makes risky (an edge case, a second browser)?
+   untested that the change makes risky (an edge case, a second browser)? A check that cannot fail is worse than none: `npm run test:weak-checks` (in the quick tier) finds the three kinds the review of 1.7.1 turned up — `/a/.test(x) || !/b/.test(x)`, an optional group of words in a regex, and a swallowed lookup (`.catch(() => "")`) beside a negative regex — and says where; a check with a good reason carries `// weak-ok: why`. A pure function (geometry, a threshold, a count) is tried by a unit suite, not only through the browser: a mutation experiment on 2026-10-17 found five planted faults of this kind that no suite saw.
 5. **The project's habits** (AGENTS.md):
    - a note in `UNRELEASED` (or in the unreleased version's notes) for every change a user would notice,
      in plain words, in the same commit;

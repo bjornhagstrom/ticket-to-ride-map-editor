@@ -137,3 +137,12 @@ React's dev mode runs a state updater twice, and the editor records a history st
 server every change leaves two identical steps. A check that counts undo steps (a notice's Undo after the toolbar's
 Undo, section 59) passes there whatever the code does, and fails only against the production build. Run that
 section against `out/` (the release tier does) before trusting it.
+
+## Where the suites stood on 2026-10-17 (analysis and the first fixes)
+
+A look through the suites, with a mutation experiment (thirteen planted faults, each run through `npm run test:merge`): eight were caught
+(four by the browser suite, three by unit suites, one by the calibration suites) and five were not: the margin a placed point keeps inside
+the board, where a point goes beside the last point of a line, the points a ticket is worth per space, the float tolerance in the number of
+print sheets, and the Delete key while a box is open. Those five now have checks: `tests/geometry.cjs`, `tests/export-reminder.cjs`, more in
+`tests/setup-balance.cjs` and `tests/print-plan.cjs`, and one in section 80. `npm run test:weak-checks` looks for checks that cannot fail (see
+REVIEW.md). What is still to do is in BACKLOG.md under "Test suite upkeep".

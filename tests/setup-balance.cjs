@@ -13,7 +13,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-setup-"));
 execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/map-analysis.ts", "app/map-data.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
-const { setupBalance, BALANCE_OFFICIAL } = require(path.join(out, "map-analysis.js"));
+const { setupBalance, BALANCE_OFFICIAL, ticketPointsPerSpace } = require(path.join(out, "map-analysis.js"));
 const { initialMap, emptyMap } = require(path.join(out, "map-data.js"));
 
 const ok = [];
@@ -62,6 +62,16 @@ const line = (lengths, extra = {}) => {
   check("the example map: 28 wagons for three players is 84 against the 95 spaces open at three players, which is fine", ex.usableSpaces === 95 && ex.wagonsAtTable === 84 && Math.abs(ex.fill - 84 / 95) < 1e-9 && ex.spaceVerdict === "ok", JSON.stringify({ usable: ex.usableSpaces, wagons: ex.wagonsAtTable, verdict: ex.spaceVerdict }));
 }
 check("the official range is on the page for the other figures to sit beside: 57 to 76 %", Array.isArray(BALANCE_OFFICIAL.wagonFill) && BALANCE_OFFICIAL.wagonFill[0] === 57 && BALANCE_OFFICIAL.wagonFill[1] === 76, JSON.stringify(BALANCE_OFFICIAL.wagonFill));
+
+// The points a ticket is worth per space of its shortest path, averaged over the tickets that have a path (what a new ticket is suggested at).
+{
+  const review = (distance, points) => ({ distance, ticket: { id: "t", a: "x", b: "y", points } });
+  check("with no ticket that has a path the rate is 1", ticketPointsPerSpace([]) === 1 && ticketPointsPerSpace([review(null, 9), review(0, 9)]) === 1);
+  check("one ticket worth 12 on a path of 6 is 2 points a space", ticketPointsPerSpace([review(6, 12)]) === 2);
+  check("the rate is the average over the tickets, each counted once: 12 on 6 and 9 on 9 is (2 + 1) / 2", ticketPointsPerSpace([review(6, 12), review(9, 9)]) === 1.5, String(ticketPointsPerSpace([review(6, 12), review(9, 9)])));
+  check("a ticket with no path is left out of the average, not counted as nothing", ticketPointsPerSpace([review(6, 12), review(null, 20), review(0, 5)]) === 2);
+  check("three tickets of 1 point a space give 1, whatever their number", ticketPointsPerSpace([review(4, 4), review(7, 7), review(2, 2)]) === 1);
+}
 
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);

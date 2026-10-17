@@ -2909,7 +2909,7 @@ const sectionStart = (n) => {
     check("the dialog says how big the page is", /810 × 553 mm/.test(pageNote), pageNote);
     check("and that it is for a large-format printer or a PDF", /large-format|PDF/i.test(await printDialog().textContent()));
     check("the paper no longer matters, so it is not asked for, and the table of sheets steps aside", (await printDialog().locator('input[name="print-paper"]').count()) === 0 && (await printDialog().locator(".print-table").count()) === 0);
-    check("the tickets and the rules cannot join it, and the dialog says they print apart", (await printPart("Print the tickets").isDisabled()) && (await printPart("Print the rules").isDisabled()) && /print(ed)? (them )?separately|apart/i.test(await printDialog().textContent()));
+    check("the tickets and the rules cannot join it, and the dialog says they print apart", (await printPart("Print the tickets").isDisabled()) && (await printPart("Print the rules").isDisabled()) && /print(ed)? (them )?separately|apart/i.test(await printDialog().textContent())); // weak-ok: spelling variants of one sentence, not a way out
     // Without the board in the run the big page means nothing: the paper is asked for, and the tickets and the rules
     // can be ticked (found in the 1.0 review: the dialog was a dead end there).
     await printPart("Print the board").uncheck();
@@ -5670,6 +5670,12 @@ const sectionStart = (n) => {
     check("Delete takes away the stop that is selected, and the routes that ended at it", (await counts()).stops === start.stops - 1 && (await counts()).routes < start.routes);
     await kp.keyboard.press("Control+z"); await settleK();
     check("and Ctrl+Z gives it all back", JSON.stringify(await counts()) === JSON.stringify(start));
+    // With a box open the key belongs to the box: the stop that is selected stays (a mutation experiment, 2026-10-17, found no check of this).
+    await kp.mouse.click(stopBox.x + stopBox.width / 2, stopBox.y + stopBox.height / 2); await settleK();
+    await kp.getByRole("button", { name: "Settings" }).click(); await settleK();
+    await kp.keyboard.press("Delete"); await settleK();
+    check("Delete does nothing while a box is open: the stop that is selected stays, with its routes", JSON.stringify(await counts()) === JSON.stringify(start), JSON.stringify(await counts()));
+    await kp.keyboard.press("Escape"); await settleK();
     // A route.
     await kp.keyboard.press("Escape"); await settleK();
     const hit = await kp.locator(".route-hit").first().boundingBox();
@@ -5879,7 +5885,7 @@ const sectionStart = (n) => {
       await bn.locator('#settings-format input[value="small-new-york"]').check(); await bn.waitForTimeout(500);
       await bn.keyboard.press("Escape"); await bn.waitForTimeout(300);
       const facts = (await bn.locator(".map-facts, .facts-row, main").first().textContent()) || "";
-      check("a small board is named in the facts row: Small board, New York, not Custom board 2×2", /Small board, New York/.test(await bn.locator("body").textContent()) && !/Custom board 2×2/.test(await bn.locator(".map-facts, [class*=facts]").first().textContent().catch(() => "")));
+      check("a small board is named in the facts row: Small board, New York, not Custom board 2×2", /Small board, New York/.test(await bn.locator("body").textContent()) && !/Custom board 2×2/.test(await bn.locator("body").textContent()));
       // 13: the long side needs two, said for 0 and for 1 alike.
       await bn.getByRole("button", { name: "Settings" }).click(); await bn.waitForTimeout(300);
       await bn.locator("#settings-custom-board").click(); await bn.waitForTimeout(300);

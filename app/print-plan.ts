@@ -108,7 +108,7 @@ const orientations = (paperId: PaperId, profile: PrintProfile, standing = false)
   }];
 };
 // Division that does not count a sheet for floating-point dust.
-const sheetsFor = (length: number, room: number) => Math.max(1, Math.ceil(length / room - 1e-9));
+export const sheetsFor = (length: number, room: number) => Math.max(1, Math.ceil(length / room - 1e-9));
 
 export function printChoiceFor(format: BoardSource, choice: PrintChoice): Required<PrintChoice> {
   const sizes = boardSizes(format);
