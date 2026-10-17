@@ -152,3 +152,9 @@ job in six held the heavy ones and took 172 s while the others took about 105. W
 run 112 s (merge tier's regression step: 171 s before, 112 s after, on the same laptop). A section with no recorded time is now estimated from its own
 source (about 0.42 s a fixed wait and 0.08 s a check), so a new section is shared out fairly at once; `npm run test:regression:parallel -- --record`
 still rewrites the file from a run and is worth doing after a few new sections.
+
+**Tried and dropped (2026-10-17): waits that end when the page is still.** A fixed wait of 150 ms or more was replaced, in an experiment, by "until nothing in the
+document has changed for 120 ms, at the latest as long as written". The whole suite ran in 121 s with 13 checks failing and four jobs broken off (a dialog still
+opening, a CSS transition, a tooltip's delay, a debounced save make no change in the document that the page could be seen to be waiting for). The conclusion: a wait is
+fixed because what it waits for is invisible to the page; the real fix is a wait for the condition itself, one place at a time, and the shorter fixed waits of `--fast`
+stay as the cheap middle way. Not worth a second try as a blanket rule.
