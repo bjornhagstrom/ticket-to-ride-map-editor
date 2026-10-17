@@ -46,7 +46,7 @@ lighter tiers skip, so it may not be skipped, and the owner's go for a push or d
 
 ### Which sections an area touches
 
-A first map, to be kept in `tests/impact.json` once it exists. A change to a file in the left column
+A first map (a guide for `TTR_ONLY=…`; the file `tests/impact.json` was never built, see step 6). A change to a file in the left column
 runs the sections on the right, on top of the section for the feature itself.
 
 | Changed | Run |
@@ -104,8 +104,10 @@ Each step stands on its own and can be stopped after any of them.
    ends with what it did not run: Chromium against the dev server (the production build is the stricter of the two for what
    ships) **unless asked for with `--dev`**: `npm run test:release -- --dev` starts `next dev` on a free port and runs Chromium against it as a third regression run. Decided by the owner on 2026-10-11: the dev server is part of the release tier when the change touches how components are built, their effects, refs or state (it shows missing keys, effects run twice and hydration problems that the production build hides), and is left out otherwise; AGENTS.md says so. The dev server's round "N" badge is switched off in `next.config.ts` (`devIndicators: false`): at the bottom left it covers the phone bar's Tools button, and the browser cannot touch what it covers. The review, the walk-through and the owner's go are by hand.
 6. **The impact map** (`tests/impact.json` and `npm run test:changed`): chooses the quick tier's sections
-   from `git diff --name-only main`. Last, because it is only as good as the table and needs the
-   earlier steps to be worth anything.
+   from `git diff --name-only main`. **Not built, and set aside on 2026-10-17:** the whole browser suite now takes
+   112 s in parallel and the quick tier 46 s, so a table that must be kept true by hand would save little and can
+   only go stale (see the last bullet of "What can go wrong"). The table under "Which sections an area touches" stays as a
+   guide to what to run by hand with `TTR_ONLY=…`. Build it only if the suite grows to where a run is again a coffee break.
 
 ## Rules this changes in AGENTS.md
 

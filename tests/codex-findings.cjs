@@ -6,6 +6,9 @@
 //  3. two different pairs of stops could get one key ("a~b" + "c" and "a" + "b~c"), so two routes were counted as a double route.
 // (The fourth finding, keyboard focus on the phone, is section 66 of the browser suite.)
 //
+// This file is kept as the record of that one review, finding by finding (looked at again on 2026-10-17: its checks stay together because the header says
+// what each was written for; each one names the area it guards).
+//
 //   npm run test:codex-findings
 const { execFileSync } = require("child_process");
 const fs = require("fs");
