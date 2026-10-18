@@ -4873,7 +4873,7 @@ const sectionStart = (n) => {
     const fitNow = await pz.evaluate(() => { const w = document.querySelector(".map-wrap"); const cs = getComputedStyle(w); return Math.round(w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); });
     check("turned and turned back, the map is still within eight times the whole map", (await canvasWidth()) <= fitNow * 8 + 2 && (await canvasWidth()) >= fitNow - 2, `${await canvasWidth()} of ${fitNow}`);
     await pz.locator("#phone-zoom-in").tap(); await pz.waitForTimeout(250);
-    check("and larger makes it larger, not smaller", (await canvasWidth()) >= fitNow * 6 - 2 || (await canvasWidth()) > fitNow * 6 * 0.99);
+    check("and larger makes it larger, not smaller", (await canvasWidth()) >= fitNow * 8 - 2);
     await pz.locator("#phone-zoom-fit").tap(); await pz.waitForTimeout(200);
     // Settings: a column, the pages in a row above it, the board's choices readable.
     await pz.locator("#phone-tools").tap(); await pz.waitForTimeout(300);
@@ -6442,7 +6442,6 @@ const sectionStart = (n) => {
     check("the map starts whole: as wide as the area it is in", Math.abs(start.width - Math.max(start.inner, 760)) <= 2, `${start.width} against ${start.inner}`);
     check("a zoom bar is under the map: smaller, the whole map, larger", (await zm.locator("#zoom-out").isVisible()) && (await zm.locator("#zoom-fit").isVisible()) && (await zm.locator("#zoom-in").isVisible()));
     const storedBefore = await mapNow();
-    const printBefore = await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "");
     await zm.locator("#zoom-in").click(); await settleZ();
     const one = await geo();
     check("larger makes the map 1.4 times as large", Math.abs(one.width / start.width - 1.4) < 0.03, `${start.width} then ${one.width}`);
@@ -6522,7 +6521,7 @@ const sectionStart = (n) => {
     check("the zoom bar and the facts of the map stay in view wherever the map is moved", inView.bar && inView.facts, JSON.stringify(inView));
     // Handles keep their size.
     await zm.locator("#zoom-fit").click(); await settleZ();
-    const storedFit = await mapNow(), printFit = await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "");
+    const storedFit = await mapNow();
     const hit = await zm.locator(".route-hit").first().boundingBox();
     await zm.locator(".route-hit").first().click({ force: true, position: { x: hit.width / 2, y: hit.height / 2 } }); await settleZ();
     const handle1 = await zm.locator(".bend-insert-handle").first().boundingBox();
@@ -6534,7 +6533,12 @@ const sectionStart = (n) => {
     check("and so does the box with − and +", chip1 && chip1.width < 160, String(chip1 && chip1.width));
     // Nothing of the map, its file or its print has changed.
     check("zooming changed nothing in the map: the stored map is the same as before any zoom", JSON.stringify(JSON.parse(await mapNow()).stops) === JSON.stringify(JSON.parse(storedBefore).stops) && (await mapNow()) === storedFit, "the map's stops or file differ");
-    check("nor in what is printed", (await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "")) === printFit);
+    const printSizes = async () => { await zm.emulateMedia({ media: "print" }); const sizes = await zm.evaluate(() => [...document.querySelectorAll(".print-pages .print-page")].map((p) => { const r = p.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })); await zm.emulateMedia({ media: "screen" }); return JSON.stringify(sizes); };
+    const printedZoomed = await printSizes();
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    check("nor in what is printed: the printed pages are the same size zoomed in or not", printedZoomed === (await printSizes()) && printedZoomed !== "[]", printedZoomed.slice(0, 80));
+    for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-in").click();
+    await settleZ();
     // A map opened is whole again.
     await zm.getByRole("button", { name: "Settings" }).click(); await settleZ();
     await zm.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await zm.getByRole("button", { name: "Start over…" }).click(); await settleZ();
@@ -6561,6 +6565,89 @@ const sectionStart = (n) => {
     check("it keeps its place when the page is opened again", Math.abs(bar2.x - bar1.x) < 3 && Math.abs(bar2.y - bar1.y) < 3, `${bar1.x},${bar1.y} then ${bar2.x},${bar2.y}`);
     check("but the zoom is not kept: the map opens whole", Math.abs((await geo()).width - (await geo()).inner) <= 2 || (await geo()).width <= 762);
     await zm.context().close();
+    // What the review of the zoom found (2026-10-18), each a check that failed before its fix.
+    {
+      const zr = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+      zr.on("pageerror", (e) => errors.push(String(e)));
+      await zr.goto(BASE, { waitUntil: "networkidle" });
+      await zr.getByRole("button", { name: "Start with a blank map" }).click(); await zr.waitForTimeout(500);
+      if (await zr.locator('[role="dialog"]').count()) { await zr.keyboard.press("Escape"); await zr.waitForTimeout(300); }
+      const wait = () => zr.waitForTimeout(300);
+      const width = () => zr.evaluate(() => document.querySelector(".map-canvas").getBoundingClientRect().width);
+      const fill = (sel) => zr.evaluate((sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).fill : "none found"; }, sel);
+      // The handles keep their colours inside the box that keeps their size.
+      await zr.getByRole("button", { name: /Draw background/ }).click(); await wait();
+      await zr.locator(".background-tools select").selectOption({ label: "Rectangle" });
+      const c = await zr.evaluate(() => { const r = document.querySelector(".map-canvas").getBoundingClientRect(); return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.3, x2: r.left + r.width * 0.5, y2: r.top + r.height * 0.55 }; });
+      await zr.mouse.move(c.x, c.y); await zr.mouse.down(); await zr.mouse.move(c.x2, c.y2, { steps: 5 }); await zr.mouse.up(); await wait();
+      check("a shape's points keep their orange inside the box that keeps their size", (await fill(".background-object.selected .background-point circle:last-child")) === "rgb(247, 169, 40)", await fill(".background-object.selected .background-point circle:last-child"));
+      await zr.locator(".background-object.selected .background-point").first().dispatchEvent("pointerdown"); await wait();
+      check("and the marked point its red", (await fill(".background-object.selected .background-point.active circle:last-child")) === "rgb(214, 64, 43)", await fill(".background-object.selected .background-point.active circle:last-child"));
+      await zr.keyboard.press("Escape"); await zr.keyboard.press("Escape"); await wait();
+      await zr.getByRole("button", { name: "Load the example map" }).click().catch(() => {});
+      await zr.goto(BASE, { waitUntil: "networkidle" });
+      if (await zr.getByRole("button", { name: "Load the example map" }).count()) await zr.getByRole("button", { name: "Load the example map" }).click();
+      else { await zr.evaluate(() => localStorage.clear()); await zr.reload({ waitUntil: "networkidle" }); await zr.getByRole("button", { name: "Load the example map" }).click(); }
+      await zr.waitForTimeout(500);
+      const hitR = await zr.locator(".route-hit").first().boundingBox();
+      await zr.locator(".route-hit").first().click({ force: true, position: { x: hitR.width / 2, y: hitR.height / 2 } }); await wait();
+      check("the + that bends a route keeps its pale disc", (await fill(".bend-insert-handle circle:nth-of-type(2)")) === "rgb(255, 250, 240)", await fill(".bend-insert-handle circle:nth-of-type(2)"));
+      await zr.locator(".map-canvas").click({ position: { x: 5, y: 5 } }); await wait();
+      // Space presses a focused button even with the pointer over the map, and types a space in a field; held, it does not scroll the map a page at a time.
+      const mid = await zr.evaluate(() => { const r = document.querySelector(".map-wrap").getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; });
+      await zr.mouse.move(mid.x, mid.y);
+      const w0 = await width();
+      await zr.locator("#zoom-in").focus(); await zr.keyboard.press(" "); await wait();
+      check("Space presses the focused Zoom in, though the pointer is over the map", (await width()) > w0 * 1.3, `${w0} then ${await width()}`);
+      await zr.locator("#map-name").focus(); await zr.keyboard.press("End"); await zr.keyboard.press(" "); await wait();
+      check("and types a space in a field", (await zr.locator("#map-name").inputValue()).endsWith(" "), JSON.stringify(await zr.locator("#map-name").inputValue()));
+      await zr.keyboard.press("Backspace");
+      await zr.locator(".map-canvas").click({ position: { x: 5, y: 5 } }); await wait();
+      await zr.mouse.move(mid.x, mid.y);
+      const top0 = await zr.evaluate(() => document.querySelector(".map-wrap").scrollTop);
+      await zr.keyboard.down(" "); for (let i = 0; i < 6; i += 1) await zr.keyboard.down(" "); await zr.keyboard.up(" "); await wait();
+      check("Space held down, its repeats included, does not scroll the map", (await zr.evaluate(() => document.querySelector(".map-wrap").scrollTop)) === top0);
+      // With a box open, + belongs to the box.
+      const w1 = await width();
+      await zr.getByRole("button", { name: "Settings" }).click(); await wait();
+      await zr.keyboard.press("+"); await wait();
+      await zr.keyboard.press("Escape"); await wait();
+      check("+ does nothing to the map while a box is open", Math.abs((await width()) - w1) < 2);
+      // A rectangle drawn at four times the size has the corners the pointer gave it.
+      for (let i = 0; i < 3; i += 1) await zr.locator("#zoom-in").click();
+      await wait();
+      await zr.getByRole("button", { name: /Draw background/ }).click(); await wait();
+      await zr.locator(".background-tools select").selectOption({ label: "Rectangle" });
+      const box = await zr.evaluate(() => { const w = document.querySelector(".map-wrap").getBoundingClientRect(); return { x: w.left + 300, y: w.top + 300, x2: w.left + 500, y2: w.top + 420 }; });
+      const toMap = (x, y) => zr.evaluate(([x, y]) => { const c = document.querySelector(".map-canvas"), r = c.getBoundingClientRect(), vb = c.viewBox.baseVal; return { x: (x - r.left) * vb.width / r.width, y: (y - r.top) * vb.height / r.height }; }, [x, y]);
+      const a = await toMap(box.x, box.y), b = await toMap(box.x2, box.y2);
+      await zr.mouse.move(box.x, box.y); await zr.mouse.down(); await zr.mouse.move(box.x2, box.y2, { steps: 6 }); await zr.mouse.up(); await wait();
+      const drawn = await zr.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).background.at(-1).points);
+      check("a rectangle drawn at four times the size has the corners the pointer gave it", Math.abs(drawn[0].x - a.x) < 1.5 && Math.abs(drawn[0].y - a.y) < 1.5 && Math.abs(drawn[2].x - b.x) < 1.5 && Math.abs(drawn[2].y - b.y) < 1.5, `${JSON.stringify([a, b])} got ${JSON.stringify([drawn[0], drawn[2]])}`);
+      await zr.keyboard.press("Escape"); await zr.keyboard.press("Escape"); await wait();
+      // A lit ticket's chip, in the Tickets view, sits inside the area.
+      await zr.locator("#zoom-fit").click(); await wait();
+      await zr.getByRole("button", { name: "Tickets", exact: true }).click(); await wait();
+      await zr.locator(".analysis-table tbody tr").first().click(); await wait();
+      const chip = await zr.evaluate(() => { const w = document.querySelector(".map-wrap"), r = w.getBoundingClientRect(), c = document.querySelector(".highlight-chip"); if (!c) return null; const b = c.getBoundingClientRect(); return { inside: b.right <= r.right + 1 && b.left >= r.left - 1, sideways: w.scrollWidth > w.clientWidth + 1 }; });
+      check("a lit ticket's chip, with Tickets open, sits inside the map's area and adds no sideways scroll", chip && chip.inside && !chip.sideways, JSON.stringify(chip));
+      await zr.getByRole("button", { name: "Done" }).click().catch(() => {}); await wait();
+      // A place of the bar kept from a wider window is brought back inside the area.
+      await zr.evaluate(() => localStorage.setItem("ttr-zoom-bar", JSON.stringify({ x: -3000, y: -3000 })));
+      await zr.reload({ waitUntil: "networkidle" }); await zr.waitForTimeout(600);
+      const barIn = await zr.evaluate(() => { const w = document.querySelector(".map-wrap").getBoundingClientRect(), b = document.querySelector(".zoom-bar").getBoundingClientRect(); return b.left >= w.left - 1 && b.right <= w.right + 1 && b.top >= w.top - 1 && b.bottom <= w.bottom + 1; });
+      check("a place of the zoom bar that lies outside the area (kept from a bigger window) is brought back inside it", barIn);
+      await zr.context().close();
+      // In a window of 721 to 1050 px, Map balance leaves the map as wide as its area.
+      const zn = await (await browser.newContext({ viewport: { width: 1000, height: 800 } })).newPage();
+      zn.on("pageerror", (e) => errors.push(String(e)));
+      await zn.goto(BASE, { waitUntil: "networkidle" });
+      await zn.getByRole("button", { name: "Load the example map" }).click(); await zn.waitForTimeout(500);
+      await zn.getByRole("button", { name: "Map balance", exact: true }).click(); await zn.waitForTimeout(600);
+      const narrow = await zn.evaluate(() => { const w = document.querySelector(".map-wrap"), cs = getComputedStyle(w), c = document.querySelector(".map-canvas").getBoundingClientRect(); return { canvas: c.width, inner: w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) }; });
+      check("at 1000 px wide, with Map balance open, the map is no wider than its area", narrow.canvas <= narrow.inner + 2, JSON.stringify(narrow));
+      await zn.context().close();
+    }
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

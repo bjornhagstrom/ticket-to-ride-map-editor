@@ -597,10 +597,14 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
 /* The zoom keeps its own point still; the browser's scroll anchoring would move it again. */
 .map-wrap{overflow-anchor:none}
 .map-canvas .handle-size{transform:scale(var(--handle-scale,1))}
+/* The handles' colours, as globals.css gives them, for the circles now inside the box that keeps their size (the review of the zoom, 2026-10-18). */
+.bend-insert-handle .handle-size>circle:nth-of-type(2){fill:#fffaf0;stroke:#721c24;stroke-width:2;filter:drop-shadow(0 1px 2px #0004)}
+.background-point .handle-size>circle:last-child{fill:#f7a928;stroke:#5d3a08;stroke-width:2;filter:drop-shadow(0 1px 2px #0005)}
+.background-point.active .handle-size>circle:last-child{fill:#d6402b;stroke:#fff;stroke-width:3}
+.waypoint-handle .handle-size>circle:last-child{fill:#fff8e8;stroke:#5d3a08;stroke-width:1.5px;pointer-events:none}
 @media screen and (min-width:721px){
   .map-canvas:not(.standing){width:calc(100% * var(--map-zoom,1))}
   .map-canvas.standing{width:calc(min(100%,calc((100vh - 150px) * var(--map-ratio,.66))) * var(--map-zoom,1));min-width:calc(420px * var(--map-zoom,1))}
-  .workspace.showing-balance .map-canvas{width:calc(min(100cqw,calc((100cqh - 60px) * var(--map-ratio,1.5))) * var(--map-zoom,1))}
   /* What stays in view however far the map is moved: the facts and a lit ticket at the top, the zoom bar at the foot. */
   .map-dock{position:sticky;left:0;height:0;z-index:5;pointer-events:none}
   .map-dock>*{pointer-events:auto}
@@ -609,12 +613,13 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
   .map-dock-top{top:-42px;padding-top:1px;margin:-43px 0 42px}
   .map-dock-top .map-status{top:10px;left:0;right:0}
   .map-dock-top .highlight-chip{right:-10px}
-  .workspace.showing-balance .map-dock-top{position:static;height:auto;margin:0;padding:0}
   /* The foot of the map: held at least the bar's height above the foot of the area, so the bar (just under it) is always in view. */
   .map-dock-bottom{bottom:44px}
   .zoom-bar{position:absolute;right:0;top:8px;display:flex;align-items:center;gap:3px;padding:2px 3px;border:1px solid #bdb3a3;border-radius:10px;background:#fffaf0;box-shadow:0 4px 14px #45392e33}
   .zoom-bar button{width:28px;height:28px}
   .zoom-bar button svg{width:15px;height:15px}
+  .zoom-bar .zoom-bar-grip{width:auto;height:28px;background:none;border:0;border-radius:6px}
+  .zoom-bar-grip:focus-visible{outline:2px solid #721c24;outline-offset:1px}
   .zoom-bar-grip{display:flex;align-items:center;padding:0 2px;color:#5e574d;cursor:grab;touch-action:none}
   .zoom-bar-grip:active{cursor:grabbing}
   .zoom-bar-grip svg{width:16px;height:16px}
@@ -622,3 +627,10 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
 }
 .map-wrap.pan-ready,.map-wrap.pan-ready *{cursor:grab!important}
 .map-wrap.panning,.map-wrap.panning *{cursor:grabbing!important}
+/* Map balance, Tickets and Rules beside the map: the area is a size container only from 1051 px (above), so its rules are zoomed only there; the facts sit
+   above the map in the flow there, and a lit ticket's chip is placed against the area itself. */
+@media screen and (min-width:1051px){
+  .workspace.showing-balance .map-canvas{width:calc(min(100cqw,calc((100cqh - 60px) * var(--map-ratio,1.5))) * var(--map-zoom,1))}
+  .workspace.showing-balance .map-dock-top{position:static;height:auto;margin:0;padding:0}
+  .workspace.showing-balance .map-dock-top .highlight-chip{right:10px}
+}

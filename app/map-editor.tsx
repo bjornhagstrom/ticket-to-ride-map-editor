@@ -251,16 +251,43 @@ export function MapEditor() {
   // The zoom bar can be dragged out of the way; its place is kept in this browser (the zoom itself is not).
   const [zoomBarAt, setZoomBarAt] = useState({ x: 0, y: 0 });
   useEffect(() => { queueMicrotask(() => { try { const at = JSON.parse(localStorage.getItem(ZOOM_BAR_KEY) || "null"); if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) setZoomBarAt({ x: at.x, y: at.y }); } catch { /* where it was first */ } }); }, []);
+  // A place kept from a bigger window, or a column that has grown since, is brought back inside the area whenever its size changes.
+  useEffect(() => {
+    const wrap = mapWrapRef.current;
+    if (!wrap || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      const bar = wrap.querySelector<HTMLElement>(".zoom-bar");
+      if (!bar) return;
+      const b = bar.getBoundingClientRect(), w = wrap.getBoundingClientRect(), edge = 8;
+      const dx = b.left < w.left + edge ? w.left + edge - b.left : b.right > w.right - edge ? w.right - edge - b.right : 0;
+      const dy = b.top < w.top + edge ? w.top + edge - b.top : b.bottom > w.bottom - edge ? w.bottom - edge - b.bottom : 0;
+      if (dx || dy) setZoomBarAt((at) => ({ x: Math.round(at.x + dx), y: Math.round(at.y + dy) }));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(wrap);
+    fit();
+    return () => observer.disconnect();
+  }, [zoomBarAt.x, zoomBarAt.y]);
+  // Moved from the keyboard too: the arrow keys on the grip, 20 px a press.
+  const nudgeZoomBar = (event: React.KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key as "ArrowLeft"];
+    if (!step) return;
+    event.preventDefault();
+    const at = { x: zoomBarAt.x + step[0], y: zoomBarAt.y + step[1] };
+    setZoomBarAt(at); try { localStorage.setItem(ZOOM_BAR_KEY, JSON.stringify(at)); } catch { /* not kept */ }
+  };
   const dragZoomBar = (event: React.PointerEvent<HTMLElement>) => {
     const grip = event.currentTarget, bar = grip.closest<HTMLElement>(".zoom-bar"), wrap = mapWrapRef.current;
     if (!bar || !wrap) return;
     event.preventDefault(); event.stopPropagation();
     grip.setPointerCapture(event.pointerId);
     const start = { x: event.clientX, y: event.clientY, at: { ...zoomBarAt } };
-    const room = { x: wrap.clientWidth - bar.offsetWidth - 24, y: wrap.clientHeight - bar.offsetHeight - 70 };
+    // As far as the area's edges, measured from where the bar is now.
+    const b = bar.getBoundingClientRect(), w = wrap.getBoundingClientRect(), edge = 8;
+    const range = { x: [w.left + edge - b.left, w.right - edge - b.right], y: [w.top + edge - b.top, w.bottom - edge - b.bottom] };
     let at = start.at;
-    const move = (e: PointerEvent) => { at = { x: Math.round(Math.min(0, Math.max(-room.x, start.at.x + e.clientX - start.x))), y: Math.round(Math.min(0, Math.max(-room.y, start.at.y + e.clientY - start.y))) }; setZoomBarAt(at); };
-    const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); try { localStorage.setItem(ZOOM_BAR_KEY, JSON.stringify(at)); } catch { /* not kept */ } };
+    const move = (e: PointerEvent) => { at = { x: Math.round(start.at.x + Math.min(range.x[1], Math.max(range.x[0], e.clientX - start.x))), y: Math.round(start.at.y + Math.min(range.y[1], Math.max(range.y[0], e.clientY - start.y))) }; bar.style.transform = `translate(${at.x}px, ${at.y}px)`; };
+    const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); setZoomBarAt(at); try { localStorage.setItem(ZOOM_BAR_KEY, JSON.stringify(at)); } catch { /* not kept */ } };
     grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
   };
   useEffect(() => {
@@ -312,22 +339,32 @@ export function MapEditor() {
       if (!gesture) return;
       if (pointers.size < 2) { gesture = null; setMapZoom(zoomRef.current); } else rebase();
     };
+    // The zoom is set on the page at once; the state (the bar's figure) follows once a frame, so a burst of wheel steps does not draw the editor again for each.
+    let frame = 0;
+    const commitSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; setMapZoom(zoomRef.current); }); };
     // Ctrl or Cmd and the wheel, and a pinch on a trackpad (Chrome and Firefox send it as Ctrl and the wheel), zoom about the pointer; the wheel alone scrolls.
     const wheel = (event: WheelEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-      zoomToRef.current(zoomRef.current * Math.exp(-event.deltaY * unit * 0.0015), { x: event.clientX, y: event.clientY });
+      applyZoomRef.current(zoomRef.current * Math.exp(-event.deltaY * unit * 0.0015), { x: event.clientX, y: event.clientY });
+      commitSoon();
     };
     // Safari sends a trackpad pinch as gesture events.
     let gestureZoom = 1;
-    const gestureStart = (event: Event) => { event.preventDefault(); gestureZoom = zoomRef.current; };
-    const gestureChange = (event: Event) => { event.preventDefault(); const g = event as unknown as { scale: number; clientX: number; clientY: number }; zoomToRef.current(gestureZoom * g.scale, { x: g.clientX, y: g.clientY }); };
+    const gestureStart = (event: Event) => { if (phone()) return; event.preventDefault(); gestureZoom = zoomRef.current; };
+    // On a phone the fingers are already followed as pointers (iOS sends both), so the gesture events are for a Mac's trackpad only.
+    const gestureChange = (event: Event) => { if (phone()) return; event.preventDefault(); const g = event as unknown as { scale: number; clientX: number; clientY: number }; applyZoomRef.current(gestureZoom * g.scale, { x: g.clientX, y: g.clientY }); commitSoon(); };
     const middleDown = (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); };
     const enter = () => { over = true; };
     const leave = () => { over = false; };
+    // Space is the hand only when it is not someone else's: not in a field, not on a focused button, link, box or switch (Space presses those), not in a dialog.
+    const control = () => { const el = document.activeElement as HTMLElement | null; return Boolean(el && el !== document.body && !el.closest(".map-canvas") && el.matches("button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=radio], [role=tab], [role=menuitem], [role=option], [role=slider]")); };
     const keyDown = (event: KeyboardEvent) => {
-      if (event.key !== " " || space || !over || typing(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (event.key !== " ") return;
+      // Held down, the key repeats; the repeats must not scroll the map a page at a time.
+      if (space) { event.preventDefault(); return; }
+      if (!over || typing(event.target) || control() || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       space = true; wrap.classList.add("pan-ready"); event.preventDefault();
     };
     const keyUp = (event: KeyboardEvent) => { if (event.key === " " && space) { space = false; wrap.classList.remove("pan-ready"); event.preventDefault(); } };
@@ -350,6 +387,7 @@ export function MapEditor() {
       wrap.removeEventListener("wheel", wheel); wrap.removeEventListener("gesturestart", gestureStart); wrap.removeEventListener("gesturechange", gestureChange); wrap.removeEventListener("mousedown", middleDown);
       wrap.removeEventListener("pointerenter", enter); wrap.removeEventListener("pointerleave", leave);
       window.removeEventListener("keydown", keyDown); window.removeEventListener("keyup", keyUp); window.removeEventListener("blur", blur);
+      if (frame) cancelAnimationFrame(frame);
     };
   }, []);
   // The cross in a sheet's corner: shuts the sheet, and a panel open in it (Map balance, Tickets, Rules, Suggest routes) as its Done button does.
@@ -1541,11 +1579,11 @@ export function MapEditor() {
         {hint && !hint.atTop && <MapHint atTop={false} title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}
         {/* Under the map where there is room for it, and at the foot of the area, over the map, when the map is larger than the area. */}
         {!phone && <div className="map-dock map-dock-bottom"><div className="zoom-bar" role="toolbar" aria-label="Zoom" style={{ transform: `translate(${zoomBarAt.x}px, ${zoomBarAt.y}px)` }}>
-          <span className="zoom-bar-grip" title="Drag to move the zoom bar out of the way" onPointerDown={dragZoomBar}><GripVertical /></span>
+          <button type="button" className="zoom-bar-grip" aria-label="Move the zoom bar: drag it, or use the arrow keys" title="Drag to move the zoom bar out of the way" onPointerDown={dragZoomBar} onKeyDown={nudgeZoomBar}><GripVertical /></button>
           <Button type="button" id="zoom-out" variant="outline" size="icon" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / ZOOM_STEP)}><ZoomOut /></Button>
           <Button type="button" id="zoom-fit" variant="outline" size="icon" aria-label="Show the whole map" title="Show the whole map" onClick={() => zoomTo(1)}><Maximize /></Button>
           <Button type="button" id="zoom-in" variant="outline" size="icon" aria-label="Zoom in" title="Zoom in (+, or Ctrl/Cmd and the wheel; Space and a drag moves about)" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn /></Button>
-          <span className="zoom-bar-value" aria-live="polite">{Math.round(mapZoom * 100)} %</span>
+          <span className="zoom-bar-value">{Math.round(mapZoom * 100)} %</span>
         </div></div>}
       </section>
       <aside ref={propertiesSheetRef} tabIndex={-1} aria-label="Properties" className={cn("properties panel", showSuggestions && "showing-suggestions", widePanel && "showing-balance", phoneSheet === "properties" && "phone-open")}>
