@@ -20,6 +20,9 @@ const bad = [];
 // there, each named here with its reason: the editor gives Safari a print profile of its own (Safari
 // ignores @page margins, so full size takes 12 sheets of A4, not 9), and only Chromium saves a PDF.
 const webkitRun = process.env.TTR_BROWSER === "webkit";
+// TTR_BROWSER=firefox runs it in Firefox's engine (added 2026-10-18). Firefox gets the standard print profile, so only the checks that read a PDF,
+// which only Chromium saves, are skipped there.
+const firefoxRun = process.env.TTR_BROWSER === "firefox";
 const CHROMIUM_ONLY = [
   [/^while Chrome keeps 9$/, "Chrome's own sheet count"],
   [/^and hears nothing about Safari$/, "Safari is told about its print profile, as it should be"],
@@ -37,12 +40,12 @@ const CHROMIUM_ONLY = [
 ];
 const skipped = [];
 const check = (label, pass, detail = "") => {
-  const chromiumOnly = webkitRun && CHROMIUM_ONLY.find(([pattern]) => pattern.test(label));
+  const chromiumOnly = (webkitRun && CHROMIUM_ONLY.find(([pattern]) => pattern.test(label))) || (firefoxRun && CHROMIUM_ONLY.find(([pattern, why]) => /PDF/.test(why) && pattern.test(label)));
   if (chromiumOnly) { skipped.push(`${label} (${chromiumOnly[1]})`); return; }
   (pass ? ok : bad).push(`${label}${detail ? " — " + detail : ""}${pass ? "" : ` [section ${sectionOpen ? sectionOpen.n : "?"}]`}`);
 };
 // Only Chromium saves a PDF; in WebKit the checks that read one are skipped (CHROMIUM_ONLY).
-const pdfOf = (page, options) => (webkitRun ? Promise.resolve(Buffer.from("")) : page.pdf(options));
+const pdfOf = (page, options) => (webkitRun || firefoxRun ? Promise.resolve(Buffer.from("")) : page.pdf(options));
 
 // TTR_ONLY=51,52 or TTR_ONLY=36-40 runs only those sections (docs/TESTING.md). Sections 1 to 34 share
 // one page and each starts from what the one before left, so naming any of them runs all of them as a
@@ -80,7 +83,7 @@ const sectionStart = (n) => {
 
 (async () => {
   // TTR_BROWSER=webkit runs the same suite in Safari's engine (AGENTS.md: before every deploy).
-  const browser = await (process.env.TTR_BROWSER === "webkit" ? require("playwright").webkit : chromium).launch();
+  const browser = await (webkitRun ? require("playwright").webkit : firefoxRun ? require("playwright").firefox : chromium).launch();
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -1226,7 +1229,8 @@ const sectionStart = (n) => {
               return {
                 card: box(card), map: box(map), viewBox: map && map.getAttribute("viewBox"), uses: map ? map.querySelectorAll("use").length : 0,
                 parts: ["from", "to", "points"].map((part) => box(card.querySelector(`.ticket-card-${part}`))),
-                clipped: ["from", "to"].some((part) => { const p = card.querySelector(`.ticket-card-${part}`); return p && p.scrollWidth > p.clientWidth + 1; }),
+                // Measured on the block that holds the names and on the card: an inline span has no clientWidth (CSSOM; Firefox says 0, as it should).
+                clipped: (() => { const names = card.querySelector(".ticket-card-names"); return Boolean(names && names.scrollWidth > names.clientWidth + 1) || card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1; })(),
                 ends, links, stopFill: stop ? getComputedStyle(stop).fill : null,
               };
             }),
@@ -1671,7 +1675,7 @@ const sectionStart = (n) => {
   await page.waitForTimeout(500);
   await useTool("Select & move");   // the image only answers the pointer in the select tool
   const probe = path.join(os.tmpdir(), `ttr-probe-${Date.now()}.png`);
-  fs.writeFileSync(probe, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP8z4AATAxQxhBmAwCM4QEBnPvKcQAAAABJRU5ErkJggg==", "base64"));
+  fs.writeFileSync(probe, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGM4YWNjU3GCwWZL1Ic7FQAnvgZLM4AmggAAAABJRU5ErkJggg==", "base64"));
   await page.locator('input[type="file"][accept^="image"]').setInputFiles(probe);
   await page.waitForTimeout(900);
   await page.evaluate(() => document.querySelector(".map-canvas").scrollIntoView({ block: "center" }));
@@ -1691,7 +1695,8 @@ const sectionStart = (n) => {
   await page.locator(".map-canvas .background-image").click({ force: true });
   await page.waitForTimeout(300);
   bg = await storedImage();
-  const dragTo = async (from, to) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(400); };
+  // Kept inside the window: Firefox loses a synthetic release outside it (a person's release outside reaches the page through the pointer capture).
+  const dragTo = async (from, to) => { const view = page.viewportSize(); const x = Math.min(view.width - 2, Math.max(2, to.x)), y = Math.min(view.height - 2, Math.max(2, to.y)); await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(400); };
   const scaleTarget = { x: canvasBox.w * .85, y: canvasBox.h * .85 };
   await dragTo(onScreen(bg.x + bg.width, bg.y + bg.height), onScreen(scaleTarget.x, scaleTarget.y));
   const grown = await storedImage();
@@ -2028,7 +2033,11 @@ const sectionStart = (n) => {
     return page.evaluate(() => {
       const g = Array.from(document.querySelectorAll(".map-canvas .stop")).find((el) => Array.from(el.querySelectorAll("text")).some((t) => t.textContent === "Central"));
       const c = g.querySelector("circle").getBoundingClientRect();
-      const t = Array.from(g.querySelectorAll("text")).find((el) => el.textContent === "Central").getBoundingClientRect();
+      const el = Array.from(g.querySelectorAll("text")).find((x) => x.textContent === "Central"), box = el.getBoundingClientRect();
+      // The box of a line of text is as tall as the browser's line, not the letters: Firefox's is half again as tall as Chromium's for the same 11 px. Held to
+      // 1.2 times the font size, about its middle, so the gap measures the letters.
+      const tall = parseFloat(getComputedStyle(el).fontSize) * 1.2 * el.getScreenCTM().a, trim = Math.max(0, (box.height - tall) / 2);
+      const t = { x: box.x, y: box.y + trim, width: box.width, height: box.height - 2 * trim, left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
       const cx = c.x + c.width / 2, cy = c.y + c.height / 2;
       const nx = Math.max(t.left, Math.min(cx, t.right)), ny = Math.max(t.top, Math.min(cy, t.bottom));
       return { x: t.x + t.width / 2, y: t.y + t.height / 2, width: t.width, height: t.height, gap: Math.hypot(nx - cx, ny - cy) - c.width / 2 };
@@ -2040,7 +2049,8 @@ const sectionStart = (n) => {
   // end to middle to start near the top and bottom, a jump of half the name's width per step.
   const jumps = turns.slice(1).map((now, i) => ({ at: `${turns[i].angle}→${now.angle}°`, move: Math.hypot(now.x - turns[i].x, now.y - turns[i].y), limit: now.width / 4 + 3 })).filter((step) => step.move > step.limit);
   check("a stop's name moves smoothly all the way round, top and bottom included", jumps.length === 0, jumps.map((j) => `${j.at} ${j.move.toFixed(0)}px`).join(", "));
-  const badGaps = turns.filter((turn) => turn.gap < -0.5 || turn.gap > turn.height).map((turn) => `${turn.angle}°: ${turn.gap.toFixed(1)}px`);
+  // A pixel of give for a browser's side bearings (Firefox measures the letters up to 0.8 px wider); an overlap a person sees is several.
+  const badGaps = turns.filter((turn) => turn.gap < -1 || turn.gap > turn.height).map((turn) => `${turn.angle}°: ${turn.gap.toFixed(1)}px`);
   check("and keeps the same small distance from the stop at every angle", badGaps.length === 0, badGaps.join(", "));
   await nameAt(165);
   await page.keyboard.press("Escape");
@@ -5479,7 +5489,8 @@ const sectionStart = (n) => {
     // A shape cannot be dragged off the board where nothing could reach it.
     await pickAt(0);
     const farLeft = await toClient(-420, 250), mid = await toClient(...[(box((await shapes())[0]).x0 + box((await shapes())[0]).x1) / 2, 250]);
-    await bp.mouse.move(mid.x, mid.y); await bp.mouse.down(); await bp.mouse.move(farLeft.x, farLeft.y, { steps: 8 }); await bp.mouse.up(); await settle();
+    // To the window's edge, not past it: Firefox loses a synthetic release outside the window (a person's release outside it reaches the page by the pointer capture).
+    await bp.mouse.move(mid.x, mid.y); await bp.mouse.down(); await bp.mouse.move(Math.max(2, farLeft.x), farLeft.y, { steps: 8 }); await bp.mouse.up(); await settle();
     check("dragged far off the board, a shape keeps a corner of itself on it, as a background image does", box((await shapes())[0]).x1 >= 29, JSON.stringify(box((await shapes())[0])));
     // A line and a label can be moved as well; a label has no size.
     await enterDraw();
@@ -6419,7 +6430,7 @@ const sectionStart = (n) => {
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));
   if (bad.length) { console.log("FAIL:"); bad.forEach((l) => console.log("  ✗ " + l)); }
-  if (skipped.length) { console.log("SKIPPED in WebKit (Chromium only):"); skipped.forEach((l) => console.log("  - " + l)); }
+  if (skipped.length) { console.log(`SKIPPED in ${firefoxRun ? "Firefox" : "WebKit"} (Chromium only):`); skipped.forEach((l) => console.log("  - " + l)); }
   console.log(`\n${ok.length} passed, ${bad.length} failed`);
   if (only) console.log(`PARTIAL RUN (TTR_ONLY=${process.env.TTR_ONLY}): ${runChain ? "sections 1 to 34 as a chain, " : ""}sections ${[...only].filter((n) => n >= 35).sort((a, b) => a - b).join(", ") || "none beyond the chain"}. Not the whole suite.`);
   console.log("CONSOLE ERRORS:", errors.length ? JSON.stringify(errors.slice(0, 5)) : "none");

@@ -39,6 +39,8 @@ mkdir -p /tmp/ttr-serve && ln -sfn "$PWD/out" /tmp/ttr-serve/ttr
 TTR_URL=http://localhost:4173/ttr/ node tests/regression.cjs
 npx playwright install webkit              # once
 TTR_BROWSER=webkit TTR_URL=http://localhost:4173/ttr/ node tests/regression.cjs
+npx playwright install firefox             # once
+TTR_BROWSER=firefox TTR_URL=http://localhost:4173/ttr/ node tests/regression.cjs
 ```
 
 In WebKit a few checks are Chromium's own and are skipped, each listed with its reason at the end of

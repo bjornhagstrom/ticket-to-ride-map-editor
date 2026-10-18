@@ -9,7 +9,7 @@
 //          balance figures), the build, then the whole regression in Chromium on that build, in parallel, with shorter waits.
 // release: `npm test` (everything, the calibration suites and the build included), the scan of out/ for names from the private
 //          reference data, then the whole regression on the production build with the waits as written, in Chromium and in WebKit
-//          at the same time. The review (docs/REVIEW.md) and the walk-through (docs/DEPLOYMENT.md) are done by hand, and said so.
+//          at the same time, then in Firefox. The review (docs/REVIEW.md) and the walk-through (docs/DEPLOYMENT.md) are done by hand, and said so.
 const { spawn, spawnSync } = require("child_process");
 const path = require("path");
 const lib = require("./tier-lib.cjs");
@@ -81,10 +81,13 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
         run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url }),
         run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url, TTR_BROWSER: "webkit" }),
       ]);
+      // Firefox after the other two, not beside them: three browsers at once on six workers each is more than the laptop runs well (added 2026-10-18).
+      const firefoxStart = Date.now();
+      const firefox = await run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url, TTR_BROWSER: "firefox" });
       await server.close();
-      for (const [name, r] of [["Chromium", chromium], ["WebKit", webkit]]) {
+      for (const [name, r, from] of [["Chromium", chromium, t], ["WebKit", webkit, t], ["Firefox", firefox, firefoxStart]]) {
         const sum = lib.regressionSummary(r.out);
-        record(`regression, ${name}, production build, waits as written`, r.code === 0 && sum !== null && sum.failed === 0, t, sum ? `${sum.passed} checks` : "no summary");
+        record(`regression, ${name}, production build, waits as written`, r.code === 0 && sum !== null && sum.failed === 0, from, sum ? `${sum.passed} checks` : "no summary");
         if (r.code !== 0) show(r.out);
       }
       if (withDev) {

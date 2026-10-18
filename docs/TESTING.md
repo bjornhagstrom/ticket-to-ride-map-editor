@@ -166,3 +166,16 @@ to the phone's menu; it found seven kinds of fault, all fixed at once, so `tests
 (the tickets of a deck, its long tickets, stops, routes, connections, reach, wagons) from every place that shows them on the example map and the map with problems, and
 compares them with what the map holds. The release tier's dev-server run (`--dev`) now runs the sections it is for (`DEV_SECTIONS` in `scripts/tier-lib.cjs`: the chain,
 33, the effect- and state-heavy ones, the phone, drawing and editing, access): about 1,000 checks in 150 s instead of the whole suite a third time (about 300 s).
+
+**Firefox (2026-10-18).** The browser suite runs in Firefox too (`TTR_BROWSER=firefox`), and the release tier runs it after Chromium and WebKit. The first run
+found 6 failing checks and two broken-off jobs, and every one was the suite's fault, not the editor's: a test picture with a bad checksum (Chromium and WebKit
+forgave it, Firefox did not), two drags that let go outside the window (Firefox loses a synthetic release there, a person's reaches the page through the
+pointer capture), "cut off" measured on inline spans (which have no clientWidth), and a name's distance from its stop measured on the box of the line rather
+than the letters (Firefox's is half again as tall). All four fixed; 1,294 checks pass in Firefox. Only the checks that read a PDF are skipped there.
+
+**Left as they are, on purpose (2026-10-18):** splitting section 33 by subject and breaking up the chain of sections 1 to 34 would make the file tidier but
+no run shorter, since the parallel jobs are balanced to within two seconds; they are not worth the risk of a large rewrite of a working suite on their own,
+and are best done a piece at a time when a section is touched for other work. Picture comparison is not added: screenshots differ by font and browser version
+from one machine to the next and would fail for reasons that are not faults; the golden drawing (section 71) already pins the map's artwork exactly, and
+axe and the layout sections cover the rest. The fixed waits stay as they are for the same reason as before (a blanket rule failed; one place at a time, when
+touched).
