@@ -4,12 +4,13 @@
 //   npm run test:merge      # before work is merged into main
 //   npm run test:release    # before every push of a release and every deploy
 //   npm run test:release -- --dev   # and Chromium on the dev server too (for a change to how components are built, their effects and state)
+//   npm run test:release -- --firefox   # and the whole suite in Firefox after the other two (heavy; before a bigger release)
 //
 // merge:   typecheck, lint and the fast unit suites (the calibration suites too when the change touches the ticket suggester or the
 //          balance figures), the build, then the whole regression in Chromium on that build, in parallel, with shorter waits.
 // release: `npm test` (everything, the calibration suites and the build included), the scan of out/ for names from the private
 //          reference data, then the whole regression on the production build with the waits as written, in Chromium and in WebKit
-//          at the same time, then in Firefox. The review (docs/REVIEW.md) and the walk-through (docs/DEPLOYMENT.md) are done by hand, and said so.
+//          at the same time, and with --firefox in Firefox after them. The review (docs/REVIEW.md) and the walk-through (docs/DEPLOYMENT.md) are done by hand, and said so.
 const { spawn, spawnSync } = require("child_process");
 const path = require("path");
 const lib = require("./tier-lib.cjs");
@@ -17,6 +18,7 @@ const lib = require("./tier-lib.cjs");
 const root = path.join(__dirname, "..");
 const tier = process.argv[2];
 const withDev = process.argv.includes("--dev");
+const withFirefox = process.argv.includes("--firefox");
 if (tier !== "merge" && tier !== "release") { console.error("usage: node scripts/test-tiers.cjs merge|release"); process.exit(2); }
 
 const started = Date.now();
@@ -81,11 +83,11 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
         run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url }),
         run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url, TTR_BROWSER: "webkit" }),
       ]);
-      // Firefox after the other two, not beside them: three browsers at once on six workers each is more than the laptop runs well (added 2026-10-18).
+      // Firefox only when asked for (--firefox), after the other two: it is heavy on the laptop (the owner, 2026-10-18).
       const firefoxStart = Date.now();
-      const firefox = await run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url, TTR_BROWSER: "firefox" });
+      const firefox = withFirefox ? await run("node", ["scripts/test-regression-parallel.cjs"], { TTR_URL: url, TTR_BROWSER: "firefox" }) : null;
       await server.close();
-      for (const [name, r, from] of [["Chromium", chromium, t], ["WebKit", webkit, t], ["Firefox", firefox, firefoxStart]]) {
+      for (const [name, r, from] of [["Chromium", chromium, t], ["WebKit", webkit, t], ...(firefox ? [["Firefox", firefox, firefoxStart]] : [])]) {
         const sum = lib.regressionSummary(r.out);
         record(`regression, ${name}, production build, waits as written`, r.code === 0 && sum !== null && sum.failed === 0, from, sum ? `${sum.passed} checks` : "no summary");
         if (r.code !== 0) show(r.out);
@@ -107,6 +109,7 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
         }
       }
     } else left.push("the scan and the regression: npm test failed");
+    if (!withFirefox) left.push("Firefox (--firefox; heavy on the machine, so run before a bigger release)");
     if (!withDev) left.push("Chromium against the dev server (--dev; the production build is the stricter of the two for what ships)");
     left.push("the review of the release (docs/REVIEW.md) and the walk-through (docs/DEPLOYMENT.md): by hand", "the owner's go for a push or a deploy");
   }

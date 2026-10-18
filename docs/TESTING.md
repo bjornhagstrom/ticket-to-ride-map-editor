@@ -167,7 +167,7 @@ to the phone's menu; it found seven kinds of fault, all fixed at once, so `tests
 compares them with what the map holds. The release tier's dev-server run (`--dev`) now runs the sections it is for (`DEV_SECTIONS` in `scripts/tier-lib.cjs`: the chain,
 33, the effect- and state-heavy ones, the phone, drawing and editing, access): about 1,000 checks in 150 s instead of the whole suite a third time (about 300 s).
 
-**Firefox (2026-10-18).** The browser suite runs in Firefox too (`TTR_BROWSER=firefox`), and the release tier runs it after Chromium and WebKit. The first run
+**Firefox (2026-10-18).** The browser suite runs in Firefox too (`TTR_BROWSER=firefox`); the release tier runs it after Chromium and WebKit when asked, `npm run test:release -- --firefox`, since six Firefox instances weigh on the laptop (the owner closed them mid-run once). The first run
 found 6 failing checks and two broken-off jobs, and every one was the suite's fault, not the editor's: a test picture with a bad checksum (Chromium and WebKit
 forgave it, Firefox did not), two drags that let go outside the window (Firefox loses a synthetic release there, a person's reaches the page through the
 pointer capture), "cut off" measured on inline spans (which have no clientWidth), and a name's distance from its stop measured on the box of the line rather
