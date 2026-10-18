@@ -677,7 +677,8 @@ export function applyBoard(draft: MapData, choice: BoardChoice): MapData {
 // The game a board brings (BOARD_PRESETS: wagons a player and the table), set only where the person has not chosen: the wagons are the standard 45 or some board's own,
 // the table the standard one (or none) or some board's own. A board with no game of its own (the standard ones) brings the standard game back. Null when nothing would change.
 const sameRange = (a: PlayerRange | undefined, b: PlayerRange) => !!a && a.min === b.min && a.max === b.max;
-export function gameForPreset(map: Pick<MapData, "wagonsPerPlayer" | "players" | "format" | "panelMm">, id: string): { wagonsPerPlayer: number; players: PlayerRange | undefined } | null {
+// The tickets follow the board the same way (New York, Amsterdam and London deal 2 and a player keeps at least 1; their rulebooks, read 2026-10-18).
+export function gameForPreset(map: Pick<MapData, "wagonsPerPlayer" | "players" | "format" | "panelMm" | "startingTickets" | "keptTickets">, id: string): { wagonsPerPlayer: number; players: PlayerRange | undefined; startingTickets: number; keptTickets: number } | null {
   const preset = BOARD_PRESETS.find((item) => item.id === id);
   if (!preset) return null;
   // Going to a board with no game of its own (the standard ones) brings the standard game back only when the board left had one; on a standard board 15 wagons are a choice.
@@ -685,11 +686,15 @@ export function gameForPreset(map: Pick<MapData, "wagonsPerPlayer" | "players" |
   const wagons = map.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER;
   const wagonsUntouched = wagons === DEFAULT_WAGONS_PER_PLAYER || BOARD_PRESETS.some((item) => item.game?.wagonsPerPlayer === wagons);
   const playersUntouched = !map.players || sameRange(map.players, DEFAULT_PLAYERS) || BOARD_PRESETS.some((item) => item.game && sameRange(map.players, item.game.players));
+  const dealt = map.startingTickets ?? DEFAULT_STARTING_TICKETS, kept = map.keptTickets ?? DEFAULT_KEPT_TICKETS;
+  const ticketsUntouched = (dealt === DEFAULT_STARTING_TICKETS && kept === DEFAULT_KEPT_TICKETS) || BOARD_PRESETS.some((item) => item.game && item.game.startingTickets === dealt && item.game.keptTickets === kept);
   const next = {
     wagonsPerPlayer: wagonsUntouched ? (preset.game?.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER) : wagons,
     players: playersUntouched ? (preset.game ? { ...preset.game.players } : undefined) : map.players,
+    startingTickets: ticketsUntouched ? (preset.game?.startingTickets ?? DEFAULT_STARTING_TICKETS) : dealt,
+    keptTickets: ticketsUntouched ? (preset.game?.keptTickets ?? DEFAULT_KEPT_TICKETS) : kept,
   };
-  const unchanged = next.wagonsPerPlayer === wagons && (next.players === map.players || (!next.players && (!map.players || sameRange(map.players, DEFAULT_PLAYERS))) || (!!next.players && sameRange(map.players, next.players)));
+  const unchanged = next.wagonsPerPlayer === wagons && next.startingTickets === dealt && next.keptTickets === kept && (next.players === map.players || (!next.players && (!map.players || sameRange(map.players, DEFAULT_PLAYERS))) || (!!next.players && sameRange(map.players, next.players)));
   return unchanged ? null : next;
 }
 
@@ -702,6 +707,7 @@ export function applyBoardPreset(draft: MapData, id: string): MapData {
   if (game) {
     moved.wagonsPerPlayer = game.wagonsPerPlayer;
     if (game.players) moved.players = game.players; else delete moved.players;
+    moved.startingTickets = game.startingTickets; moved.keptTickets = game.keptTickets;
   }
   return moved;
 }

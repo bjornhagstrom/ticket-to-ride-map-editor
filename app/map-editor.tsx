@@ -1367,7 +1367,7 @@ export function MapEditor() {
     const game = gameForPreset(data, id);
     changeBoard((draft) => applyBoardPreset(draft, id));
     // The board brings its game with it; say so, so the numbers in Settings are not a surprise.
-    if (game) toast.info(`The game follows the board: ${game.wagonsPerPlayer} wagons a player${game.players ? `, ${game.players.min} to ${game.players.max} players` : ", the standard table"}. You can change it in Settings.`);
+    if (game) toast.info(`The game follows the board: ${game.wagonsPerPlayer} wagons a player${game.players ? `, ${game.players.min} to ${game.players.max} players` : ", the standard table"}, ${game.startingTickets} tickets dealt and at least ${game.keptTickets} kept. You can change it in Settings.`);
   };
   const applyBoardChoice = (choice: BoardChoice) => { changeBoard((draft) => applyBoard(draft, choice)); };
 

@@ -10,6 +10,7 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "Choosing New York or Amsterdam and London in Settings also sets the tickets of their game: 2 dealt at the start, and a player keeps at least 1, as their rulebooks say. Numbers you set yourself are kept.",
 ];
 
 export const RELEASES: Release[] = [

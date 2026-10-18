@@ -4,6 +4,12 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## Unreleased
+
+Changes since the last release, to go into the next version.
+
+- Choosing New York or Amsterdam and London in Settings also sets the tickets of their game: 2 dealt at the start, and a player keeps at least 1, as their rulebooks say. Numbers you set yourself are kept.
+
 ## 1.7.2 · 2026-10-17
 
 **Version 1.7.2: smaller things made easier**

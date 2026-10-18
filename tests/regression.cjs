@@ -5288,7 +5288,9 @@ const sectionStart = (n) => {
     await setNumber("#settings-wagons", 45); await setNumber("#settings-players-max", 5);
     await gp.locator('#settings-format input[value="small-new-york"]').check(); await gp.waitForTimeout(500);
     check("choosing New York on a map with the standard game gives 15 wagons and up to 4 players", (await game()) === "15/4", await game());
-    check("and a message says the game followed the board", (await gp.getByText(/The game follows the board: 15 wagons a player, 2 to 4 players/).count()) > 0);
+    check("and a message says the game followed the board, tickets too", (await gp.getByText(/The game follows the board: 15 wagons a player, 2 to 4 players, 2 tickets dealt and at least 1 kept/).count()) > 0);
+    const tickets = async () => [await gp.locator("#settings-starting-tickets").inputValue(), await gp.locator("#settings-kept-tickets").inputValue()].join("/");
+    check("Settings shows New York's tickets: 2 dealt at the start, at least 1 kept (its rulebook)", (await tickets()) === "2/1", await tickets());
     await gp.locator('#settings-format input[value="small-amsterdam"]').check(); await gp.waitForTimeout(500);
     check("Amsterdam after it gives 16", (await game()) === "16/4", await game());
     await setNumber("#settings-wagons", 20);
@@ -5296,6 +5298,7 @@ const sectionStart = (n) => {
     check("wagons the person set (20) are kept when the board changes", (await game()) === "20/4", await game());
     await gp.locator('#settings-format input[value="board-2x3"]').check(); await gp.waitForTimeout(500);
     check("back on the standard board the wagons are still the person's, and the table a board set goes back to the standard one", (await game()) === "20/5", await game());
+    check("and the tickets go back to the standard game's 3 dealt and 2 kept", (await tickets()) === "3/2", await tickets());
     // Map balance: the small maps' ranges beside a small board.
     await gp.locator('#settings-format input[value="small-new-york"]').check(); await gp.waitForTimeout(500);
     await gp.keyboard.press("Escape"); await gp.waitForTimeout(300);
