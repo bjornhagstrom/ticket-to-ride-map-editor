@@ -4832,7 +4832,7 @@ const sectionStart = (n) => {
     for (let i = 0; i < 12; i++) await pz.locator("#phone-zoom-in").tap({ force: true });
     await pz.waitForTimeout(200);
     const most = await canvasWidth();
-    check("nor larger than a limit: six times the whole map", most <= inner * 6 + 2 && most > inner * 4, `${most} of ${inner}`);
+    check("nor larger than a limit: eight times the whole map (the owner, 2026-10-18; it was six)", most <= inner * 8 + 2 && most > inner * 6, `${most} of ${inner}`);
     check("and nothing spills sideways at any size", (await sideways()) <= 390);
     await pz.locator("#phone-zoom-fit").tap(); await pz.waitForTimeout(300);
     // A pinch with two fingers: pointer events, as a touch screen sends them, spread apart from the middle of the map.
@@ -4871,7 +4871,7 @@ const sectionStart = (n) => {
     await pz.setViewportSize({ width: 667, height: 390 }); await pz.waitForTimeout(400);
     await pz.setViewportSize({ width: 390, height: 844 }); await pz.waitForTimeout(400);
     const fitNow = await pz.evaluate(() => { const w = document.querySelector(".map-wrap"); const cs = getComputedStyle(w); return Math.round(w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); });
-    check("turned and turned back, the map is still within six times the whole map", (await canvasWidth()) <= fitNow * 6 + 2 && (await canvasWidth()) >= fitNow - 2, `${await canvasWidth()} of ${fitNow}`);
+    check("turned and turned back, the map is still within eight times the whole map", (await canvasWidth()) <= fitNow * 8 + 2 && (await canvasWidth()) >= fitNow - 2, `${await canvasWidth()} of ${fitNow}`);
     await pz.locator("#phone-zoom-in").tap(); await pz.waitForTimeout(250);
     check("and larger makes it larger, not smaller", (await canvasWidth()) >= fitNow * 6 - 2 || (await canvasWidth()) > fitNow * 6 * 0.99);
     await pz.locator("#phone-zoom-fit").tap(); await pz.waitForTimeout(200);
@@ -5590,7 +5590,7 @@ const sectionStart = (n) => {
     check("with nothing being edited no shape is drawn larger", (await dp78.locator(".background-object.editing").count()) === 0);
     await click78(inner.x, inner.y);
     check("in Draw background a click on an existing shape starts editing it, and makes no new shape", (await dp78.locator(".background-object.editing").count()) === 1 && (await shapes78()).length === 2);
-    const dotR = () => dp78.evaluate(() => Number(document.querySelector(".background-object.selected .background-point > circle:last-child").getAttribute("r")));
+    const dotR = () => dp78.evaluate(() => Number(document.querySelector(".background-object.selected .background-point circle:last-child").getAttribute("r")));
     const bigDot = await dotR();
     const bigOutline = await dp78.locator(".background-object.editing .edit-outline").count();
     await dp78.keyboard.press("Escape"); await settle78();
@@ -6424,6 +6424,143 @@ const sectionStart = (n) => {
       check(`${mapName}: the wagons a player has are the same in Map balance and the deck dialog`, Boolean(wag && eachRule && dialog.reach) && Number(wag[2]) === Number(eachRule[1]) && Number(wag[2]) === dialog.reach.wagons, wag && eachRule && dialog.reach ? `${wag[0]} ${eachRule[0]} against ${dialog.reach.wagons}` : "a figure was not found");
       await fg.context().close();
     }
+  }
+
+  // 86. Zoom in the map on a computer (docs/PROPOSAL-ZOOM.md, the owner's answers of 2026-10-18): a view only, from the whole map to eight times it, by the zoom bar, Ctrl/Cmd and
+  // the wheel, a pinch on a trackpad and the keys + and −; moving about with the wheel, Space and a drag, or the middle button; handles keep their size; nothing in the map,
+  // the file or the print changes; a map opened is whole again; the bar can be moved out of the way, and keeps its place.
+  if (wants(86)) {
+  sectionStart(86);
+    const zm = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    zm.on("pageerror", (e) => errors.push(String(e)));
+    await zm.goto(BASE, { waitUntil: "networkidle" });
+    await zm.getByRole("button", { name: "Load the example map" }).click(); await zm.waitForTimeout(600);
+    const settleZ = () => zm.waitForTimeout(300);
+    const geo = () => zm.evaluate(() => { const w = document.querySelector(".map-wrap"), c = document.querySelector(".map-canvas"), cs = getComputedStyle(w); const r = c.getBoundingClientRect(), b = w.getBoundingClientRect(); return { width: r.width, left: r.left, top: r.top, inner: w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), wrap: { left: b.left, top: b.top, right: b.right, bottom: b.bottom }, scrollLeft: w.scrollLeft, scrollTop: w.scrollTop }; });
+    const mapNow = () => zm.evaluate(() => localStorage.getItem("ttr-map"));
+    const start = await geo();
+    check("the map starts whole: as wide as the area it is in", Math.abs(start.width - Math.max(start.inner, 760)) <= 2, `${start.width} against ${start.inner}`);
+    check("a zoom bar is under the map: smaller, the whole map, larger", (await zm.locator("#zoom-out").isVisible()) && (await zm.locator("#zoom-fit").isVisible()) && (await zm.locator("#zoom-in").isVisible()));
+    const storedBefore = await mapNow();
+    const printBefore = await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "");
+    await zm.locator("#zoom-in").click(); await settleZ();
+    const one = await geo();
+    check("larger makes the map 1.4 times as large", Math.abs(one.width / start.width - 1.4) < 0.03, `${start.width} then ${one.width}`);
+    await zm.locator("#zoom-out").click(); await settleZ();
+    check("smaller takes it back", Math.abs((await geo()).width - start.width) <= 2);
+    for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-out").click();
+    await settleZ();
+    check("it never goes smaller than the whole map", Math.abs((await geo()).width - start.width) <= 2);
+    for (let i = 0; i < 12; i += 1) await zm.locator("#zoom-in").click();
+    await settleZ();
+    const most = await geo();
+    check("nor larger than eight times the whole map", most.width <= start.width * 8 + 2 && most.width > start.width * 6, `${most.width} of ${start.width}`);
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    check("the whole map, in one click", Math.abs((await geo()).width - start.width) <= 2);
+    // Ctrl and the wheel, about the pointer.
+    const stopAt = async (i) => zm.evaluate((i) => { const r = document.querySelectorAll("g.stop")[i].querySelector("circle").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, i);
+    // The middle of the map, a point that has room to stay still on every side (near an edge the edge stops it, as it should): the map point under the
+    // pointer before the zoom is under it after.
+    const centre = await zm.evaluate(() => { const r = document.querySelector(".map-canvas").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const mapPointAt = (x, y) => zm.evaluate(([x, y]) => { const c = document.querySelector(".map-canvas"), r = c.getBoundingClientRect(), vb = c.viewBox.baseVal; return { x: (x - r.left) * vb.width / r.width, y: (y - r.top) * vb.height / r.height }; }, [x, y]);
+    const underBefore = await mapPointAt(centre.x, centre.y);
+    await zm.mouse.move(centre.x, centre.y);
+    await zm.keyboard.down("Control"); await zm.mouse.wheel(0, -400); await zm.keyboard.up("Control"); await settleZ();
+    const afterWheel = await geo(), underAfter = await mapPointAt(centre.x, centre.y);
+    check("Ctrl and the wheel zoom in", afterWheel.width > start.width * 1.3, `${start.width} then ${afterWheel.width}`);
+    check("and the point of the map under the pointer stays under it", Math.hypot(underAfter.x - underBefore.x, underAfter.y - underBefore.y) < 3, `${JSON.stringify(underBefore)} then ${JSON.stringify(underAfter)}`);
+    const scrolledFrom = await geo();
+    await zm.mouse.wheel(0, -200); await settleZ();
+    const scrolled = await geo();
+    check("the wheel alone moves about the map, it does not zoom", Math.abs(scrolled.width - scrolledFrom.width) <= 1 && scrolled.scrollTop !== scrolledFrom.scrollTop, `${scrolledFrom.scrollTop} then ${scrolled.scrollTop}`);
+    // The keys + and −, but not while typing.
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    await zm.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await zm.keyboard.press("+"); await settleZ();
+    check("the key + zooms in", (await geo()).width > start.width * 1.3);
+    await zm.keyboard.press("-"); await settleZ();
+    check("and − zooms out", Math.abs((await geo()).width - start.width) <= 2);
+    const nameField = zm.locator("#map-name");
+    await nameField.click(); await zm.keyboard.press("End"); await zm.keyboard.type("+"); await settleZ();
+    check("a + typed in a field is a +, not a zoom", Math.abs((await geo()).width - start.width) <= 2 && (await nameField.inputValue()).endsWith("+"), await nameField.inputValue());
+    await zm.keyboard.press("Backspace"); await zm.keyboard.press("Escape").catch(() => {});
+    // At four times the size, the tools work where the pointer is.
+    await zm.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+    for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-in").click();
+    await settleZ();
+    const at4 = await geo();
+    check("four steps make it about four times as large", at4.width / start.width > 3.6 && at4.width / start.width < 4, String(at4.width / start.width));
+    await zm.locator('.tool-row .tool-button[aria-label="Add stop"]').click(); await settleZ();
+    const spot = { x: (at4.wrap.left + at4.wrap.right) / 2 + 37, y: (at4.wrap.top + at4.wrap.bottom) / 2 + 23 };
+    const expectAt = await zm.evaluate(([x, y]) => { const c = document.querySelector(".map-canvas"), r = c.getBoundingClientRect(), vb = c.viewBox.baseVal; return { x: (x - r.left) * vb.width / r.width, y: (y - r.top) * vb.height / r.height }; }, [spot.x, spot.y]);
+    const stopsBefore = JSON.parse(await mapNow()).stops.length;
+    await zm.mouse.click(spot.x, spot.y); await settleZ();
+    const added = JSON.parse(await mapNow()).stops.at(-1);
+    check("a stop placed at four times the size lands on the map point under the pointer", JSON.parse(await mapNow()).stops.length === stopsBefore + 1 && Math.hypot(added.x - expectAt.x, added.y - expectAt.y) < 1.5, `${JSON.stringify(expectAt)} got ${JSON.stringify({ x: added.x, y: added.y })}`);
+    // Space and a drag, and the middle button, move about; they place nothing.
+    const panFrom = await geo();
+    await zm.mouse.move(spot.x, spot.y); await zm.keyboard.down(" "); await zm.mouse.down(); await zm.mouse.move(spot.x - 200, spot.y - 120, { steps: 6 }); await zm.mouse.up(); await zm.keyboard.up(" "); await settleZ();
+    const panned = await geo();
+    check("Space and a drag move about the map, the map following the hand", panned.scrollLeft - panFrom.scrollLeft > 150 && panned.scrollTop - panFrom.scrollTop > 80 && JSON.parse(await mapNow()).stops.length === stopsBefore + 1, `${panFrom.scrollLeft},${panFrom.scrollTop} then ${panned.scrollLeft},${panned.scrollTop}`);
+    await zm.mouse.move(spot.x, spot.y); await zm.mouse.down({ button: "middle" }); await zm.mouse.move(spot.x + 150, spot.y + 90, { steps: 6 }); await zm.mouse.up({ button: "middle" }); await settleZ();
+    const middle = await geo();
+    check("so does a drag with the middle button", panned.scrollLeft - middle.scrollLeft > 100 && JSON.parse(await mapNow()).stops.length === stopsBefore + 1, `${panned.scrollLeft} then ${middle.scrollLeft}`);
+    await zm.keyboard.press("Control+z"); await settleZ();
+    await zm.locator('.tool-row .tool-button[aria-label="Select & move"]').click(); await settleZ();
+    // Dragging a stop at four times the size moves it by the map distance under the hand.
+    const visibleStop = 3;
+    await zm.evaluate((i) => document.querySelectorAll("g.stop")[i].scrollIntoView({ block: "center", inline: "center" }), visibleStop); await settleZ();
+    const s0 = await stopAt(visibleStop), stored0 = JSON.parse(await mapNow()).stops[visibleStop];
+    const scale = await zm.evaluate(() => { const c = document.querySelector(".map-canvas"); return c.viewBox.baseVal.width / c.getBoundingClientRect().width; });
+    await zm.mouse.move(s0.x, s0.y); await zm.mouse.down(); await zm.mouse.move(s0.x + 80, s0.y + 40, { steps: 6 }); await zm.mouse.up(); await settleZ();
+    const stored1 = JSON.parse(await mapNow()).stops[visibleStop];
+    check("a stop dragged at four times the size moves by the map distance under the hand", Math.abs(stored1.x - stored0.x - 80 * scale) < 1.5 && Math.abs(stored1.y - stored0.y - 40 * scale) < 1.5, `${80 * scale},${40 * scale} against ${stored1.x - stored0.x},${stored1.y - stored0.y}`);
+    await zm.keyboard.press("Control+z"); await settleZ();
+    // The bar and the facts stay in view when the map is moved far.
+    await zm.evaluate(() => { const w = document.querySelector(".map-wrap"); w.scrollLeft = w.scrollWidth; w.scrollTop = w.scrollHeight; }); await settleZ();
+    const inView = await zm.evaluate(() => { const w = document.querySelector(".map-wrap").getBoundingClientRect(); const inside = (sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.left >= w.left - 1 && r.right <= w.right + 1 && r.top >= w.top - 1 && r.bottom <= w.bottom + 1; }; return { bar: inside(".zoom-bar"), facts: inside(".map-status") }; });
+    check("the zoom bar and the facts of the map stay in view wherever the map is moved", inView.bar && inView.facts, JSON.stringify(inView));
+    // Handles keep their size.
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    const storedFit = await mapNow(), printFit = await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "");
+    const hit = await zm.locator(".route-hit").first().boundingBox();
+    await zm.locator(".route-hit").first().click({ force: true, position: { x: hit.width / 2, y: hit.height / 2 } }); await settleZ();
+    const handle1 = await zm.locator(".bend-insert-handle").first().boundingBox();
+    for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-in").click();
+    await settleZ();
+    const handle4 = await zm.locator(".bend-insert-handle").first().boundingBox();
+    check("the + that bends a route keeps its size on the screen at four times the map", handle1 && handle4 && Math.abs(handle4.width / handle1.width - 1) < 0.1, `${handle1 && handle1.width} then ${handle4 && handle4.width}`);
+    const chip1 = await zm.locator(".length-chip rect").first().boundingBox();
+    check("and so does the box with − and +", chip1 && chip1.width < 160, String(chip1 && chip1.width));
+    // Nothing of the map, its file or its print has changed.
+    check("zooming changed nothing in the map: the stored map is the same as before any zoom", JSON.stringify(JSON.parse(await mapNow()).stops) === JSON.stringify(JSON.parse(storedBefore).stops) && (await mapNow()) === storedFit, "the map's stops or file differ");
+    check("nor in what is printed", (await zm.evaluate(() => (document.querySelector(".print-pages") || {}).innerHTML || "")) === printFit);
+    // A map opened is whole again.
+    await zm.getByRole("button", { name: "Settings" }).click(); await settleZ();
+    await zm.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await zm.getByRole("button", { name: "Start over…" }).click(); await settleZ();
+    if (await zm.locator('[role="alertdialog"]').count()) await zm.getByRole("alertdialog").getByRole("button", { name: "Start over", exact: true }).click();
+    await zm.waitForTimeout(500);
+    check("a new map opens whole, whatever the zoom was", Math.abs((await geo()).width - start.width) <= 2, `${(await geo()).width} against ${start.width}`);
+    // A standing board zooms too.
+    await zm.getByRole("button", { name: "Settings" }).click(); await settleZ();
+    await zm.locator('#settings-format input[value="small-new-york"]').check(); await zm.waitForTimeout(500);
+    await zm.keyboard.press("Escape"); await settleZ();
+    const standing = await geo();
+    await zm.locator("#zoom-in").click(); await settleZ();
+    check("a standing board zooms as well", Math.abs((await geo()).width / standing.width - 1.4) < 0.04, `${standing.width} then ${(await geo()).width}`);
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    // The bar can be moved out of the way, and keeps its place; the zoom itself is not kept.
+    const bar0 = await zm.locator(".zoom-bar").boundingBox();
+    const grip = await zm.locator(".zoom-bar-grip").boundingBox();
+    await zm.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await zm.mouse.down(); await zm.mouse.move(grip.x - 300, grip.y - 200, { steps: 6 }); await zm.mouse.up(); await settleZ();
+    const bar1 = await zm.locator(".zoom-bar").boundingBox();
+    check("the zoom bar can be dragged out of the way by its grip", bar0.x - bar1.x > 250 && bar0.y - bar1.y > 150, `${bar0.x},${bar0.y} then ${bar1.x},${bar1.y}`);
+    await zm.locator("#zoom-in").click(); await settleZ();
+    await zm.reload({ waitUntil: "networkidle" }); await zm.waitForTimeout(600);
+    const bar2 = await zm.locator(".zoom-bar").boundingBox();
+    check("it keeps its place when the page is opened again", Math.abs(bar2.x - bar1.x) < 3 && Math.abs(bar2.y - bar1.y) < 3, `${bar1.x},${bar1.y} then ${bar2.x},${bar2.y}`);
+    check("but the zoom is not kept: the map opens whole", Math.abs((await geo()).width - (await geo()).inner) <= 2 || (await geo()).width <= 762);
+    await zm.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

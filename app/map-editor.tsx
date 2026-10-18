@@ -65,6 +65,7 @@ const NO_CHOICES = new Map<string, string | null>();
 const RIGHT_WIDTH_KEY = "ttr-right-column-width";
 const PRINT_RULES_KEY = "ttr-print-rules";
 const PRINT_PARTS_KEY = "ttr-print-parts";
+const ZOOM_BAR_KEY = "ttr-zoom-bar";
 const RIGHT_WIDTH_DEFAULT = 400, RIGHT_WIDTH_MIN = 320, RIGHT_WIDTH_MAX = 900, RIGHT_WIDTH_WIDE = 720;
 
 export function MapEditor() {
@@ -218,47 +219,76 @@ export function MapEditor() {
       if (!active || active === document.body || active.closest(".tools-panel, .properties")) (was === "tools" ? toolsBarButtonRef : propertiesBarButtonRef).current?.focus({ preventScroll: true });
     }
   }, [phoneSheet]);
-  // The map on a phone: its width in pixels, from the whole map in the area it is in (Fit) to six times that, changed by the buttons in
-  // the bar and by a pinch of two fingers, which keeps the point between them where it is. It starts as the whole map (null: as wide as the area it is in).
+  // Zoom (docs/PROPOSAL-ZOOM.md, the owner's answers of 2026-10-18): a view only. One factor on every screen, from the whole map in the area it is in (1) to
+  // eight times that; the canvas is drawn that many times as wide (--map-zoom multiplies its width rules, editor-additions.css) and the area scrolls. Nothing
+  // in the map, its file or its print changes, and a map that is opened, started or loaded is whole. Handles keep their size on the screen (--handle-scale).
   const mapWrapRef = useRef<HTMLElement>(null);
-  const [phoneMapWidth, setPhoneMapWidth] = useState<number | null>(null);
-  const PHONE_ZOOM_MAX = 6, PHONE_ZOOM_STEP = 1.4;
-  const phoneFitWidth = () => { const wrap = mapWrapRef.current; if (!wrap) return 360; const cs = getComputedStyle(wrap); return Math.max(200, wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); };
-  const zoomPhoneMapTo = (width: number) => {
+  const [mapZoom, setMapZoom] = useState(1);
+  const zoomRef = useRef(1);
+  const ZOOM_MAX = 8, ZOOM_STEP = 1.4;
+  // The zoom set on the page at once, keeping the map point under `at` (a point of the screen; the middle of what is in view when none is given) where it is.
+  // `held` is the point of the map, as shares of its width and height, to keep under `at`; a pinch gives the one it began on, so a step the edge held back is made up later.
+  const applyZoom = (z: number, at?: { x: number; y: number }, held?: { fx: number; fy: number }) => {
+    const next = Math.min(ZOOM_MAX, Math.max(1, z));
     const wrap = mapWrapRef.current, canvas = wrap?.querySelector<SVGElement>(".map-canvas");
-    const fit = phoneFitWidth();
-    const next = Math.round(Math.min(fit * PHONE_ZOOM_MAX, Math.max(fit, width)));
-    if (!wrap || !canvas) { setPhoneMapWidth(next); return; }
-    // About the middle of what is in view.
-    const box = wrap.getBoundingClientRect(), r = canvas.getBoundingClientRect();
-    const mid = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    const fx = (mid.x - r.left) / r.width, fy = (mid.y - r.top) / r.height;
-    wrap.style.setProperty("--phone-map-width", `${next}px`);
-    const after = canvas.getBoundingClientRect();
-    wrap.scrollLeft += after.left + fx * after.width - mid.x;
-    wrap.scrollTop += after.top + fy * after.height - mid.y;
-    setPhoneMapWidth(next);
+    if (wrap && canvas) {
+      const box = wrap.getBoundingClientRect(), r = canvas.getBoundingClientRect();
+      const point = at ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const fx = held ? held.fx : (point.x - r.left) / r.width, fy = held ? held.fy : (point.y - r.top) / r.height;
+      wrap.style.setProperty("--map-zoom", String(next));
+      const after = canvas.getBoundingClientRect();
+      wrap.scrollLeft += after.left + fx * after.width - point.x;
+      wrap.scrollTop += after.top + fy * after.height - point.y;
+    }
+    zoomRef.current = next;
+    return next;
   };
-  const currentPhoneMapWidth = () => mapWrapRef.current?.querySelector<SVGElement>(".map-canvas")?.getBoundingClientRect().width ?? phoneMapWidth ?? phoneFitWidth();
+  const zoomTo = (z: number, at?: { x: number; y: number }) => setMapZoom(applyZoom(z, at));
+  const zoomBy = (factor: number) => zoomTo(zoomRef.current * factor);
+  const resetZoom = () => { mapWrapRef.current?.style.setProperty("--map-zoom", "1"); zoomRef.current = 1; setMapZoom(1); };
+  const zoomToRef = useRef(zoomTo), applyZoomRef = useRef(applyZoom);
+  useEffect(() => { zoomToRef.current = zoomTo; applyZoomRef.current = applyZoom; });
+  // The zoom bar can be dragged out of the way; its place is kept in this browser (the zoom itself is not).
+  const [zoomBarAt, setZoomBarAt] = useState({ x: 0, y: 0 });
+  useEffect(() => { queueMicrotask(() => { try { const at = JSON.parse(localStorage.getItem(ZOOM_BAR_KEY) || "null"); if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) setZoomBarAt({ x: at.x, y: at.y }); } catch { /* where it was first */ } }); }, []);
+  const dragZoomBar = (event: React.PointerEvent<HTMLElement>) => {
+    const grip = event.currentTarget, bar = grip.closest<HTMLElement>(".zoom-bar"), wrap = mapWrapRef.current;
+    if (!bar || !wrap) return;
+    event.preventDefault(); event.stopPropagation();
+    grip.setPointerCapture(event.pointerId);
+    const start = { x: event.clientX, y: event.clientY, at: { ...zoomBarAt } };
+    const room = { x: wrap.clientWidth - bar.offsetWidth - 24, y: wrap.clientHeight - bar.offsetHeight - 70 };
+    let at = start.at;
+    const move = (e: PointerEvent) => { at = { x: Math.round(Math.min(0, Math.max(-room.x, start.at.x + e.clientX - start.x))), y: Math.round(Math.min(0, Math.max(-room.y, start.at.y + e.clientY - start.y))) }; setZoomBarAt(at); };
+    const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); try { localStorage.setItem(ZOOM_BAR_KEY, JSON.stringify(at)); } catch { /* not kept */ } };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+  };
   useEffect(() => {
     const wrap = mapWrapRef.current;
     if (!wrap) return;
     const pointers = new Map<number, { x: number; y: number }>();
-    let gesture: { dist: number; width: number; fx: number; fy: number } | null = null;
-    let latest = 0;
+    let gesture: { dist: number; zoom: number; fx: number; fy: number } | null = null;
     const phone = () => window.matchMedia("(max-width: 720px)").matches;
-    const canvas = () => wrap.querySelector<SVGElement>(".map-canvas");
     const two = () => { const [a, b] = [...pointers.values()]; return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
     // The first two fingers are a pair; the baseline is taken again whenever the pair changes, so a third finger or one lifted does not jump the zoom.
     const rebase = () => {
-      const c = canvas();
+      const c = wrap.querySelector<SVGElement>(".map-canvas");
       if (pointers.size < 2 || !c) { gesture = null; return; }
-      const { mid, dist } = two();
-      const r = c.getBoundingClientRect();
-      gesture = { dist, width: r.width, fx: (mid.x - r.left) / r.width, fy: (mid.y - r.top) / r.height };
-      latest = r.width;
+      const { mid, dist } = two(), r = c.getBoundingClientRect();
+      gesture = { dist, zoom: zoomRef.current, fx: (mid.x - r.left) / r.width, fy: (mid.y - r.top) / r.height };
     };
+    // Moving about: Space held with the pointer over the map and a drag, or a drag with the middle button. Neither places anything.
+    let pan: { id: number; x: number; y: number; left: number; top: number } | null = null;
+    let space = false, over = false;
+    const typing = (target: EventTarget | null) => { const el = target as HTMLElement | null; return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))); };
     const down = (event: PointerEvent) => {
+      if (event.pointerType === "mouse" && (event.button === 1 || (space && event.button === 0))) {
+        pan = { id: event.pointerId, x: event.clientX, y: event.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
+        try { wrap.setPointerCapture(event.pointerId); } catch { /* the drag still works while the pointer stays over the map */ }
+        wrap.classList.add("panning");
+        event.preventDefault(); event.stopPropagation();
+        return;
+      }
       if (!phone()) return;
       // A new touch that is the primary one starts afresh: a finger whose end was never seen is not still down.
       if (event.isPrimary) { pointers.clear(); gesture = null; }
@@ -268,39 +298,59 @@ export function MapEditor() {
       if (pointers.size >= 2) rebase();
     };
     const move = (event: PointerEvent) => {
+      if (pan && event.pointerId === pan.id) { wrap.scrollLeft = pan.left - (event.clientX - pan.x); wrap.scrollTop = pan.top - (event.clientY - pan.y); event.stopPropagation(); return; }
       if (!pointers.has(event.pointerId)) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      const c = canvas();
-      if (!gesture || pointers.size < 2 || !c) return;
+      if (!gesture || pointers.size < 2) return;
       const { mid, dist } = two();
-      const cs = getComputedStyle(wrap);
-      const fit = Math.max(200, wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
-      const width = Math.min(fit * 6, Math.max(fit, gesture.width * dist / gesture.dist));
-      wrap.style.setProperty("--phone-map-width", `${width}px`);
-      const r = c.getBoundingClientRect();
-      wrap.scrollLeft += r.left + gesture.fx * r.width - mid.x;
-      wrap.scrollTop += r.top + gesture.fy * r.height - mid.y;
-      latest = width;
+      applyZoomRef.current(gesture.zoom * dist / gesture.dist, mid, gesture);
       event.preventDefault();
     };
     const up = (event: PointerEvent) => {
+      if (pan && event.pointerId === pan.id) { pan = null; wrap.classList.remove("panning"); event.stopPropagation(); return; }
       pointers.delete(event.pointerId);
       if (!gesture) return;
-      if (pointers.size < 2) { gesture = null; setPhoneMapWidth(Math.round(latest)); } else rebase();
+      if (pointers.size < 2) { gesture = null; setMapZoom(zoomRef.current); } else rebase();
     };
-    // The screen turned or changed size: the zoom is brought back inside its limits (six times the whole map at the most).
-    const resize = () => {
-      if (!phone()) return;
-      const cs = getComputedStyle(wrap);
-      const fit = Math.max(200, wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
-      setPhoneMapWidth((width) => (width === null ? null : Math.round(Math.min(fit * 6, Math.max(fit, width)))));
+    // Ctrl or Cmd and the wheel, and a pinch on a trackpad (Chrome and Firefox send it as Ctrl and the wheel), zoom about the pointer; the wheel alone scrolls.
+    const wheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      zoomToRef.current(zoomRef.current * Math.exp(-event.deltaY * unit * 0.0015), { x: event.clientX, y: event.clientY });
     };
-    window.addEventListener("resize", resize);
+    // Safari sends a trackpad pinch as gesture events.
+    let gestureZoom = 1;
+    const gestureStart = (event: Event) => { event.preventDefault(); gestureZoom = zoomRef.current; };
+    const gestureChange = (event: Event) => { event.preventDefault(); const g = event as unknown as { scale: number; clientX: number; clientY: number }; zoomToRef.current(gestureZoom * g.scale, { x: g.clientX, y: g.clientY }); };
+    const middleDown = (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); };
+    const enter = () => { over = true; };
+    const leave = () => { over = false; };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key !== " " || space || !over || typing(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      space = true; wrap.classList.add("pan-ready"); event.preventDefault();
+    };
+    const keyUp = (event: KeyboardEvent) => { if (event.key === " " && space) { space = false; wrap.classList.remove("pan-ready"); event.preventDefault(); } };
+    const blur = () => { space = false; pan = null; wrap.classList.remove("pan-ready", "panning"); };
     wrap.addEventListener("pointerdown", down, true);
     wrap.addEventListener("pointermove", move, true);
     wrap.addEventListener("pointerup", up, true);
     wrap.addEventListener("pointercancel", up, true);
-    return () => { window.removeEventListener("resize", resize); wrap.removeEventListener("pointerdown", down, true); wrap.removeEventListener("pointermove", move, true); wrap.removeEventListener("pointerup", up, true); wrap.removeEventListener("pointercancel", up, true); };
+    wrap.addEventListener("wheel", wheel, { passive: false });
+    wrap.addEventListener("gesturestart", gestureStart);
+    wrap.addEventListener("gesturechange", gestureChange);
+    wrap.addEventListener("mousedown", middleDown);
+    wrap.addEventListener("pointerenter", enter);
+    wrap.addEventListener("pointerleave", leave);
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", blur);
+    return () => {
+      wrap.removeEventListener("pointerdown", down, true); wrap.removeEventListener("pointermove", move, true); wrap.removeEventListener("pointerup", up, true); wrap.removeEventListener("pointercancel", up, true);
+      wrap.removeEventListener("wheel", wheel); wrap.removeEventListener("gesturestart", gestureStart); wrap.removeEventListener("gesturechange", gestureChange); wrap.removeEventListener("mousedown", middleDown);
+      wrap.removeEventListener("pointerenter", enter); wrap.removeEventListener("pointerleave", leave);
+      window.removeEventListener("keydown", keyDown); window.removeEventListener("keyup", keyUp); window.removeEventListener("blur", blur);
+    };
   }, []);
   // The cross in a sheet's corner: shuts the sheet, and a panel open in it (Map balance, Tickets, Rules, Suggest routes) as its Done button does.
   const closePhoneSheet = () => {
@@ -458,6 +508,13 @@ export function MapEditor() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (lengthKeyRef.current(event)) return;
+      // + and − zoom (the owner, 2026-10-18); Ctrl/Cmd with them stay the browser's own page zoom.
+      if ((event.key === "+" || event.key === "=" || event.key === "-") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const field = event.target as HTMLElement | null;
+        if (field && (field.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(field.tagName))) return;
+        if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+        event.preventDefault(); zoomToRef.current(zoomRef.current * (event.key === "-" ? 1 / ZOOM_STEP : ZOOM_STEP)); return;
+      }
       if (event.key === "Escape") { const target = event.target as HTMLElement | null; if (target?.tagName === "TEXTAREA") { target.blur(); return; } cancelPickRef.current(); return; }
       // Delete (Backspace on a Mac, where the key called Delete sends it) takes away what is selected: a stop, a route, a background shape, a note or the image. Not while a field takes text, or a box is open.
       if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -837,6 +894,7 @@ export function MapEditor() {
   const hasContent = useMemo(() => !isUnchangedBuiltIn(data), [data]);
   const dismissGuide = () => { try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* ignore unavailable storage */ } setShowGuide(false); };
   const applyGuideChoice = (map: MapData) => {
+    resetZoom();
     change(() => withClosedNotes(cloneMap(map)));
     setReminder(forNewMap);
     clearSelection();
@@ -1202,13 +1260,14 @@ export function MapEditor() {
   };
   // A map opened from a file: it is safe in that file, so counting changes starts again; and it is another map, so the last export was not its own.
   const applyMapImport = (incoming: MapData) => {
+    resetZoom();
     change(() => incoming);
     setReminder(forNewMap);
     clearSelection(); setDanger(null); setPendingImport(null);
   };
   // What is selected on the map while a panel holds the column in place of its Properties: named, so the person is not left looking for them.
   const behindPanel = selectedStop ? data.stops.find((stop) => stop.id === selectedStop)?.name : selectedRoute ? (() => { const route = data.routes.find((item) => item.id === selectedRoute); return route ? `${stopById(data, route.a)?.name ?? "a stop"} – ${stopById(data, route.b)?.name ?? "a stop"}` : undefined; })() : selectedBackground ? `the shape ${data.background.find((shape) => shape.id === selectedBackground)?.label || ""}`.trim() : selectedNote ? "the note" : imageSelected ? "the background image" : undefined;
-  const startOver = () => { change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
+  const startOver = () => { resetZoom(); change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
   const applyBackgroundImport = (background: BackgroundShape[], backgroundImage?: BackgroundImage) => { change((draft) => ({ ...draft, background, backgroundImage })); clearSelection(); setDanger(null); setPendingImport(null); };
   const applyNetworkImport = (stops: Stop[], routes: Route[], lineStyles: LineStyle[], routeTypeStyles: RouteTypeStyle[], stopTypeStyles: StopTypeStyle[], wagonStyles: WagonStyle[], tickets: Ticket[]) => {
     change((draft) => {
@@ -1464,22 +1523,30 @@ export function MapEditor() {
         <Button type="button" id="phone-status-toggle" variant="ghost" size="icon" aria-expanded={!statusFolded} aria-label={statusFolded ? "Show the facts about the map" : "Fold away the facts about the map"} onClick={() => foldStatus(!statusFolded)}>{statusFolded ? <ChevronDown /> : <ChevronUp />}</Button>
         {!statusFolded ? <div className="map-status" tabIndex={0} role="region" aria-label="Facts about the map">{saveState}{statusChips}</div> : <span className="phone-status-folded">Facts about the map</span>}
       </div>}
-      <section ref={mapWrapRef} className="map-wrap" style={{ "--phone-map-width": phoneMapWidth === null ? "100%" : `${phoneMapWidth}px` } as React.CSSProperties} onPointerDownCapture={() => setPhoneSheet(null)}>
-        {litTicket && <div className="highlight-chip"><TicketIcon /><span>{stopById(data, litTicket.a)?.name} → {stopById(data, litTicket.b)?.name}</span><Button variant="ghost" size="icon" aria-label="Stop showing this ticket" onClick={() => setSelectedTicket(null)}><X /></Button></div>}
-        {!phone && <div className="map-status">{statusChips}</div>}
+      <section ref={mapWrapRef} className="map-wrap" style={{ "--map-zoom": mapZoom } as React.CSSProperties} onPointerDownCapture={() => setPhoneSheet(null)}>
+        {/* Kept in view however far the map is zoomed and moved, at the top: the facts of the map and a lit ticket. */}
+        {!phone ? <div className="map-dock map-dock-top">{litTicket && <div className="highlight-chip"><TicketIcon /><span>{stopById(data, litTicket.a)?.name} → {stopById(data, litTicket.b)?.name}</span><Button variant="ghost" size="icon" aria-label="Stop showing this ticket" onClick={() => setSelectedTicket(null)}><X /></Button></div>}<div className="map-status">{statusChips}</div></div> : litTicket && <div className="highlight-chip"><TicketIcon /><span>{stopById(data, litTicket.a)?.name} → {stopById(data, litTicket.b)?.name}</span><Button variant="ghost" size="icon" aria-label="Stop showing this ticket" onClick={() => setSelectedTicket(null)}><X /></Button></div>}
         {hint && hint.atTop && <MapHint atTop title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}
         <svg className={cn("map-canvas", format.orientation === "portrait" && "standing", `tool-${tool}`, drawingId && "is-editing", hasMarks && "has-marks", rulesPicking && "picking-rules")} style={{ aspectRatio: `${format.width} / ${format.height}` }} viewBox={`0 0 ${format.width} ${format.height}`} onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={stopDragging} onPointerCancel={stopDragging}>
           <MapArtwork data={data} tool={tool} highlightRoutes={highlightRoutes} scaleWidthMm={scaleWidthMm} selectedRoute={selectedRoute} selectedStop={selectedStop} selectedBackground={selectedBackground} imageSelected={imageSelected} selectedNote={selectedNote} bottleneckRoutes={showAnalysis ? bottleneckRoutes : undefined} pendingStop={pendingStop} pickTo={pickTo} previewRoutes={balanceRoutes ?? pinnedRoutes ?? (showCrossings ? crossingRoutes : preview?.routes)} crossingMarks={showCrossings ? crossings.map(({ at }) => at) : undefined} previewStop={balanceStop ?? pin?.stop ?? null} previewLabel={preview?.label ?? null} onStopHover={setHoveredStop} draft={{ type: backgroundType === "line" ? "line" : "area", points: draftPoints, fill: backgroundFill, stroke: backgroundStroke, dots: backgroundType !== "rectangle" && backgroundType !== "circle" }} onRoute={(id) => { setSelectedRoute(id); setSelectedStop(null); setSelectedBackground(null); setSelectedNote(null); leaveDrawTool(); }} onRouteSlot={toggleLocomotiveSlot} onRouteBendInsert={insertRouteBend} onRouteBendRemove={removeRouteBend} onStop={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (tool === "select" && (shiftHeld || !stopById(data, id)?.locked)) { beginDrag(); dragStopRef.current = id; } }} onWaypoint={(routeId, index, grabOffset) => { beginDrag(); dragWaypointRef.current = { routeId, index, grabOffset }; }} onBackground={(id) => { setSelectedBackground(id); setSelectedRoute(null); setSelectedStop(null); setSelectedNote(null); leaveDrawTool(); }} onBackgroundPoint={(shapeId, index) => { beginDrag(); dragBackgroundPointRef.current = { shapeId, index }; setActivePoint({ shapeId, index }); }} activePoint={activePoint} onBackgroundPointRemove={removeBackgroundPoint} editingBackground={tool === "background" ? drawingId : null} onBackgroundEdit={editBackgroundShape} onBackgroundLabel={(shapeId) => { beginDrag(); dragBackgroundLabelRef.current = shapeId; }} onBackgroundMove={(shapeId, clientX, clientY) => startShapeMove(shapeId, clientX, clientY)} onImageSelect={chooseImage} onImageMove={(point) => { chooseImage(); const img = data.backgroundImage; if (img) { beginDrag(); dragImageRef.current = { mode: "move", offsetX: point.x - img.x, offsetY: point.y - img.y }; } }} onImageScale={() => { beginDrag(); dragImageRef.current = { mode: "scale" }; }} onImageRotate={() => { beginDrag(); dragImageRef.current = { mode: "rotate" }; }} suggestionPreview={hoveredSuggestion ? (() => { const a = stopById(data, hoveredSuggestion.a), b = stopById(data, hoveredSuggestion.b); return a && b ? { a, b } : undefined; })() : undefined} onStopLabel={(id, shiftHeld) => { if (rulesPickRef.current?.stop(id)) return; chooseStop(id); if (shiftHeld || !stopById(data, id)?.labelLocked) { beginDrag(); dragStopLabelRef.current = id; } }} onNoteSelect={chooseNote} onNoteMove={(id, point) => { chooseNote(id); const note = data.notes.find((item) => item.id === id); if (note) { beginDrag(); dragNoteRef.current = { id, mode: "move", offsetX: point.x - note.x, offsetY: point.y - note.y }; } }} onNoteResize={(id) => { beginDrag(); dragNoteRef.current = { id, mode: "resize" }; }} onNoteToggle={(id) => { change((draft) => { const target = draft.notes.find((item) => item.id === id); if (target) target.collapsed = !target.collapsed || undefined; return draft; }); }} />
           {/* The route just drawn, or the one being edited: − and + to set its wagon spaces. */}
-          {chipAt && chipRoute && <g className="length-chip" transform={`translate(${chipAt.x},${chipAt.y})`} onPointerDown={(event) => event.stopPropagation()}>
+          {chipAt && chipRoute && <g className="length-chip" transform={`translate(${chipAt.x},${chipAt.y})`} onPointerDown={(event) => event.stopPropagation()}><g className="handle-size">
             <rect x={-58} y={-17} width={116} height={34} rx={17} />
             <g role="button" aria-label="Fewer wagon spaces" aria-disabled={chipRoute.length <= 1} className="length-chip-button" transform="translate(-39,0)" onClick={fewerWagons}><circle r={13} /><text y={5}>−</text></g>
             <text className="length-chip-count" y={6}>{chipRoute.length}</text>
             <g role="button" aria-label="More wagon spaces" className="length-chip-button" transform="translate(39,0)" onClick={moreWagons}><circle r={13} /><text y={5}>+</text></g>
             <title>{justDrawnRoute ? "Wagon spaces on the route just drawn: − and +, or a digit key. Esc puts this away." : "Wagon spaces on the selected route: − and +."}</title>
-          </g>}
+          </g></g>}
         </svg>
         {hint && !hint.atTop && <MapHint atTop={false} title={hint.title} open={routeHintOpen} onToggle={toggleRouteHint} offsetX={routeHintX} onOffsetChange={moveRouteHint}>{hint.body}</MapHint>}
+        {/* Under the map where there is room for it, and at the foot of the area, over the map, when the map is larger than the area. */}
+        {!phone && <div className="map-dock map-dock-bottom"><div className="zoom-bar" role="toolbar" aria-label="Zoom" style={{ transform: `translate(${zoomBarAt.x}px, ${zoomBarAt.y}px)` }}>
+          <span className="zoom-bar-grip" title="Drag to move the zoom bar out of the way" onPointerDown={dragZoomBar}><GripVertical /></span>
+          <Button type="button" id="zoom-out" variant="outline" size="icon" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / ZOOM_STEP)}><ZoomOut /></Button>
+          <Button type="button" id="zoom-fit" variant="outline" size="icon" aria-label="Show the whole map" title="Show the whole map" onClick={() => zoomTo(1)}><Maximize /></Button>
+          <Button type="button" id="zoom-in" variant="outline" size="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn /></Button>
+          <span className="zoom-bar-value" aria-live="polite">{Math.round(mapZoom * 100)} %</span>
+        </div></div>}
       </section>
       <aside ref={propertiesSheetRef} tabIndex={-1} aria-label="Properties" className={cn("properties panel", showSuggestions && "showing-suggestions", widePanel && "showing-balance", phoneSheet === "properties" && "phone-open")}>
         <div className="phone-sheet-bar"><Button type="button" variant="ghost" size="icon" className="phone-sheet-close" aria-label="Close the properties" onClick={closePhoneSheet}><X /></Button></div>
@@ -1508,9 +1575,9 @@ export function MapEditor() {
         <Button type="button" ref={toolsBarButtonRef} id="phone-tools" variant={phoneSheet === "tools" ? "default" : "outline"} aria-expanded={phoneSheet === "tools"} onClick={() => setPhoneSheet(phoneSheet === "tools" ? null : "tools")}><Wrench />Tools</Button>
         <Button type="button" ref={propertiesBarButtonRef} id="phone-properties" variant={phoneSheet === "properties" ? "default" : "outline"} aria-expanded={phoneSheet === "properties"} onClick={() => setPhoneSheet(phoneSheet === "properties" ? null : "properties")}><SlidersHorizontal />Properties{(selectedStop || selectedRoute || selectedBackground || imageSelected || selectedNote) && <span className="phone-dot" role="img" aria-label="something is selected" />}</Button>
         <div className="phone-zoom" role="group" aria-label="Zoom the map">
-          <Button type="button" id="phone-zoom-out" variant="outline" aria-label="Zoom out" onClick={() => zoomPhoneMapTo(currentPhoneMapWidth() / PHONE_ZOOM_STEP)}><ZoomOut /></Button>
-          <Button type="button" id="phone-zoom-fit" variant="outline" aria-label="Show the whole map" onClick={() => zoomPhoneMapTo(0)}><Maximize /></Button>
-          <Button type="button" id="phone-zoom-in" variant="outline" aria-label="Zoom in" onClick={() => zoomPhoneMapTo(currentPhoneMapWidth() * PHONE_ZOOM_STEP)}><ZoomIn /></Button>
+          <Button type="button" id="phone-zoom-out" variant="outline" aria-label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}><ZoomOut /></Button>
+          <Button type="button" id="phone-zoom-fit" variant="outline" aria-label="Show the whole map" onClick={() => zoomTo(1)}><Maximize /></Button>
+          <Button type="button" id="phone-zoom-in" variant="outline" aria-label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn /></Button>
         </div>
       </nav>
     </div>

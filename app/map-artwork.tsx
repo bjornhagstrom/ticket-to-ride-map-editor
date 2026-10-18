@@ -117,7 +117,7 @@ export function MapArtwork({ data, tool = "select", highlightRoutes, scaleWidthM
           // Sit the + beside the line, far enough out that its hit area clears the wagon space that
           // shares the same midpoint. Offset minus hit radius has to stay above half a space's height.
           const handle = { x: mid.x - dy / length * (drawnOffset + HANDLE_OFFSET), y: mid.y + dx / length * (drawnOffset + HANDLE_OFFSET) };
-          return <g key={`insert-${index}`} className="bend-insert-handle" transform={`translate(${handle.x},${handle.y})`} onPointerDown={(event) => { event.stopPropagation(); onRouteBendInsert?.(route.id, index, mid); }}><circle className="point-hit" r={HANDLE_HIT} /><circle r="8" /><path d="M-4,0 H4 M0,-4 V4" /></g>;
+          return <g key={`insert-${index}`} className="bend-insert-handle" transform={`translate(${handle.x},${handle.y})`} onPointerDown={(event) => { event.stopPropagation(); onRouteBendInsert?.(route.id, index, mid); }}><g className="handle-size"><circle className="point-hit" r={HANDLE_HIT} /><circle r="8" /><path d="M-4,0 H4 M0,-4 V4" /></g></g>;
         })}
         {route.points?.map((point, index) => {
           // The grab handle sits on the same side as the + that made it, so the mouse does not have to
@@ -129,7 +129,7 @@ export function MapArtwork({ data, tool = "select", highlightRoutes, scaleWidthM
           const handle = { x: point.x - dy / length * (drawnOffset + HANDLE_OFFSET), y: point.y + dx / length * (drawnOffset + HANDLE_OFFSET) };
           return <g key={index} className="waypoint-handle" onPointerDown={(event) => { event.stopPropagation(); onWaypoint?.(selectedRoute, index, { x: handle.x - point.x, y: handle.y - point.y }); }} onDoubleClick={(event) => { event.stopPropagation(); onRouteBendRemove?.(route.id, index); }}>
             <line className="waypoint-leader" x1={point.x} y1={point.y} x2={handle.x} y2={handle.y} />
-            <g transform={`translate(${handle.x},${handle.y})`}><circle className="waypoint-hit" r={HANDLE_HIT} /><rect x="-8" y="-8" width="16" height="16" rx="3" transform="rotate(45)" /><circle r="3" /></g>
+            <g transform={`translate(${handle.x},${handle.y})`}><g className="handle-size"><circle className="waypoint-hit" r={HANDLE_HIT} /><rect x="-8" y="-8" width="16" height="16" rx="3" transform="rotate(45)" /><circle r="3" /></g></g>
           </g>;
         })}
       </>;
@@ -151,8 +151,8 @@ export function BackgroundImageObject({ image, height, selected, print, tool, on
     {!print && selected && <rect className="image-bounds" x={image.x} y={image.y} width={image.width} height={image.height} fill="none" />}
     {!print && selected && !image.locked && <>
       <line className="image-rotate-guide" x1={cx} y1={image.y} x2={cx} y2={image.y - 30} />
-      <g className="image-scale-handle" transform={`translate(${image.x + image.width},${image.y + image.height})`} onPointerDown={(event) => { event.stopPropagation(); onScale?.(); }}><circle className="point-hit" r="18" /><rect x="-7" y="-7" width="14" height="14" rx="2" /></g>
-      <g className="image-rotate-handle" transform={`translate(${cx},${image.y - 30})`} onPointerDown={(event) => { event.stopPropagation(); onRotate?.(); }}><circle className="point-hit" r="18" /><circle r="7" /></g>
+      <g className="image-scale-handle" transform={`translate(${image.x + image.width},${image.y + image.height})`} onPointerDown={(event) => { event.stopPropagation(); onScale?.(); }}><g className="handle-size"><circle className="point-hit" r="18" /><rect x="-7" y="-7" width="14" height="14" rx="2" /></g></g>
+      <g className="image-rotate-handle" transform={`translate(${cx},${image.y - 30})`} onPointerDown={(event) => { event.stopPropagation(); onRotate?.(); }}><g className="handle-size"><circle className="point-hit" r="18" /><circle r="7" /></g></g>
     </>}
   </g>;
 }
@@ -169,7 +169,7 @@ export function NoteBoxObject({ note, height, selected, print, tool, onSelect, o
       <circle className="point-hit" r="11" />
       <path d={note.collapsed ? "M-4,-2 L0,2 L4,-2" : "M-4,2 L0,-2 L4,2"} fill="none" stroke="#7a6420" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
     </g>}
-    {!print && selected && !note.locked && !note.collapsed && <g className="note-resize-handle" transform={`translate(${note.width},${note.height})`} onPointerDown={(event) => { event.stopPropagation(); onResize?.(note.id); }}><circle className="point-hit" r="18" /><rect x="-7" y="-7" width="14" height="14" rx="2" /></g>}
+    {!print && selected && !note.locked && !note.collapsed && <g className="note-resize-handle" transform={`translate(${note.width},${note.height})`} onPointerDown={(event) => { event.stopPropagation(); onResize?.(note.id); }}><g className="handle-size"><circle className="point-hit" r="18" /><rect x="-7" y="-7" width="14" height="14" rx="2" /></g></g>}
   </g>;
 }
 
@@ -196,8 +196,8 @@ export function BackgroundObject({ shape, height, width = W, selected, print, to
     {shape.type === "line" && <polyline points={points} fill="none" stroke={shape.stroke} strokeOpacity={shape.opacity} strokeWidth={shape.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />}
     {shape.type === "label" && anchor && <text x={labelX} y={labelY} textAnchor={labelAnchor} fill={shape.stroke} fillOpacity={shape.opacity}>{shape.label}</text>}
     {shape.type !== "label" && shape.label && anchor && !incomplete && <text x={labelX} y={labelY} textAnchor={labelAnchor} fill={shape.stroke} fillOpacity={Math.min(1, shape.opacity + .25)}>{shape.label}</text>}
-    {!print && selected && !shape.locked && shape.points.map((point, index) => <g key={index} className={cn("background-point", activePoint === index && "active")} transform={`translate(${point.x},${point.y})`} onPointerDown={(event) => { event.stopPropagation(); onPoint?.(shape.id, index); }} onDoubleClick={(event) => { event.stopPropagation(); onPointRemove?.(shape.id, index); }}><circle className="point-hit" r="18" /><circle r={pointRadius} /></g>)}
-    {!print && selected && !shape.locked && shape.type !== "label" && anchor && <g className="background-label-handle" transform={`translate(${handleX},${handleY})`} onPointerDown={(event) => { event.stopPropagation(); onLabel?.(shape.id); }}><circle className="point-hit" r="20" /><rect x="-7" y="-7" width="14" height="14" rx="2" transform="rotate(45)" /></g>}
+    {!print && selected && !shape.locked && shape.points.map((point, index) => <g key={index} className={cn("background-point", activePoint === index && "active")} transform={`translate(${point.x},${point.y})`} onPointerDown={(event) => { event.stopPropagation(); onPoint?.(shape.id, index); }} onDoubleClick={(event) => { event.stopPropagation(); onPointRemove?.(shape.id, index); }}><g className="handle-size"><circle className="point-hit" r="18" /><circle r={pointRadius} /></g></g>)}
+    {!print && selected && !shape.locked && shape.type !== "label" && anchor && <g className="background-label-handle" transform={`translate(${handleX},${handleY})`} onPointerDown={(event) => { event.stopPropagation(); onLabel?.(shape.id); }}><g className="handle-size"><circle className="point-hit" r="20" /><rect x="-7" y="-7" width="14" height="14" rx="2" transform="rotate(45)" /></g></g>}
   </g>;
 }
 

@@ -8,6 +8,9 @@ This file is written from `app/version.ts` by `npm run changelog`; edit the note
 
 Changes since the last release, to go into the next version.
 
+- Zoom in the map on a computer as well as on a phone, up to eight times the whole map: the zoom bar under the map, Ctrl or Cmd and the wheel or a trackpad pinch (about the pointer), or the keys + and −. A map always opens whole.
+- Move about a zoomed map with the wheel, by holding Space and dragging, or with the middle mouse button; none of them places anything.
+- The zoom bar can be dragged out of the way by its grip and keeps its place. The points, handles and the box with − and + keep their size on the screen at any zoom, and zoom changes nothing in the map, its file or its print.
 - Choosing New York or Amsterdam and London in Settings also sets the tickets of their game: 2 dealt at the start, and a player keeps at least 1, as their rulebooks say. Numbers you set yourself are kept.
 
 ## 1.7.2 · 2026-10-17

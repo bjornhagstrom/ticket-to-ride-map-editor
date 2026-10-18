@@ -1,6 +1,6 @@
 # Proposal: zoom in the map
 
-Status: **decided** by the owner on 2026-10-18 (answers below), not built yet. It answers the backlog item "Zoom in the map"
+Status: **built** on 2026-10-18 (section 86 of the browser suite, section 67 for the phone), to the owner's answers below; not released. Two changes from the design as written: the zoom bar sits under the map where there is room for it and floats at the foot of the area when the map is larger, instead of in a corner over the map (where it took clicks meant for the map), and it has no 0 key (the owner chose + and −). It answers the backlog item "Zoom in the map"
 (the owner, 2026-10-15): zoom and pan on a computer as well as on a phone, for drawing and editing close up.
 
 ## The idea in one paragraph

@@ -50,7 +50,7 @@
 
 @media(max-width:720px){
   .map-wrap{overflow-x:scroll!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-x pan-y}
-  .map-canvas{width:var(--phone-map-width,900px)!important;min-width:var(--phone-map-width,900px)!important;touch-action:pan-x pan-y!important}
+  .map-canvas{width:calc(100% * var(--map-zoom,1))!important;min-width:calc(100% * var(--map-zoom,1))!important;touch-action:pan-x pan-y!important}
   .map-canvas .stop{touch-action:none}
   .map-status{position:sticky!important;left:8px!important;width:max-content;z-index:3}
 }
@@ -591,3 +591,34 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
 /* In the narrow tools column the lists have room for their words: less padding, a smaller chevron and type. */
 .tool-options select { padding-left: 8px; padding-right: 22px; font-size: 12px; }
 .tool-options [data-slot="native-select-wrapper"] svg, .tool-options .group\/native-select svg { right: 5px; width: 13px; height: 13px; }
+
+/* Zoom (docs/PROPOSAL-ZOOM.md): the canvas is drawn --map-zoom times as wide as its width rule says, and the handles keep their size on the screen. */
+.map-canvas{--handle-scale:calc(1 / var(--map-zoom,1))}
+/* The zoom keeps its own point still; the browser's scroll anchoring would move it again. */
+.map-wrap{overflow-anchor:none}
+.map-canvas .handle-size{transform:scale(var(--handle-scale,1))}
+@media screen and (min-width:721px){
+  .map-canvas:not(.standing){width:calc(100% * var(--map-zoom,1))}
+  .map-canvas.standing{width:calc(min(100%,calc((100vh - 150px) * var(--map-ratio,.66))) * var(--map-zoom,1));min-width:calc(420px * var(--map-zoom,1))}
+  .workspace.showing-balance .map-canvas{width:calc(min(100cqw,calc((100cqh - 60px) * var(--map-ratio,1.5))) * var(--map-zoom,1))}
+  /* What stays in view however far the map is moved: the facts and a lit ticket at the top, the zoom bar at the foot. */
+  .map-dock{position:sticky;left:0;height:0;z-index:5;pointer-events:none}
+  .map-dock>*{pointer-events:auto}
+  /* At the top of the area, over its padding: 1 px tall so its margins do not collapse into one (an empty box's would), and a sticky top as far up
+     as the padding, since a sticky box is otherwise held inside it. */
+  .map-dock-top{top:-42px;padding-top:1px;margin:-43px 0 42px}
+  .map-dock-top .map-status{top:10px;left:0;right:0}
+  .map-dock-top .highlight-chip{right:-10px}
+  .workspace.showing-balance .map-dock-top{position:static;height:auto;margin:0;padding:0}
+  /* The foot of the map: held at least the bar's height above the foot of the area, so the bar (just under it) is always in view. */
+  .map-dock-bottom{bottom:44px}
+  .zoom-bar{position:absolute;right:0;top:8px;display:flex;align-items:center;gap:3px;padding:2px 3px;border:1px solid #bdb3a3;border-radius:10px;background:#fffaf0;box-shadow:0 4px 14px #45392e33}
+  .zoom-bar button{width:28px;height:28px}
+  .zoom-bar button svg{width:15px;height:15px}
+  .zoom-bar-grip{display:flex;align-items:center;padding:0 2px;color:#5e574d;cursor:grab;touch-action:none}
+  .zoom-bar-grip:active{cursor:grabbing}
+  .zoom-bar-grip svg{width:16px;height:16px}
+  .zoom-bar .zoom-bar-value{min-width:44px;padding:0 4px;font-size:12px;color:#24221e;text-align:right;font-variant-numeric:tabular-nums}
+}
+.map-wrap.pan-ready,.map-wrap.pan-ready *{cursor:grab!important}
+.map-wrap.panning,.map-wrap.panning *{cursor:grabbing!important}
