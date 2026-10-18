@@ -1,6 +1,6 @@
 # Proposal: zoom in the map
 
-Status: **proposed**, 2026-10-17, for the owner to decide. Nothing is built. It answers the backlog item "Zoom in the map"
+Status: **decided** by the owner on 2026-10-18 (answers below), not built yet. It answers the backlog item "Zoom in the map"
 (the owner, 2026-10-15): zoom and pan on a computer as well as on a phone, for drawing and editing close up.
 
 ## The idea in one paragraph
@@ -102,3 +102,11 @@ Rough size: a day or two of work, one new minor release (1.8.0: it is new for ev
 4. **The print preview**: there is none of our own (the browser's own print preview has its own zoom). Drop that part of the wish, or
    is an in-app preview of the pages wanted (a larger piece of work, separate from zoom)?
 5. **Remember the zoom** per map in the browser? My suggestion is no: a map opens whole, as today.
+
+## The owner's answers (2026-10-18)
+
+1. **8× is more than enough**: the largest zoom is 8 times the whole map.
+2. **Keys + and −** (not 0), and **the zoom controls can be moved** out of the way when they are in it (dragged, the place kept in this browser like the hint's).
+3. **Handles keep their size** on the screen.
+4. **Print works as before**; zoom does not touch it, and no print preview of our own is made.
+5. **The zoom is not remembered**: a map always opens whole.
