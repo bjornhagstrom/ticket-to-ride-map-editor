@@ -1544,7 +1544,7 @@ export function MapEditor() {
           <span className="zoom-bar-grip" title="Drag to move the zoom bar out of the way" onPointerDown={dragZoomBar}><GripVertical /></span>
           <Button type="button" id="zoom-out" variant="outline" size="icon" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / ZOOM_STEP)}><ZoomOut /></Button>
           <Button type="button" id="zoom-fit" variant="outline" size="icon" aria-label="Show the whole map" title="Show the whole map" onClick={() => zoomTo(1)}><Maximize /></Button>
-          <Button type="button" id="zoom-in" variant="outline" size="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn /></Button>
+          <Button type="button" id="zoom-in" variant="outline" size="icon" aria-label="Zoom in" title="Zoom in (+, or Ctrl/Cmd and the wheel; Space and a drag moves about)" onClick={() => zoomBy(ZOOM_STEP)}><ZoomIn /></Button>
           <span className="zoom-bar-value" aria-live="polite">{Math.round(mapZoom * 100)} %</span>
         </div></div>}
       </section>
