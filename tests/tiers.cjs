@@ -73,6 +73,18 @@ const get = (port, urlPath) => new Promise((resolve, reject) => http.get({ host:
   const untimed = sections.filter((n) => !(String(n) in timed));
   check("every section of the regression suite has a measured time in tests/section-times.json", untimed.length === 0, untimed.length ? `none for ${untimed.join(", ")}: npm run test:regression:parallel -- --fast --record` : "");
 
+  // ------------------------------------------------------------ one list of unit suites for every tier (scripts/suites.cjs)
+  const suites = require(path.join(__dirname, "..", "scripts", "suites.cjs"));
+  const scripts = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).scripts;
+  const listed = [...suites.FAST, ...suites.SLOW];
+  const fileOf = (name) => ((scripts[`test:${name}`] || "").match(/(?:tests|scripts)\/([\w-]+)\.cjs/) || [])[1];
+  const listedFiles = new Set(listed.map(fileOf));
+  const unlisted = fs.readdirSync(__dirname).filter((f) => f.endsWith(".cjs")).map((f) => f.replace(/\.cjs$/, "")).filter((f) => !listedFiles.has(f) && !suites.NOT_SUITES.includes(f));
+  check("every suite in tests/ is on the one list the quick tier and npm test both run", unlisted.length === 0, unlisted.length ? `not listed: ${unlisted.join(", ")}` : "");
+  const noScript = listed.filter((name) => !scripts[`test:${name}`]);
+  check("and every name on the list is a script in package.json", noScript.length === 0, noScript.join(", "));
+  check("npm test runs that list (scripts/test-all.cjs), not a list of its own", /scripts\/test-all\.cjs/.test(scripts.test || ""), scripts.test);
+
   for (const line of ok) console.log(`  ok    ${line}`);
   for (const line of bad) console.log(`  FAIL  ${line}`);
   console.log(`\n${ok.length} passed, ${bad.length} failed`);
