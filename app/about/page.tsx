@@ -208,6 +208,9 @@ export default function About() {
         tool for designing your own boards, and is not affiliated with them. The reference data is a
         factual transcription of published maps, kept for analysis.
       </p>
+      <p>
+        The editor is written with AI help (Claude, by Anthropic), directed, tested and checked by its author.
+      </p>
       <Link href="/">Back to the editor</Link>
     </footer>
   </main>;

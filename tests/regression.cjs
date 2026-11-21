@@ -6783,6 +6783,9 @@ const sectionStart = (n) => {
     await ap.locator(".about-visits details summary").click(); await ap.waitForTimeout(150);
     const rows = await ap.locator(".about-visits table tbody tr").count();
     check("the same weeks as a table, newest first", rows === 4 && /16 Nov/.test(await ap.locator(".about-visits table tbody tr").first().textContent()), String(rows));
+    // The one place the editor says it is written with AI (the owner, 2026-11-21: said once, on About; not in posts, issues or commits outward).
+    const bodyText = ((await ap.locator("body").innerText()) || "").replace(/\s+/g, " ");
+    check("About says once, in its footer, that the editor is written with AI help", (bodyText.match(/\bAI\b/g) || []).length === 1 && /Claude/.test(((await ap.locator(".about-foot").textContent()) || "")), String((bodyText.match(/\bAI\b/g) || []).length));
     const sideways = await ap.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     check("nothing on the page runs wider than the window", !sideways);
     await ap.context().close();
