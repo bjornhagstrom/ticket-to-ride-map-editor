@@ -4,8 +4,8 @@
   "length": 57554
  },
  "example on 2×4 lying": {
-  "hash": "37cba96af79bf3f19b66fef8a8ce0151ba42184bb4ae75ba6065da64903d325e",
-  "length": 57490
+  "hash": "d9515745dde1d9776971bb4bf8fe33377e16691c877d36791e33c0f936b4901f",
+  "length": 57491
  },
  "example on 3×3 standing": {
   "hash": "2b5bd487755dff4d8caa068fe53e6ee91b89de51bbc396232b42c0d5e159dbfe",
@@ -16,8 +16,8 @@
   "length": 62900
  },
  "problem map on 3×4 standing": {
-  "hash": "49bba3acf630833503d09139976b2f5d0e3b662812bf12f7ca9010a0c6f58baf",
-  "length": 62901
+  "hash": "22debb53edcf51a61bca0f530a0633ee12734d60d95f43644850e9992e9d0b60",
+  "length": 62902
  },
  "problem map with every optional field on 2×3": {
   "hash": "9e1b2e8bad8176097f91c00fe6b1339dff4bf10dc30dd523617bc625a7b9094d",
