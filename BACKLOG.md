@@ -5,13 +5,25 @@ in the same commit as the work (AGENTS.md).
 
 ## Agreed and next
 
-1.0 to 1.7.2 are published (1.0 and 1.1 on 2026-10-07, 1.2 on 2026-10-08, 1.3, 1.4 and 1.5 on 2026-10-09, 1.6 on 2026-10-11, 1.7 on 2026-10-13, 1.7.1 on 2026-10-16, 1.7.2 on 2026-10-17; the notes are in CHANGELOG.md and the What's new page).
+1.0 to 1.8.0 are published (1.0 and 1.1 on 2026-10-07, 1.2 on 2026-10-08, 1.3, 1.4 and 1.5 on 2026-10-09, 1.6 on 2026-10-11, 1.7 on 2026-10-13, 1.7.1 on 2026-10-16, 1.7.2 on 2026-10-17, 1.8.0 on 2026-11-21; the notes are in CHANGELOG.md and the What's new page).
 
 - **Zoom, left after the 1.8.0 review** (2026-11-21; small, none of them changes a map): the handles keep their size when zoomed, but their distance from
   the line or point is in map units, so at 8x the bend + sits about 150 px from its line and the length box can leave the view; on a touch screen wider
   than 720 px (a tablet) a finger can neither scroll nor pan a zoomed map, only "Show the whole map" brings it back; at 721 to 850 px the lying map keeps
   its 760 px minimum, so the first Zoom in grows it a few per cent while the bar says 140 %; the zoom bar's fit can run again and again while the map area
   is hidden (print media). Sections 86 to 88 listen for page errors but not console errors, so the dev run cannot see a missing key there.
+- **Ticket numbers a person chose, remembered** (Codex's review of 1.8.0; the owner, 2026-11-21: after the release): a number is taken as the board's
+  own when it equals the game of the board being left, so 2 and 1 chosen on the standard board, then Amsterdam, then Standard, come back as 3 and 2
+  (the message says so, and Undo takes it back). Two ways: a field in the file that says the numbers were chosen (a file-format addition, the owner's
+  OK), or a memory for as long as the page is open.
+- **AI that helps build maps** (the owner, 2026-11-21: "låter som en plan"): (1) a `ttr_*` profile in the owner's modular MCP platform
+  (`../ondata_extended`, the work done there, from a handover file): read and check a map, add stops and routes, Map balance and crossings, suggest
+  and value tickets, write a map file or CSV, reusing `map-data`, `map-storage`, `map-analysis` and the suggester as pure functions; it calls no
+  other service, so it can run as a remote service and nobody installs anything. (2) a link that opens a map in the editor,
+  `…/ttr/#map=<compressed map>`: the part after `#` never reaches the server; the editor asks before it replaces the open map (a new way in, the
+  owner's OK; a map with a background picture will not fit). Editing the map open in the browser live waits for a need: it would take a local
+  server or a relay, against the editor never talking to other servers. A cheaper first step: a "Build a map with AI" guide in Help with a prompt
+  that points at the file format and the CSV templates.
 - **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
   tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
 - **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21; none blocks): a standing Extended 2 x 4 does not fit in height at "the whole
