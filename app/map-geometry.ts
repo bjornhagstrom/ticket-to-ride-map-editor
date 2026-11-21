@@ -1,6 +1,6 @@
 // Pure geometry for the map: where a route's line runs, where its wagon spaces sit, and the
 // primitives the analysis layer builds on. Nothing here touches React or the DOM.
-import { REFERENCE_BOARD_MM, parallelSpacingMm, unitMmOf, validPanelFor, type BackgroundShape, type MapData, type Point, type Route, W } from "./map-data";
+import { parallelSpacingMm, unitMmOf, validPanelFor, type BackgroundShape, type MapData, type Point, type Route, W } from "./map-data";
 
 export const stopById = (data: MapData, id: string) => data.stops.find((stop) => stop.id === id);
 export const pointsFor = (data: MapData, route: Route): Point[] => {
@@ -66,8 +66,9 @@ export function parallelOffset(data: MapData, route: Route): number {
   const spacing = parallelSpacingMm(data, styled);
   const index = siblings.findIndex((item) => item.id === route.id);
   const direction = route.a.localeCompare(route.b) <= 0 ? 1 : -1;
-  // The boards the editor has always had are drawn against the 790 mm reference (as they always were); a board with a profile against its own size.
-  const unitMm = validPanelFor(data.format, data.panelMm) ? unitMmOf(data) : REFERENCE_BOARD_MM / W;
+  // Measured on the board the wagons are drawn on (MapArtwork's scaleWidthMm is the board's width), so the millimetres between the lanes hold on every board.
+  // Until 2026-11-21 a board without a profile was measured against 790 mm here: on 2 × 4 the lanes sat a third too far apart, on 2 × 2 they overlapped.
+  const unitMm = unitMmOf(data);
   return (index - (siblings.length - 1) / 2) * (spacing / unitMm) * direction;
 }
 export function parallelPoints(data: MapData, route: Route): Point[] {

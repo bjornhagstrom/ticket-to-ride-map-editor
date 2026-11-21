@@ -44,6 +44,7 @@ const a = set(fresh(), { width: 7 });
 check("a width alone is a wagon of the standard length with that width", a.wagonMm && a.wagonMm.length === 20 && a.wagonMm.width === 7 && a.wagonMm.gap === undefined, JSON.stringify(a.wagonMm));
 const b = set(a, { width: 7, gap: 3, laneGap: 1 });
 check("the gap between spaces and between lanes are kept as given", b.wagonMm.gap === 3 && b.laneGapMm === 1, JSON.stringify([b.wagonMm, b.laneGapMm]));
+check("a length of 20 mm alone is the standard: no wagon written", set(fresh(), { length: 20 }).wagonMm === undefined);
 const c = set(b, {});
 check("every field empty: the map is the file it always was, with no wagon and no lane gap", c.wagonMm === undefined && c.laneGapMm === undefined && !("wagonMm" in c) && !("laneGapMm" in c));
 const small = storage.applyBoardPreset(fresh(), "small-amsterdam");
@@ -84,6 +85,12 @@ else {
   check("the example's double route is drawn 11.5 mm between its lanes' middles", near(lanes(example) * unitMm, 11.5, 0.05), (lanes(example) * unitMm).toFixed(2));
   const thin = set(example, { width: 6, laneGap: 1 });
   check("with 6 mm wagons and 1 mm between the lanes, 7 mm", near(lanes(thin) * unitMm, 7, 0.05), (lanes(thin) * unitMm).toFixed(2));
+  // The lanes are measured on the board the wagons are drawn on (boardDefinition's width), so the millimetres hold on every board, not only the 790 mm one.
+  for (const format of ["board-2x4", "board-2x2"]) {
+    const moved = storage.rescaleMapToFormat(clone(example), format);
+    const mm = lanes(moved) * data.unitMmOf(moved);
+    check(`on ${format} the lanes are 11.5 mm apart on the board too`, near(mm, 11.5, 0.05), mm.toFixed(2));
+  }
 }
 
 // ---------------------------------------------------------------- the builds before it: 1.7.2 (live when this was built) and 1.6.0

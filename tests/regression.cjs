@@ -5992,7 +5992,7 @@ const sectionStart = (n) => {
       await gw.keyboard.press("Escape"); await gw.waitForTimeout(300);
       await gw.getByRole("button", { name: "Map balance", exact: true }).click(); await gw.waitForTimeout(500);
       const balW = ((await gw.locator(".balance-panel").textContent()) || "").replace(/\s+/g, " ");
-      check("Map balance names the way to the map's own wagon size: Settings → Board → Custom size → Real sizes", /Settings → Board → Custom size → Real sizes/.test(balW) && !/Settings → Map\b/.test(balW), balW.slice(0, 160));
+      check("Map balance names the way to the map's own wagon size: Settings → Map → Wagon spaces, or Real sizes under Custom size", /Settings → Map → Wagon spaces/.test(balW) && /Real sizes under Custom size/.test(balW), balW.slice(0, 160));
       await gw.context().close();
       // A ticket file given to Map project says what it was.
       const tf = path.join(os.tmpdir(), `ttr-tix82-${Date.now()}.json`);
@@ -6706,6 +6706,33 @@ const sectionStart = (n) => {
     await ws.getByRole("button", { name: "Settings" }).click(); await settle();
     const again = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
     check("and Settings shows what the map holds: the length empty (the standard), 6, 3 and 1", JSON.stringify(again) === JSON.stringify(["", "6", "3", "1"]), JSON.stringify(again));
+    // Typing 20 over another length keeps what is typed (20 is the standard, so the map then holds no wagon of its own for the length).
+    await ws.locator("#settings-wagon-length").fill("25"); await ws.locator("#settings-wagon-length").blur(); await settle();
+    await ws.locator("#settings-wagon-length").fill("20"); await settle();
+    check("typing 20 over 25 in Length keeps the 20 in the field", (await ws.locator("#settings-wagon-length").inputValue()) === "20", await ws.locator("#settings-wagon-length").inputValue());
+    await ws.locator("#settings-wagon-length").fill(""); await ws.locator("#settings-wagon-length").blur(); await settle();
+    // Custom size… on a standard board with spaces of its own leaves the board of standard panels, and its stops, as they are.
+    const stopR = () => ws.evaluate(() => +document.querySelector(".map-canvas .stop circle:nth-of-type(2)").getAttribute("r"));
+    const r0 = await stopR();
+    await ws.locator("#settings-custom-board").click(); await settle();
+    await ws.locator("#custom-board-long").fill("4"); await ws.locator("#custom-board-short").fill("3");
+    await ws.locator("#custom-board-apply").click(); await settle();
+    const custom = await ws.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); return { panelMm: m.panelMm, wagonMm: m.wagonMm }; });
+    check("Custom size 4 × 3 with Real sizes untouched keeps the map on standard panels, with its own spaces", custom.panelMm === undefined && custom.wagonMm && custom.wagonMm.width === 6, JSON.stringify(custom));
+    const rStd = await stopR();
+    await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
+    check("and its stops keep their size", Math.abs(rStd - r0) < 0.01 && Math.abs((await stopR()) - r0) < 0.01, `${r0} ${rStd}`);
+    check("back on the standard board its spaces are still 6 mm wide", (await stored()).wagonMm && (await stored()).wagonMm.width === 6, JSON.stringify(await stored()));
+    // A wagon length given under Real sizes keeps the width and gap set here.
+    await ws.locator("#settings-custom-board").click(); await settle();
+    const real = ws.locator(".custom-board-real");
+    if (!(await real.evaluate((d) => d.open))) await real.locator("summary").click();
+    await ws.locator("#custom-board-wagon").fill("24");
+    await ws.locator("#custom-board-apply").click(); await settle();
+    const w24 = (await stored()).wagonMm;
+    check("a wagon length of 24 under Real sizes keeps the width of 6 and the gap of 3", w24 && w24.length === 24 && w24.width === 6 && w24.gap === 3, JSON.stringify(w24));
+    await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
+    await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-gap").fill("3"); await ws.locator("#settings-wagon-gap").blur(); await settle();
     // A change from elsewhere shows in the fields: New York brings its 24 mm wagons, and back on the standard board they go with its panels.
     await ws.locator('input[name="settings-format"][value="small-new-york"]').check(); await settle();
     const ny = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));

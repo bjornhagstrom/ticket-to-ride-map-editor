@@ -277,7 +277,7 @@ const STYLED_LANE_EXTRA_MM = 3;
 export const laneGapMmOf = (source: { laneGapMm?: unknown }): number => normalizeMm(source.laneGapMm, 0, 30) ?? DEFAULT_LANE_GAP_MM;
 /** How far apart parallel lanes of a double route sit, middle to middle: the width of a wagon and the lane gap (more with a wagon style of their own). */
 export const parallelSpacingMm = (source: { wagonMm?: unknown; laneGapMm?: unknown }, styled = false): number => wagonOf(source).width + laneGapMmOf(source) + (styled ? STYLED_LANE_EXTRA_MM : 0);
-/** What Settings sets under Wagon spaces; a size left out is the standard (or, for the length, the one the board has). */
+/** What Settings sets under Wagon spaces; a size left out is the standard (20 × 9 mm, 5.5 apart, lanes 2.5 apart). */
 export type WagonSizes = { length?: number; width?: number; gap?: number; laneGap?: number };
 /** The wagon spaces of a map as Settings sets them. A size out of range changes nothing (the field says so); with nothing given the map is the file it always was. */
 export function applyWagonSizes(draft: MapData, sizes: WagonSizes): MapData {
@@ -285,7 +285,8 @@ export function applyWagonSizes(draft: MapData, sizes: WagonSizes): MapData {
   const fits = (value: number | undefined, low: number, high: number) => value === undefined || inRange(value, low, high);
   if (!fits(length, 5, 60) || !fits(width, 2, 30) || !fits(gap, 0, 30) || !fits(laneGap, 0, 30)) return draft;
   const endMargin = normalizeWagonMm(draft.wagonMm)?.endMargin;
-  if (length === undefined && width === undefined && gap === undefined && endMargin === undefined) delete draft.wagonMm;
+  // A length of 20 alone is the standard: nothing of it is written, so the file is the one it always was.
+  if ((length === undefined || length === realWagon.length) && width === undefined && gap === undefined && endMargin === undefined) delete draft.wagonMm;
   else draft.wagonMm = { length: length ?? realWagon.length, ...(width !== undefined ? { width } : {}), ...(gap !== undefined ? { gap } : {}), ...(endMargin !== undefined ? { endMargin } : {}) };
   if (laneGap === undefined) delete draft.laneGapMm; else draft.laneGapMm = laneGap;
   return draft;

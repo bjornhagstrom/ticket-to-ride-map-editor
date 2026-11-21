@@ -61,7 +61,7 @@ const clampCount = (raw: string, fallback: number): number => {
 // whether it stands is the Orientation beside it. For the odd board, so it is one button. Under "Real sizes" a board that is not of standard panels is described in
 // millimetres: a panel (as the board lies, long side first), a wagon, a stop across and the capitals of the names; what is left empty is the standard.
 type RealSizes = { panelLong: string; panelShort: string; wagon: string; stop: string; name: string };
-const sizesOf = (data: Pick<MapData, "panelMm" | "wagonMm" | "stopMm" | "nameMm">): RealSizes => ({ panelLong: data.panelMm ? String(data.panelMm.width) : "", panelShort: data.panelMm ? String(data.panelMm.height) : "", wagon: data.wagonMm ? String(data.wagonMm.length) : "", stop: data.stopMm !== undefined ? String(data.stopMm) : "", name: data.nameMm !== undefined ? String(data.nameMm) : "" });
+const sizesOf = (data: Pick<MapData, "panelMm" | "wagonMm" | "stopMm" | "nameMm">): RealSizes => ({ panelLong: data.panelMm ? String(data.panelMm.width) : "", panelShort: data.panelMm ? String(data.panelMm.height) : "", wagon: data.wagonMm && hasPanelProfile(data) ? String(data.wagonMm.length) : "", stop: data.stopMm !== undefined ? String(data.stopMm) : "", name: data.nameMm !== undefined ? String(data.nameMm) : "" });
 function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: BoardChoice) => void }) {
   const current = boardDefinition(data);
   const custom = !PRESET_FORMATS.includes(data.format) || hasPanelProfile(data);
@@ -99,7 +99,7 @@ function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: B
         </div>
         <details className="custom-board-real" open={Object.values(sizesOf(data)).some(Boolean)}>
           <summary>Real sizes, in millimetres (for a small board)</summary>
-          <p className="helper">Measure the real board and say what it is: the panel as the board lies (the long side first), a wagon, across a stop, and the capital letters of the stop names. Empty is the standard; the width, gap and end margin of the wagon follow its length, unless Wagon spaces under Settings → Map says otherwise.</p>
+          <p className="helper">Measure the real board and say what it is: the panel as the board lies (the long side first), a wagon, across a stop, and the capital letters of the stop names. Empty is the standard. The width and gap of the wagon set under Wagon spaces are kept; without them they follow its length.</p>
           <div className="custom-board-fields">
             {field("custom-board-panel-long", "Panel, long side", "panelLong", "263.3")}
             {field("custom-board-panel-short", "Panel, short side", "panelShort", "262.5")}
@@ -112,10 +112,11 @@ function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: B
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button type="button" id="custom-board-apply" disabled={Boolean(problem)} onClick={() => {
-            // A size given with no panel is on the standard panels of the board; a wagon of the same length keeps the width, gap and margin it has.
+            // A size given with no panel is on the standard panels of the board. A wagon given here keeps the width, gap and margin the map has (from Wagon spaces
+            // or a file); one left empty is no real size, so a map with spaces of its own on standard panels stays on standard panels and keeps them.
             const anySize = filled(real.wagon) || filled(real.stop) || filled(real.name);
             const wagonLength = Number(real.wagon);
-            const wagonMm = !filled(real.wagon) ? undefined : data.wagonMm && data.wagonMm.length === wagonLength ? { ...data.wagonMm } : { length: wagonLength };
+            const wagonMm = !filled(real.wagon) ? undefined : { ...(data.wagonMm ?? {}), length: wagonLength };
             const profile = panel || anySize ? { panelMm: panel ?? { ...PANEL_MM }, ...(wagonMm ? { wagonMm } : {}), ...(filled(real.stop) ? { stopMm: Number(real.stop) } : {}), ...(filled(real.name) ? { nameMm: Number(real.name) } : {}) } : undefined;
             onApply({ format: formatId(asked.short, asked.long), profile });
             setOpen(false);
@@ -130,6 +131,8 @@ function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: B
 // shows it greyed. A field is kept as typed while it is being typed; what the map holds is shown again when it changes from elsewhere (undo, another board).
 type WagonFields = Record<keyof WagonSizes, string>;
 const WAGON_KEYS: (keyof WagonSizes)[] = ["length", "width", "gap", "laneGap"];
+// The same sizes, whatever way the length of 20 is said (typed, or left out): what decides whether the fields and the map agree.
+const sameSizes = (a: WagonSizes, b: WagonSizes) => JSON.stringify({ ...a, length: a.length ?? realWagon.length }) === JSON.stringify({ ...b, length: b.length ?? realWagon.length });
 const storedSizes = (data: MapData): WagonSizes => { const w = normalizeWagonMm(data.wagonMm); const lane = data.laneGapMm === undefined ? undefined : laneGapMmOf(data); return { length: w && w.length !== realWagon.length ? w.length : undefined, width: w?.width, gap: w?.gap, laneGap: lane }; };
 const fieldsOf = (sizes: WagonSizes): WagonFields => ({ length: sizes.length === undefined ? "" : String(sizes.length), width: sizes.width === undefined ? "" : String(sizes.width), gap: sizes.gap === undefined ? "" : String(sizes.gap), laneGap: sizes.laneGap === undefined ? "" : String(sizes.laneGap) });
 const sizesOfFields = (fields: WagonFields): WagonSizes => Object.fromEntries(WAGON_KEYS.map((key) => [key, fields[key].trim() === "" ? undefined : Number(fields[key])])) as WagonSizes;
@@ -142,23 +145,23 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   if (seenKey !== storedKey) {
     // The map changed: the fields show it, unless they already say it (never while a person is typing what is already held).
     setSeenKey(storedKey);
-    if (JSON.stringify(sizesOfFields(fields)) !== storedKey) setFields(fieldsOf(stored));
+    if (!sameSizes(sizesOfFields(fields), stored)) setFields(fieldsOf(stored));
   }
   const asked = sizesOfFields(fields);
   const out = WAGON_KEYS.filter((key) => { const value = asked[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); });
   const problem = out.includes("length") ? "A wagon space is 5 to 60 mm long." : out.includes("width") ? "A wagon space is 2 to 30 mm wide." : out.length ? "A gap is 0 to 30 mm." : "";
   const wagon = wagonOf(data);
   const shown = (value: number) => String(Math.round(value * 10) / 10);
-  // The length a space has without a number in its field: the standard, or the one the board brought (a small board's 24 mm is in the field).
-  const standard: Record<keyof WagonSizes, string> = { length: shown(realWagon.length), width: shown(asked.length === undefined && !stored.length ? realWagon.width : wagon.width), gap: shown(asked.length === undefined && !stored.length ? realWagon.gap : wagon.gap), laneGap: shown(laneGapMmOf({})) };
+  // What an empty field stands for: the standard length, and a width and gap in the standard proportion to the length the map has (a small board's 24 mm is in its field).
+  const standard: Record<keyof WagonSizes, string> = { length: shown(realWagon.length), width: shown(wagon.width), gap: shown(wagon.gap), laneGap: shown(laneGapMmOf({})) };
   const edit = (key: keyof WagonSizes, text: string) => {
     const next = { ...fields, [key]: text };
     setFields(next);
     const sizes = sizesOfFields(next);
     const bad = WAGON_KEYS.some((k) => { const value = sizes[k]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[k][0] && value <= WAGON_RANGES[k][1]); });
-    if (!bad && JSON.stringify(sizes) !== storedKey) change((draft) => applyWagonSizes(draft, sizes));
+    if (!bad && !sameSizes(sizes, stored)) change((draft) => applyWagonSizes(draft, sizes));
   };
-  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" placeholder={standard[key]} value={fields[key]} aria-invalid={out.includes(key) || undefined} onChange={(event) => edit(key, event.target.value)} /></div>;
+  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" placeholder={standard[key]} value={fields[key]} aria-invalid={out.includes(key) || undefined} aria-describedby={out.includes(key) ? "wagon-sizes-problem" : undefined} onChange={(event) => edit(key, event.target.value)} /></div>;
   return <fieldset className="wagon-sizes"><legend>Wagon spaces, in millimetres</legend>
     <div className="settings-pair wagon-sizes-fields">
       {field("length", "settings-wagon-length", "Length")}
@@ -166,8 +169,8 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
       {field("gap", "settings-wagon-gap", "Between spaces")}
       {field("laneGap", "settings-lane-gap", "Between lanes")}
     </div>
-    {problem && <p className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
-    <p className="helper">The wagon spaces as they are drawn and printed. An empty field is the standard, shown in grey: spaces of 20 × 9 mm with 5.5 mm between them, and 2.5 mm between the two lanes of a double route. The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
+    {problem && <p id="wagon-sizes-problem" className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
+    <p className="helper">The wagon spaces as they are drawn and printed. An empty field is the standard, shown in grey: spaces of 20 × 9 mm with 5.5 mm between them, and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
   </fieldset>;
 }
 
