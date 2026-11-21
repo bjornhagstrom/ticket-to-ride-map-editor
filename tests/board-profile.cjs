@@ -133,7 +133,7 @@ for (const [commit, name] of [["18b5763", "0.4.1"], ["ce85e72", "1.6.0"]]) {
   m = storage.applyBoardPreset(half, "small-amsterdam");
   check("each of the two is judged by itself: own wagons kept, the standard table replaced", m.wagonsPerPlayer === 20 && m.players && m.players.max === 4, JSON.stringify([m.wagonsPerPlayer, m.players]));
   const said = storage.gameForPreset(fresh(), "small-new-york");
-  check("gameForPreset says what would change, for the message to the person", said && said.wagonsPerPlayer === 15 && said.players.max === 4 && (() => { const ownSaid = storage.gameForPreset(own, "small-new-york"); return ownSaid && ownSaid.wagonsPerPlayer === 28 && ownSaid.players.max === 3 && ownSaid.startingTickets === 2; })() && storage.gameForPreset(storage.applyBoardPreset(own, "small-new-york"), "small-new-york") === null, JSON.stringify(said));
+  check("gameForPreset says what would change, for the message to the person", said && said.wagonsPerPlayer === 15 && said.players.max === 4 && (() => { const ownSaid = storage.gameForPreset(Object.assign(fresh(), { wagonsPerPlayer: 28, players: { min: 2, max: 3 } }), "small-new-york"); return ownSaid && ownSaid.wagonsPerPlayer === 28 && ownSaid.players.max === 3 && ownSaid.startingTickets === 2; })() && storage.gameForPreset(storage.applyBoardPreset(Object.assign(fresh(), { wagonsPerPlayer: 28, players: { min: 2, max: 3 } }), "small-new-york"), "small-new-york") === null, JSON.stringify(said));
   const choseOnStandard = fresh(); choseOnStandard.wagonsPerPlayer = 15; choseOnStandard.players = { min: 2, max: 4 };
   m = storage.applyBoardPreset(choseOnStandard, "extended");
   check("15 wagons and 2 to 4 players chosen on a standard board stay when it becomes the Extended one (only a board with a game of its own gives it back)", m.wagonsPerPlayer === 15 && m.players.max === 4, JSON.stringify([m.wagonsPerPlayer, m.players]));
@@ -147,6 +147,13 @@ for (const [commit, name] of [["18b5763", "0.4.1"], ["ce85e72", "1.6.0"]]) {
   const ownTickets = fresh(); ownTickets.startingTickets = 4; ownTickets.keptTickets = 2;
   t = storage.applyBoardPreset(ownTickets, "small-new-york");
   check("tickets a person has chosen are kept when the board changes, while the wagons follow it", t.startingTickets === 4 && t.keptTickets === 2 && t.wagonsPerPlayer === 15, JSON.stringify([t.startingTickets, t.keptTickets, t.wagonsPerPlayer]));
+  // Only the game of the board being left counts as untouched (Codex's review of 1.8.0): 3 and 2 chosen on a small board are the person's own there.
+  const ownOnSmall = storage.applyBoardPreset(fresh(), "small-new-york"); ownOnSmall.startingTickets = 3; ownOnSmall.keptTickets = 2;
+  t = storage.applyBoardPreset(ownOnSmall, "small-amsterdam");
+  check("3 dealt and 2 kept, chosen on New York, stay when the board becomes Amsterdam and London", t.startingTickets === 3 && t.keptTickets === 2, JSON.stringify([t.startingTickets, t.keptTickets]));
+  const sixteenOnNY = storage.applyBoardPreset(fresh(), "small-new-york"); sixteenOnNY.wagonsPerPlayer = 45;
+  t = storage.applyBoardPreset(sixteenOnNY, "small-amsterdam");
+  check("and so do 45 wagons chosen on New York", t.wagonsPerPlayer === 45, String(t.wagonsPerPlayer));
   const saidTickets = storage.gameForPreset(fresh(), "small-amsterdam");
   check("gameForPreset says the tickets too, for the message", saidTickets && saidTickets.startingTickets === 2 && saidTickets.keptTickets === 1, JSON.stringify(saidTickets));
   const custom = storage.applyBoard(fresh(), { format: "board-2x2", profile: { panelMm: { width: 214, height: 140 } } });

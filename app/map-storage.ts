@@ -685,11 +685,14 @@ export function gameForPreset(map: Pick<MapData, "wagonsPerPlayer" | "players" |
   if (!preset) return null;
   // Going to a board with no game of its own (the standard ones) brings the standard game back only when the board left had one; on a standard board 15 wagons are a choice.
   if (!preset.game && !hasPanelProfile(map as MapData)) return null;
+  // A number is the person's own unless it is the game of the board being left (the standard game on a board of standard panels or one of no known
+  // preset): a number that only matches another board's game was chosen (Codex's review of 1.8.0).
+  const leaving = hasPanelProfile(map as MapData) ? BOARD_PRESETS.find((item) => item.profile && item.format === map.format && item.profile.panelMm.width === map.panelMm?.width && item.profile.panelMm.height === map.panelMm?.height)?.game : undefined;
   const wagons = map.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER;
-  const wagonsUntouched = wagons === DEFAULT_WAGONS_PER_PLAYER || BOARD_PRESETS.some((item) => item.game?.wagonsPerPlayer === wagons);
-  const playersUntouched = !map.players || sameRange(map.players, DEFAULT_PLAYERS) || BOARD_PRESETS.some((item) => item.game && sameRange(map.players, item.game.players));
+  const wagonsUntouched = wagons === (leaving?.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER);
+  const playersUntouched = leaving ? !!map.players && sameRange(map.players, leaving.players) : !map.players || sameRange(map.players, DEFAULT_PLAYERS);
   const dealt = map.startingTickets ?? DEFAULT_STARTING_TICKETS, kept = map.keptTickets ?? DEFAULT_KEPT_TICKETS;
-  const ticketsUntouched = (dealt === DEFAULT_STARTING_TICKETS && kept === DEFAULT_KEPT_TICKETS) || BOARD_PRESETS.some((item) => item.game && item.game.startingTickets === dealt && item.game.keptTickets === kept);
+  const ticketsUntouched = dealt === (leaving?.startingTickets ?? DEFAULT_STARTING_TICKETS) && kept === (leaving?.keptTickets ?? DEFAULT_KEPT_TICKETS);
   const next = {
     wagonsPerPlayer: wagonsUntouched ? (preset.game?.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER) : wagons,
     players: playersUntouched ? (preset.game ? { ...preset.game.players } : undefined) : map.players,

@@ -6466,7 +6466,7 @@ const sectionStart = (n) => {
     for (let i = 0; i < 12; i += 1) await zm.locator("#zoom-in").click();
     await settleZ();
     const most = await geo();
-    check("nor larger than eight times the whole map", most.width <= start.width * 8 + 2 && most.width > start.width * 6, `${most.width} of ${start.width}`);
+    check("nor larger than eight times the whole map", most.width <= start.width * 8 + 2 && most.width >= start.width * 8 - 2, `${most.width} of ${start.width}`);
     await zm.locator("#zoom-fit").click(); await settleZ();
     check("the whole map, in one click", Math.abs((await geo()).width - start.width) <= 2);
     // Ctrl and the wheel, about the pointer.
@@ -6485,6 +6485,14 @@ const sectionStart = (n) => {
     await zm.mouse.wheel(0, -200); await settleZ();
     const scrolled = await geo();
     check("the wheel alone moves about the map, it does not zoom", Math.abs(scrolled.width - scrolledFrom.width) <= 1 && scrolled.scrollTop !== scrolledFrom.scrollTop, `${scrolledFrom.scrollTop} then ${scrolled.scrollTop}`);
+    // Cmd and the wheel on a Mac, and Safari's own pinch (gesture events), zoom as well (Codex's review of 1.8.0: neither was tried).
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    await zm.mouse.move(centre.x, centre.y);
+    await zm.keyboard.down("Meta"); await zm.mouse.wheel(0, -400); await zm.keyboard.up("Meta"); await settleZ();
+    check("Cmd and the wheel zoom in too", (await geo()).width > start.width * 1.3, String((await geo()).width));
+    await zm.locator("#zoom-fit").click(); await settleZ();
+    await zm.evaluate(([x, y]) => { const wrap = document.querySelector(".map-wrap"); const fire = (type, scale) => wrap.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: x, clientY: y })); fire("gesturestart", 1); fire("gesturechange", 1.5); fire("gesturechange", 2); fire("gestureend", 2); }, [centre.x, centre.y]); await settleZ();
+    check("a pinch on a Mac's trackpad in Safari (gesture events) zooms by the pinch", Math.abs((await geo()).width / start.width - 2) < 0.1, `${start.width} then ${(await geo()).width}`);
     // The keys + and −, but not while typing.
     await zm.locator("#zoom-fit").click(); await settleZ();
     await zm.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
@@ -6547,12 +6555,13 @@ const sectionStart = (n) => {
     const hit = await zm.locator(".route-hit").first().boundingBox();
     await zm.locator(".route-hit").first().click({ force: true, position: { x: hit.width / 2, y: hit.height / 2 } }); await settleZ();
     const handle1 = await zm.locator(".bend-insert-handle").first().boundingBox();
+    const chipFit = await zm.locator(".length-chip rect").first().boundingBox();
     for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-in").click();
     await settleZ();
     const handle4 = await zm.locator(".bend-insert-handle").first().boundingBox();
     check("the + that bends a route keeps its size on the screen at four times the map", handle1 && handle4 && Math.abs(handle4.width / handle1.width - 1) < 0.1, `${handle1 && handle1.width} then ${handle4 && handle4.width}`);
     const chip1 = await zm.locator(".length-chip rect").first().boundingBox();
-    check("and so does the box with − and +", chip1 && chip1.width < 160, String(chip1 && chip1.width));
+    check("and so does the box with − and +", chipFit && chip1 && Math.abs(chip1.width / chipFit.width - 1) < 0.1, `${chipFit && chipFit.width} then ${chip1 && chip1.width}`);
     // Nothing of the map, its file or its print has changed.
     check("zooming changed nothing in the map: the stored map is the same as before any zoom", JSON.stringify(JSON.parse(await mapNow()).stops) === JSON.stringify(JSON.parse(storedBefore).stops) && (await mapNow()) === storedFit, "the map's stops or file differ");
     const printSizes = async () => { await zm.emulateMedia({ media: "print" }); const sizes = await zm.evaluate(() => [...document.querySelectorAll(".print-pages .print-page")].map((p) => { const r = p.getBoundingClientRect(); const box = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.left - r.left), Math.round(b.top - r.top), Math.round(b.width), Math.round(b.height)]; }; return [Math.round(r.width), Math.round(r.height), [...p.querySelectorAll(".stop, .route-group, .map-bg")].slice(0, 12).map(box)]; })); await zm.emulateMedia({ media: "screen" }); return JSON.stringify(sizes); };
@@ -6828,6 +6837,13 @@ const sectionStart = (n) => {
     await phone.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 200, contentType: "text/csv", body: csv }));
     await phone.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await phone.waitForTimeout(400);
     check("on a phone too, without sideways scrolling", (await phone.locator(".about-visits .visit-bar").count()) === 4 && !(await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
+    // The table is wider than a phone: it scrolls in its own box, which is named and reached with Tab, so the keys move it (the visitor test and Codex, 1.8.0).
+    await phone.locator(".about-visits details summary").click(); await phone.waitForTimeout(150);
+    const box = phone.getByRole("region", { name: /weeks/i });
+    const wide = await phone.locator(".about-visits .visit-table").evaluate((el) => ({ scrolls: el.scrollWidth > el.clientWidth + 1, tab: el.tabIndex }));
+    await box.focus().catch(() => {}); await phone.keyboard.press("End"); await phone.keyboard.press("ArrowRight"); await phone.waitForTimeout(150);
+    const moved = await phone.locator(".about-visits .visit-table").evaluate((el) => el.scrollLeft);
+    check("on a phone the table scrolls sideways in a named box that Tab reaches, and the keys move it", wide.scrolls && wide.tab === 0 && (await box.count()) === 1 && moved > 20, JSON.stringify({ ...wide, moved }));
     await phone.context().close();
     for (const [what, body, status] of [["missing", "Not found", 404], ["an error page in its place", "<!doctype html><html><body>Oops</body></html>", 200], ["empty", "", 200], ["only its header", "date,page_loads,visitors,from_youtube,from_bgg,from_github", 200], ["with a date that is not in the calendar", "date,page_loads,visitors,from_youtube,from_bgg,from_github\n2026-13-01,1,1,0,0,0", 200]]) {
       const gone = await open(body, status);

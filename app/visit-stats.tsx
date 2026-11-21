@@ -94,7 +94,8 @@ export function VisitStats() {
     </div>
     <details>
       <summary>The weeks as a table</summary>
-      <div className="visit-table">
+      <p className="visit-scroll-hint">The table is wider than the screen: move it sideways.</p>
+      <div className="visit-table" tabIndex={0} role="region" aria-label="The weeks as a table">
         <table>
           <thead><tr><th scope="col">Week of</th><th scope="col">Visitors</th><th scope="col">Page loads</th><th scope="col">From BoardGameGeek</th><th scope="col">From YouTube</th><th scope="col">From GitHub</th></tr></thead>
           <tbody>{[...weeks].reverse().map((week) => <tr key={week.monday}><th scope="row">{day(week.monday)}</th><td>{week.visitors}</td><td>{week.loads}</td><td>{week.bgg}</td><td>{week.youtube}</td><td>{week.github}</td></tr>)}</tbody>

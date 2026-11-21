@@ -18,8 +18,13 @@ const realDate = (text: string): boolean => {
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text;
 };
 
-/** The days of the file, oldest first. A file without the header is none (an error page, say); a line that is not a date and six counts is left out. */
+/** The most of the file that is read: the server writes a line of about 25 bytes a day, so this is twenty years; anything larger is not the file. */
+export const VISIT_STATS_MAX_BYTES = 200_000;
+
+/** The days of the file, oldest first. A file without the header is none (an error page, say), and so is one larger than the limit; a line that is
+ * not a date and six counts is left out, and the rest is shown. */
 export function parseVisitStats(text: string): DayVisits[] {
+  if (text.length > VISIT_STATS_MAX_BYTES) return [];
   const lines = text.replace(/\r/g, "").trim().split("\n");
   if (lines[0]?.split(",").map((cell) => cell.trim()).join(",") !== HEADER.join(",")) return [];
   const days = new Map<string, DayVisits>();

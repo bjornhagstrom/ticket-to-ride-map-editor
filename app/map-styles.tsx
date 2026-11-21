@@ -170,7 +170,7 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
       {field("laneGap", "settings-lane-gap", "Between lanes")}
     </div>
     {problem && <p id="wagon-sizes-problem" className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
-    <p className="helper">The wagon spaces as they are drawn and printed. An empty field is the standard, shown in grey: spaces of 20 × 9 mm with 5.5 mm between them, and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
+    <p className="helper">The wagon spaces as they are drawn and printed. An empty field is the board&apos;s own size, shown in grey: on standard panels spaces of 20 × 9 mm with 5.5 mm between them, on a small board&apos;s panels larger ones, and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
   </fieldset>;
 }
 

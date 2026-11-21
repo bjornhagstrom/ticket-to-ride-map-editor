@@ -12,6 +12,16 @@ in the same commit as the work (AGENTS.md).
   than 720 px (a tablet) a finger can neither scroll nor pan a zoomed map, only "Show the whole map" brings it back; at 721 to 850 px the lying map keeps
   its 760 px minimum, so the first Zoom in grows it a few per cent while the bar says 140 %; the zoom bar's fit can run again and again while the map area
   is hidden (print media). Sections 86 to 88 listen for page errors but not console errors, so the dev run cannot see a missing key there.
+- **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
+  tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
+- **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21; none blocks): a standing Extended 2 x 4 does not fit in height at "the whole
+  map" (the 420 px minimum width); the zoom bar moves on the screen when the zoom changes, so a second click on the same spot lands on the map; its
+  grip does not take the focus on a click, so the arrow keys scroll the map; Wagon spaces shows one problem at a time though two fields are wrong;
+  the orientation stays when the board changes from New York (standing) to a standard one; on a phone the box with − and + grows large at a high
+  zoom and the route tip covers a third of the map; the welcome box's choices sit below the fold at 1400 x 900; Undo after dragging a bend point
+  unselects the route. Seen in the test, not yet checked against the code.
+- **From Codex's review of 1.8.0, for later:** the trial history in docs/REVIEW.md tells a reviewer reading it the answers of the seeded trial (move it
+  out of its reach before the next trial); whether a pinch that starts on a stop on a phone can move the stop.
 - **The BoardGameGeek column on About** is always 0 (BGG sends no referrer; 41 days, none): the owner to say whether it stays, as a column the note
   explains, or goes.
 - **Visits on the About page** (the owner's wish, 2026-11-21: public): built 2026-11-21. A script on the server, outside this repository, writes

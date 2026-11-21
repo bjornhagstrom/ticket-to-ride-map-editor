@@ -48,6 +48,9 @@
 .about-visits details{margin:0 0 12px}
 .about-visits summary{cursor:pointer;font-size:13.5px;color:#5e2229}
 .visit-table{overflow-x:auto;margin-top:8px;border:1px solid #ddd4c6;border-radius:8px}
+.visit-table:focus-visible{outline:2px solid #24221e;outline-offset:2px}
+.visit-scroll-hint{display:none;margin:6px 0 0;font-size:13px;color:#4a443c}
+@media (max-width:640px){.visit-scroll-hint{display:block}}
 .visit-table table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .visit-table th,.visit-table td{padding:5px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid #e9e1d3}
 .visit-table th[scope=row],.visit-table thead th:first-child{text-align:left}

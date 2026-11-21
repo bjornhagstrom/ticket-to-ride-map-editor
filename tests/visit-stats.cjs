@@ -57,6 +57,9 @@ check("no days, no weeks", v.visitWeeks([]).length === 0);
 const last = v.lastDays(days, 7);
 check("the last seven days are counted back from the newest day in the file", last.length === 2 && last[0].date === "2026-11-17" && last[1].date === "2026-11-23", JSON.stringify(last.map((d) => d.date)));
 check("thirty days take them all here", v.lastDays(days, 30).length === 4 && v.lastDays([], 30).length === 0);
+// A file far larger than years of days (the server writes one line a day) is not read at all, so nothing is done for every line of it (Codex's review of 1.8.0).
+const huge = "date,page_loads,visitors,from_youtube,from_bgg,from_github\n" + Array.from({ length: 12000 }, (_, i) => `${new Date(Date.UTC(1990, 0, 1 + i)).toISOString().slice(0, 10)},2,1,0,0,0`).join("\n");
+check("a file of more than 200 kB is not read: nothing is shown", huge.length > 200000 && v.parseVisitStats(huge).length === 0, String(huge.length));
 check("the file is fetched from beside the editor's folder", v.VISIT_STATS_URL === "/ttr-stats/stats.csv");
 
 console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));
