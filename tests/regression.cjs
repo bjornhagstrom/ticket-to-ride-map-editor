@@ -4920,7 +4920,7 @@ const sectionStart = (n) => {
       Object.assign(m.routeTypeStyles[0], { shape: "plain", glyph: "R" });
       if (m.wagonStyles && m.wagonStyles[0]) m.wagonStyles[0].glyph = "W";
       Object.assign(m.stopTypeStyles[0], { square: true, junction: false });
-      Object.assign(m, { orientation: "portrait", rules: "Some rules.", endGapMm: 2, deckTension: 50, ticketBands: { medium: 0.35, long: 0.6 }, ticketMix: { short: 30, medium: 47, long: 23 }, ticketValuation: { longBonus: true, ferryPremium: 1 }, laneRule: { "2+": 1, "3+": "all" }, panelMm: { width: 214, height: 140 }, wagonMm: { length: 24, width: 11, gap: 7, endMargin: 18 }, stopMm: 18.5, nameMm: 5.8, players: { min: 2, max: 3 }, wagonsPerPlayer: 28, startingTickets: 3, keptTickets: 2 });
+      Object.assign(m, { orientation: "portrait", rules: "Some rules.", endGapMm: 2, laneGapMm: 1, deckTension: 50, ticketBands: { medium: 0.35, long: 0.6 }, ticketMix: { short: 30, medium: 47, long: 23 }, ticketValuation: { longBonus: true, ferryPremium: 1 }, laneRule: { "2+": 1, "3+": "all" }, panelMm: { width: 214, height: 140 }, wagonMm: { length: 24, width: 11, gap: 7, endMargin: 18 }, stopMm: 18.5, nameMm: 5.8, players: { min: 2, max: 3 }, wagonsPerPlayer: 28, startingTickets: 3, keptTickets: 2 });
       return m;
     };
     const KEEP = new Set(["id", "x", "y", "a", "b", "length", "unknown", "stops", "routes", "tickets", "ticketSets", "points", "stopTypeStyles", "routeTypeStyles", "wagonStyles", "lineStyles", "background", "notes"]);
@@ -6648,6 +6648,76 @@ const sectionStart = (n) => {
       check("at 1000 px wide, with Map balance open, the map is no wider than its area", narrow.canvas <= narrow.inner + 2, JSON.stringify(narrow));
       await zn.context().close();
     }
+  }
+
+  // 87. The wagon spaces in Settings (the BGG thread, 2026-11-17: spaces fatter than on the official boards; a wish to set their width and the gap between the
+  // lanes of a double route): length, width, the gap between spaces and the gap between the lanes, in millimetres, empty for the standard; drawn at once, kept
+  // in the map, and every field empty is the map as it always was.
+  if (wants(87)) {
+  sectionStart(87);
+    const ws = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+    ws.on("pageerror", (e) => errors.push(String(e)));
+    await ws.goto(BASE, { waitUntil: "networkidle" });
+    await ws.getByRole("button", { name: "Load the example map" }).click(); await ws.waitForTimeout(600);
+    const settle = () => ws.waitForTimeout(250);
+    const mmPerUnit = 790 / 1100;
+    const slot = () => ws.evaluate(() => { const r = document.querySelector(".map-canvas .wagon-slot rect:nth-of-type(2)"); return { length: +r.getAttribute("width"), width: +r.getAttribute("height") }; });
+    // The middle wagons of the two lanes of the first double route, middle to middle: where the lanes run side by side, away from their run-in at the stops.
+    const laneApart = () => ws.evaluate(() => {
+      const map = JSON.parse(localStorage.getItem("ttr-map"));
+      const same = (r, s) => (r.a === s.a && r.b === s.b) || (r.a === s.b && r.b === s.a);
+      const first = map.routes.find((r) => map.routes.some((s) => s.id !== r.id && same(r, s)));
+      if (!first) return null;
+      const twin = map.routes.find((s) => s.id !== first.id && same(first, s));
+      const middle = (id) => { const slots = document.querySelectorAll(`.map-canvas .route-group[data-route-id="${id}"] .wagon-slot`); const m = slots[Math.floor(slots.length / 2)].getAttribute("transform").match(/translate\(([-\d.e]+),([-\d.e]+)\)/); return { x: +m[1], y: +m[2] }; };
+      const p = middle(first.id), q = middle(twin.id);
+      return Math.hypot(p.x - q.x, p.y - q.y);
+    });
+    const stored = () => ws.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); return { wagonMm: m.wagonMm, laneGapMm: m.laneGapMm }; });
+    const s0 = await slot(), lanes0 = await laneApart();
+    check("the example's spaces are the standard 20 × 9 mm", Math.abs(s0.length * mmPerUnit - 20) < 0.2 && Math.abs(s0.width * mmPerUnit - 9) < 0.2, `${(s0.length * mmPerUnit).toFixed(1)} × ${(s0.width * mmPerUnit).toFixed(1)}`);
+    check("and its double route's lanes are 11.5 mm apart, middle to middle", lanes0 !== null && Math.abs(lanes0 * mmPerUnit - 11.5) < 0.4, lanes0 === null ? "no double route" : (lanes0 * mmPerUnit).toFixed(2));
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+    const ids = ["#settings-wagon-length", "#settings-wagon-width", "#settings-wagon-gap", "#settings-lane-gap"];
+    const visible = await Promise.all(ids.map((id) => ws.locator(id).isVisible()));
+    check("Settings has the wagon spaces: length, width, gap between spaces and gap between the lanes of a double route", visible.every(Boolean), JSON.stringify(visible));
+    const placeholders = await Promise.all(ids.map((id) => ws.locator(id).getAttribute("placeholder")));
+    const values = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
+    check("empty, each showing the standard it stands for: 20, 9, 5.5 and 2.5", values.every((v) => v === "") && JSON.stringify(placeholders) === JSON.stringify(["20", "9", "5.5", "2.5"]), `${JSON.stringify(values)} ${JSON.stringify(placeholders)}`);
+    const labels = await Promise.all(ids.map((id) => ws.evaluate((id) => { const l = document.querySelector(`label[for="${id.slice(1)}"]`); return l ? l.textContent : ""; }, id)));
+    check("each field has a label that says what it is", labels.every((l) => l.length > 3), JSON.stringify(labels));
+    await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    const s1 = await slot();
+    check("a width of 6 mm draws the spaces 6 mm wide, and as long as before", Math.abs(s1.width * mmPerUnit - 6) < 0.2 && Math.abs(s1.length * mmPerUnit - 20) < 0.2, `${(s1.length * mmPerUnit).toFixed(1)} × ${(s1.width * mmPerUnit).toFixed(1)}`);
+    check("the lanes follow the width: 6 + 2.5 mm apart", Math.abs((await laneApart()) * mmPerUnit - 8.5) < 0.4, ((await laneApart()) * mmPerUnit).toFixed(2));
+    await ws.locator("#settings-lane-gap").fill("1"); await ws.locator("#settings-lane-gap").blur(); await settle();
+    check("a gap of 1 mm between the lanes puts them 7 mm apart", Math.abs((await laneApart()) * mmPerUnit - 7) < 0.4, ((await laneApart()) * mmPerUnit).toFixed(2));
+    await ws.locator("#settings-wagon-gap").fill("3"); await ws.locator("#settings-wagon-gap").blur(); await settle();
+    const st1 = await stored();
+    check("the map keeps what was given, and only that", JSON.stringify(st1) === JSON.stringify({ wagonMm: { length: 20, width: 6, gap: 3 }, laneGapMm: 1 }), JSON.stringify(st1));
+    await ws.locator("#settings-wagon-width").fill("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    const said = await ws.locator(".wagon-sizes-problem").textContent().catch(() => "");
+    check("a width out of range is said, in words, and changes nothing", /2 to 30/.test(said || "") && JSON.stringify(await stored()) === JSON.stringify(st1), `${said} ${JSON.stringify(await stored())}`);
+    await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    check("and the message goes when the width is right again", (await ws.locator(".wagon-sizes-problem").count()) === 0);
+    await ws.keyboard.press("Escape"); await settle();
+    await ws.reload({ waitUntil: "networkidle" }); await ws.waitForTimeout(600);
+    check("after a reload the spaces are still 6 mm wide", Math.abs((await slot()).width * mmPerUnit - 6) < 0.2);
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+    const again = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
+    check("and Settings shows what the map holds: the length empty (the standard), 6, 3 and 1", JSON.stringify(again) === JSON.stringify(["", "6", "3", "1"]), JSON.stringify(again));
+    // A change from elsewhere shows in the fields: New York brings its 24 mm wagons, and back on the standard board they go with its panels.
+    await ws.locator('input[name="settings-format"][value="small-new-york"]').check(); await settle();
+    const ny = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
+    check("choosing New York shows its 24 mm wagon in the fields, and the lane gap stays", JSON.stringify(ny) === JSON.stringify(["24", "", "", "1"]), JSON.stringify(ny));
+    await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
+    const backStd = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
+    check("and back on the standard board the small board's wagon is gone from them", JSON.stringify(backStd) === JSON.stringify(["", "", "", "1"]), JSON.stringify(backStd));
+    for (const id of ids.slice(1)) { await ws.locator(id).fill(""); await ws.locator(id).blur(); await settle(); }
+    const s2 = await slot(), st2 = await stored();
+    check("every field emptied: the standard spaces again, and nothing of them left in the map", Math.abs(s2.width * mmPerUnit - 9) < 0.2 && st2.wagonMm === undefined && st2.laneGapMm === undefined, JSON.stringify(st2));
+    check("and the lanes are 11.5 mm apart again", Math.abs((await laneApart()) * mmPerUnit - 11.5) < 0.4);
+    await ws.context().close();
   }
 
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;

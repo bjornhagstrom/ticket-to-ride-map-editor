@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
-import { DEFAULT_PLAYERS, PANEL_MM, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
+import { DEFAULT_PLAYERS, PANEL_MM, applyWagonSizes, laneGapMmOf, normalizeWagonMm, realWagon, wagonOf, type WagonSizes, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
 
 export type StyleKind = "map" | "ticket" | "stop" | "route" | "defaults";
 export type StyleTarget = { kind: StyleKind; id?: string };
@@ -99,7 +99,7 @@ function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: B
         </div>
         <details className="custom-board-real" open={Object.values(sizesOf(data)).some(Boolean)}>
           <summary>Real sizes, in millimetres (for a small board)</summary>
-          <p className="helper">Measure the real board and say what it is: the panel as the board lies (the long side first), a wagon, across a stop, and the capital letters of the stop names. Empty is the standard; the width, gap and end margin of the wagon follow its length.</p>
+          <p className="helper">Measure the real board and say what it is: the panel as the board lies (the long side first), a wagon, across a stop, and the capital letters of the stop names. Empty is the standard; the width, gap and end margin of the wagon follow its length, unless Wagon spaces under Settings → Map says otherwise.</p>
           <div className="custom-board-fields">
             {field("custom-board-panel-long", "Panel, long side", "panelLong", "263.3")}
             {field("custom-board-panel-short", "Panel, short side", "panelShort", "262.5")}
@@ -124,6 +124,51 @@ function CustomBoardSize({ data, onApply }: { data: MapData; onApply: (choice: B
       </DialogContent>
     </Dialog>
   </>;
+}
+
+// The wagon spaces as they are drawn and printed, on any board (the BGG thread, 2026-11-17): what the map holds is shown, an empty field is the standard and
+// shows it greyed. A field is kept as typed while it is being typed; what the map holds is shown again when it changes from elsewhere (undo, another board).
+type WagonFields = Record<keyof WagonSizes, string>;
+const WAGON_KEYS: (keyof WagonSizes)[] = ["length", "width", "gap", "laneGap"];
+const storedSizes = (data: MapData): WagonSizes => { const w = normalizeWagonMm(data.wagonMm); const lane = data.laneGapMm === undefined ? undefined : laneGapMmOf(data); return { length: w && w.length !== realWagon.length ? w.length : undefined, width: w?.width, gap: w?.gap, laneGap: lane }; };
+const fieldsOf = (sizes: WagonSizes): WagonFields => ({ length: sizes.length === undefined ? "" : String(sizes.length), width: sizes.width === undefined ? "" : String(sizes.width), gap: sizes.gap === undefined ? "" : String(sizes.gap), laneGap: sizes.laneGap === undefined ? "" : String(sizes.laneGap) });
+const sizesOfFields = (fields: WagonFields): WagonSizes => Object.fromEntries(WAGON_KEYS.map((key) => [key, fields[key].trim() === "" ? undefined : Number(fields[key])])) as WagonSizes;
+const WAGON_RANGES: Record<keyof WagonSizes, [number, number]> = { length: [5, 60], width: [2, 30], gap: [0, 30], laneGap: [0, 30] };
+function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: MapData) => MapData) => void }) {
+  const stored = storedSizes(data);
+  const storedKey = JSON.stringify(stored);
+  const [fields, setFields] = useState<WagonFields>(fieldsOf(stored));
+  const [seenKey, setSeenKey] = useState(storedKey);
+  if (seenKey !== storedKey) {
+    // The map changed: the fields show it, unless they already say it (never while a person is typing what is already held).
+    setSeenKey(storedKey);
+    if (JSON.stringify(sizesOfFields(fields)) !== storedKey) setFields(fieldsOf(stored));
+  }
+  const asked = sizesOfFields(fields);
+  const out = WAGON_KEYS.filter((key) => { const value = asked[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); });
+  const problem = out.includes("length") ? "A wagon space is 5 to 60 mm long." : out.includes("width") ? "A wagon space is 2 to 30 mm wide." : out.length ? "A gap is 0 to 30 mm." : "";
+  const wagon = wagonOf(data);
+  const shown = (value: number) => String(Math.round(value * 10) / 10);
+  // The length a space has without a number in its field: the standard, or the one the board brought (a small board's 24 mm is in the field).
+  const standard: Record<keyof WagonSizes, string> = { length: shown(realWagon.length), width: shown(asked.length === undefined && !stored.length ? realWagon.width : wagon.width), gap: shown(asked.length === undefined && !stored.length ? realWagon.gap : wagon.gap), laneGap: shown(laneGapMmOf({})) };
+  const edit = (key: keyof WagonSizes, text: string) => {
+    const next = { ...fields, [key]: text };
+    setFields(next);
+    const sizes = sizesOfFields(next);
+    const bad = WAGON_KEYS.some((k) => { const value = sizes[k]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[k][0] && value <= WAGON_RANGES[k][1]); });
+    if (!bad && JSON.stringify(sizes) !== storedKey) change((draft) => applyWagonSizes(draft, sizes));
+  };
+  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" placeholder={standard[key]} value={fields[key]} aria-invalid={out.includes(key) || undefined} onChange={(event) => edit(key, event.target.value)} /></div>;
+  return <fieldset className="wagon-sizes"><legend>Wagon spaces, in millimetres</legend>
+    <div className="settings-pair wagon-sizes-fields">
+      {field("length", "settings-wagon-length", "Length")}
+      {field("width", "settings-wagon-width", "Width")}
+      {field("gap", "settings-wagon-gap", "Between spaces")}
+      {field("laneGap", "settings-lane-gap", "Between lanes")}
+    </div>
+    {problem && <p className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
+    <p className="helper">The wagon spaces as they are drawn and printed. An empty field is the standard, shown in grey: spaces of 20 × 9 mm with 5.5 mm between them, and 2.5 mm between the two lanes of a double route. The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
+  </fieldset>;
 }
 
 export function SettingsDialog({ open, onOpenChange, target, onTarget, data, change, defaults, onChoosePreset, onApplyBoard, onChangeOrientation, exportReminder, onStartOver, onExport }: {
@@ -280,6 +325,7 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
               </div>
               <BoardPreview data={data} />
             </div>
+            <WagonSpaces data={data} change={change} />
             <div className="settings-pair">
               <div><Label htmlFor="settings-players-min">Players, fewest</Label>
                 <Input id="settings-players-min" type="number" min={1} max={8} value={players.min}

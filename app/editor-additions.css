@@ -634,3 +634,10 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
   .workspace.showing-balance .map-dock-top{position:static;height:auto;margin:0;padding:0}
   .workspace.showing-balance .map-dock-top .highlight-chip{right:10px}
 }
+
+/* Settings → Map: the four wagon-space fields in one row, two by two on a narrow screen. */
+.wagon-sizes{display:grid;gap:6px;border:0;margin:0;padding:0;min-width:0}
+.wagon-sizes legend{font-size:14px;font-weight:500;margin-bottom:4px;padding:0}
+.wagon-sizes .helper{margin:0;line-height:1.45}
+.settings-pair.wagon-sizes-fields{grid-template-columns:repeat(4,1fr)}
+@media (max-width:640px){.settings-pair.wagon-sizes-fields{grid-template-columns:repeat(2,1fr)}}

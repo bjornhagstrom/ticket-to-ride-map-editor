@@ -286,7 +286,8 @@ its board and the things on it really are, so that a small board (New York, Amst
 - `nameMm`: the height of a capital letter in a stop's name, 1.5 to 20; the type is that over 0.7. Absent: 6.
 
 A field outside its limits is left out when the file is read (the reader says so), and a profile on a board of the editor's own measured sizes
-(2 x 3, 2 x 4) is used all the same: the profile wins. Choosing Standard or Extended in Settings, or any other format, takes the profile off.
+(2 x 3, 2 x 4) is used all the same: the profile wins. Choosing Standard or Extended in Settings, or any other format, takes the profile off
+(a `wagonMm` set on a board of standard panels stays; see the next section).
 Without a profile every board is drawn exactly as before (`tests/golden-drawing.json` pins six maps).
 
 Older builds keep the four fields as unknown names under rule 3, so a small map passes through them and comes out with its profile; they draw it on
@@ -295,6 +296,23 @@ standard panels. From 1.3.0 they say a newer editor wrote the file (rule 7). `te
 The network file and the background file carry `panelMm` too when the board has one, since the positions in them are drawn for that board's height; a file without it is read onto the standard panels of its format, as before. A part the profile may grow later needs a field of its own: this build keeps only the parts it knows (a newer key inside `panelMm` or `wagonMm` is not carried through it). An older build that changes the board of a small map rescales it as if the panels were standard and keeps the profile as an unknown name; this build then reads the profile again and the stops no longer fit the board, so a small map is best edited in one build.
 
 The deck builder has a fourth set of rules, `small`: a map that chose it carries `deckRule: "small"`, which an older build does not know (it reads it as it reads any unknown rule, and uses its own default). A small board that chose nothing stores nothing; the start is worked out. A round trip through 1.6.0 loses the choice (it knows three built-in sets and drops a rule id it does not know, so a standard board that chose Small boards comes back on Generic); a small board is not harmed, since it starts on Small boards anyway.
+
+### The wagon spaces on any board, and the gap between the lanes
+
+Added after 1.7.2 (the BGG thread, 2026-11-17: spaces looked fatter than on the official boards), within version 4: additions. Settings → Map → Wagon spaces
+sets the length, the width and the gap of a space, and the gap between the two lanes of a double route, on **any** board.
+
+- `wagonMm` may now stand without `panelMm`: a standard board with spaces of its own. It is the same field as in the profile above, so the stops and names
+  of such a map are drawn as on any standard board. A width or gap alone is written with the standard length (`{ "length": 20, "width": 6 }`). Moving the
+  map to another standard board keeps it; a small board's `wagonMm` still goes with its panels when the map moves to a standard board.
+- `laneGapMm`: the room between the two lanes of a double route, edge to edge, 0 to 30 mm, at the top of the map beside `endGapMm`. Absent: 2.5, with
+  3 mm more for lanes of a wagon style of their own, as before. The lanes sit the width of a space plus this apart, middle to middle.
+
+Every field empty writes neither, so such a map is the file it always was. Older builds: 1.7.x draws `wagonMm` without a panel as written (it has read
+the field since 1.7.0); 1.6.0 and earlier keep it as an unknown name. Every older build keeps `laneGapMm` as an unknown name under rule 3 and draws
+the lanes at the standard gap; the field is the map's own again when this build reads it. `laneGapMm` sits at the top of the map, not inside `wagonMm`,
+because older builds carry an unknown top-level name through but drop unknown parts inside `wagonMm`. `tests/wagon-sizes.cjs` reads a file through the
+compiled 1.7.2 and 1.6.0 builds.
 
 A board preset also brings **a game**: Settings sets `wagonsPerPlayer` and `players` (New York 15 and 2 to 4, Amsterdam 16 and 2 to 4) when the person has not
 chosen them; no new field, those two were always in the file.

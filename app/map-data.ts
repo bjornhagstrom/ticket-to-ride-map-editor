@@ -135,7 +135,7 @@ export type MapVersionEntry = { number: number; date: string; by: string; [key: 
  *  are kept. See docs/FILE-FORMAT.md. */
 export type MapVersion = { number: number; fingerprint: string; issued: MapVersionEntry[]; [key: string]: unknown };
 
-export type MapData = { name: string; mapVersion?: MapVersion; deckTension?: number; format: MapFormat; panelMm?: PanelMm; wagonMm?: WagonMm; stopMm?: number; nameMm?: number; orientation?: "landscape" | "portrait"; rules?: string; endGapMm?: number; background: BackgroundShape[]; stops: Stop[]; routes: Route[]; backgroundImage?: BackgroundImage; notes: NoteBox[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; wagonStyles: WagonStyle[]; stopTypeStyles: StopTypeStyle[]; tickets: Ticket[]; ticketSets: TicketSet[]; wagonsPerPlayer?: number; startingTickets?: number; keptTickets?: number; players?: PlayerRange; laneRule?: LaneRule; ticketBands?: TicketBands; ticketMix?: TicketMix; ticketValuation?: { longBonus?: boolean; ferryPremium?: number }; deckRules?: DeckRuleSet[]; deckRule?: string;
+export type MapData = { name: string; mapVersion?: MapVersion; deckTension?: number; format: MapFormat; panelMm?: PanelMm; wagonMm?: WagonMm; stopMm?: number; nameMm?: number; orientation?: "landscape" | "portrait"; rules?: string; endGapMm?: number; laneGapMm?: number; background: BackgroundShape[]; stops: Stop[]; routes: Route[]; backgroundImage?: BackgroundImage; notes: NoteBox[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; wagonStyles: WagonStyle[]; stopTypeStyles: StopTypeStyle[]; tickets: Ticket[]; ticketSets: TicketSet[]; wagonsPerPlayer?: number; startingTickets?: number; keptTickets?: number; players?: PlayerRange; laneRule?: LaneRule; ticketBands?: TicketBands; ticketMix?: TicketMix; ticketValuation?: { longBonus?: boolean; ferryPremium?: number }; deckRules?: DeckRuleSet[]; deckRule?: string;
   // Fields from a file this build does not know about. Kept so that opening and re-exporting a map
   // written by a newer version never quietly throws its work away.
   unknown?: Record<string, unknown> };
@@ -271,8 +271,25 @@ export const stopRadiusUnits = (source: { format?: unknown; panelMm?: unknown; s
  *  (6 mm for a capital when none is given) over the board's own unit. */
 export const nameScale = (source: { format?: unknown; panelMm?: unknown; nameMm?: unknown }): number =>
   normalizeMm(source.nameMm, 1.5, 20) === undefined && !hasPanelProfile(source) ? 1 : nameTypeMm(source) / unitMmOf(source) / 12;
-/** How far apart parallel lanes of a double route sit: the width of a wagon and a little over (more with a line style of its own). */
-export const parallelSpacingMm = (source: { wagonMm?: unknown }, styled = false): number => wagonOf(source).width + (styled ? 5.5 : 2.5);
+/** The room between the two lanes of a double route, edge to edge: the map's own (0–30 mm, `laneGapMm`), or 2.5. Lanes of a wagon style of their own get 3 more. */
+export const DEFAULT_LANE_GAP_MM = 2.5;
+const STYLED_LANE_EXTRA_MM = 3;
+export const laneGapMmOf = (source: { laneGapMm?: unknown }): number => normalizeMm(source.laneGapMm, 0, 30) ?? DEFAULT_LANE_GAP_MM;
+/** How far apart parallel lanes of a double route sit, middle to middle: the width of a wagon and the lane gap (more with a wagon style of their own). */
+export const parallelSpacingMm = (source: { wagonMm?: unknown; laneGapMm?: unknown }, styled = false): number => wagonOf(source).width + laneGapMmOf(source) + (styled ? STYLED_LANE_EXTRA_MM : 0);
+/** What Settings sets under Wagon spaces; a size left out is the standard (or, for the length, the one the board has). */
+export type WagonSizes = { length?: number; width?: number; gap?: number; laneGap?: number };
+/** The wagon spaces of a map as Settings sets them. A size out of range changes nothing (the field says so); with nothing given the map is the file it always was. */
+export function applyWagonSizes(draft: MapData, sizes: WagonSizes): MapData {
+  const { length, width, gap, laneGap } = sizes;
+  const fits = (value: number | undefined, low: number, high: number) => value === undefined || inRange(value, low, high);
+  if (!fits(length, 5, 60) || !fits(width, 2, 30) || !fits(gap, 0, 30) || !fits(laneGap, 0, 30)) return draft;
+  const endMargin = normalizeWagonMm(draft.wagonMm)?.endMargin;
+  if (length === undefined && width === undefined && gap === undefined && endMargin === undefined) delete draft.wagonMm;
+  else draft.wagonMm = { length: length ?? realWagon.length, ...(width !== undefined ? { width } : {}), ...(gap !== undefined ? { gap } : {}), ...(endMargin !== undefined ? { endMargin } : {}) };
+  if (laneGap === undefined) delete draft.laneGapMm; else draft.laneGapMm = laneGap;
+  return draft;
+}
 
 /** The boards Settings offers first. The small ones set the whole profile and which way the board stands, as measured on the real boards (2026-10-11):
  *  New York stands on 280 × 428 mm; Amsterdam, and London which has the same board, lie on 428 × 330 mm; the wagons are 24 mm on all three. */

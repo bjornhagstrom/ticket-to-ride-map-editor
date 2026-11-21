@@ -203,7 +203,7 @@ const MAP_KEYS = new Set([
   "name", "format", "orientation", "background", "backgroundImage", "stops", "routes", "notes",
   "lineStyles", "routeTypeStyles", "wagonStyles", "stopTypeStyles", "tickets", "ticketSets",
   "wagonsPerPlayer", "startingTickets", "keptTickets", "players", "ticketBands", "ticketMix",
-  "ticketValuation", "laneRule", "panelMm", "wagonMm", "stopMm", "nameMm", "endGapMm", "deckRules", "deckRule", "deckTension", "rules", "mapVersion", "unknown",
+  "ticketValuation", "laneRule", "panelMm", "wagonMm", "stopMm", "nameMm", "endGapMm", "laneGapMm", "deckRules", "deckRule", "deckTension", "rules", "mapVersion", "unknown",
 ]);
 
 const unknownKeys = (value: Record<string, unknown>): Record<string, unknown> | undefined => {
@@ -461,8 +461,8 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   mend(map.notes, { text: "string", locked: "boolean", collapsed: "boolean" });
   if (map.endGapMm !== undefined && !(typeof map.endGapMm === "number" && Number.isFinite(map.endGapMm))) { delete map.endGapMm; mended++; }
   // The board profile is whole or not there: a part that cannot be used is left out, and said.
-  const profileLeftOut = (["panelMm", "wagonMm", "stopMm", "nameMm"] as const).filter((key) => value[key] !== undefined && map[key] === undefined).length;
-  say(profileLeftOut, "part of the board's profile (panel, wagon, stop or name size) could not be used and has been left out.", "parts of the board's profile (panel, wagon, stop or name size) could not be used and have been left out.");
+  const profileLeftOut = (["panelMm", "wagonMm", "stopMm", "nameMm", "laneGapMm"] as const).filter((key) => value[key] !== undefined && map[key] === undefined).length;
+  say(profileLeftOut, "size of the board or its wagons (panel, wagon, stop, name or the gap between lanes) could not be used and has been left out.", "sizes of the board or its wagons (panel, wagon, stop, name or the gap between lanes) could not be used and have been left out.");
   say(mended, "field of a stop, route, style, deck, note or background shape was not of the kind it should be and has been mended.", "fields of stops, routes, styles, decks, notes or background shapes were not of the kind they should be and have been mended.");
   return { map, repairs };
 }
@@ -497,6 +497,8 @@ const normalizeMapFields = (raw: Partial<MapData>): MapData => { const value = l
   ...(normalizeWagonMm(value.wagonMm) ? { wagonMm: normalizeWagonMm(value.wagonMm) } : {}),
   ...(normalizeMm(value.stopMm, 3, 40) !== undefined ? { stopMm: normalizeMm(value.stopMm, 3, 40) } : {}),
   ...(normalizeMm(value.nameMm, 1.5, 20) !== undefined ? { nameMm: normalizeMm(value.nameMm, 1.5, 20) } : {}),
+  // The room between the lanes of a double route, beside the profile but on any board.
+  ...(normalizeMm(value.laneGapMm, 0, 30) !== undefined ? { laneGapMm: normalizeMm(value.laneGapMm, 0, 30) } : {}),
   ticketBands: value.ticketBands,
   ticketMix: value.ticketMix,
   ...normalizeDeckRules(value),
@@ -719,8 +721,9 @@ export function rescaleMapToFormat(draft: MapData, nextFormat: MapFormat): MapDa
   if (draft.orientation === "portrait") return rotateMap(rescaleMapToFormat(rotateMap(draft, "landscape"), nextFormat), "portrait");
   const fromHeight = boardDefinition(draft).height;
   const toHeight = formatOrStandard(nextFormat).height;
-  // A board of a format is of standard panels: the profile of a small board goes with the move.
-  delete draft.panelMm; delete draft.wagonMm; delete draft.stopMm; delete draft.nameMm;
+  // A board of a format is of standard panels: the profile of a small board goes with the move. A wagon set in Settings on a board of standard panels stays.
+  if (hasPanelProfile(draft)) delete draft.wagonMm;
+  delete draft.panelMm; delete draft.stopMm; delete draft.nameMm;
   draft.stops = scaleStopsToHeight(draft.stops, fromHeight, toHeight);
   draft.routes = scaleRoutesToHeight(draft.routes, fromHeight, toHeight);
   draft.background = scaleBackgroundToHeight(draft.background, fromHeight, toHeight);

@@ -1,0 +1,114 @@
+// The wagon spaces of a map, set in Settings (the BGG thread, 2026-11-17: spaces fatter than on the official boards, and a wish to set their width and the
+// gap between the lanes of a double route). Written before the code.
+//
+//   npm run test:wagon-sizes
+//
+// wagonMm {length[, width, gap, endMargin]}  as before (the board profile), but now on any board: a standard board may carry it without a panel.
+// laneGapMm                                    the room between the two lanes of a double route, edge to edge, 0 to 30 mm. Absent: 2.5 (3 more for lanes
+//                                              of a wagon style of their own, as before). Beside endGapMm at the top of the map, so an older build keeps it.
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const root = path.join(__dirname, "..");
+const out = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-wagon-sizes-"));
+execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/map-data.ts", "app/map-storage.ts", "app/map-geometry.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
+const data = require(path.join(out, "map-data.js"));
+const storage = require(path.join(out, "map-storage.js"));
+const geometry = require(path.join(out, "map-geometry.js"));
+
+const ok = [];
+const bad = [];
+const check = (label, pass, detail = "") => { (pass ? ok : bad).push(`${label}${detail ? " — " + detail : ""}`); };
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const near = (a, b, e = 0.01) => Math.abs(a - b) <= e;
+const fresh = () => clone(data.initialMap);
+
+// ---------------------------------------------------------------- the gap between the lanes
+check("without a lane gap the lanes sit as they always have: 11.5 mm apart, 14.5 for lanes of a wagon style of their own", near(data.parallelSpacingMm({}), 11.5) && near(data.parallelSpacingMm({}, true), 14.5));
+check("a lane gap of 0 puts the lanes edge to edge: a wagon's width apart", near(data.parallelSpacingMm({ laneGapMm: 0 }), 9));
+check("the lane gap and the width add up: 6 mm wagons with 1 mm between the lanes are 7 mm apart, 10 with a style of their own", near(data.parallelSpacingMm({ wagonMm: { length: 20, width: 6 }, laneGapMm: 1 }), 7) && near(data.parallelSpacingMm({ wagonMm: { length: 20, width: 6 }, laneGapMm: 1 }, true), 10));
+check("a lane gap that is not a number in 0–30 mm is the standard one", [-1, 31, "2", NaN, null, {}, [], Infinity].every((v) => near(data.parallelSpacingMm({ laneGapMm: v }), 11.5)));
+check("the lane gap the map has, for the field in Settings", data.laneGapMmOf({}) === 2.5 && data.laneGapMmOf({ laneGapMm: 0 }) === 0 && data.laneGapMmOf({ laneGapMm: "x" }) === 2.5);
+
+// ---------------------------------------------------------------- the wagon on a standard board
+const std = { format: "board-2x3", wagonMm: { length: 22, width: 7 } };
+check("a standard board may carry a wagon of its own without becoming a custom board", data.boardDefinition(std).label === data.boardDefinition({ format: "board-2x3" }).label && !data.hasPanelProfile(std));
+check("its stops and names stay as on any standard board", data.stopRadiusUnits(std, "medium") === data.stopRadiusUnits({ format: "board-2x3" }, "medium") && data.nameScale(std) === 1);
+check("and its wagon is the one it says", data.wagonOf(std).length === 22 && data.wagonOf(std).width === 7);
+
+// ---------------------------------------------------------------- setting the sizes, as Settings does
+const set = (map, sizes) => data.applyWagonSizes(clone(map), sizes);
+const a = set(fresh(), { width: 7 });
+check("a width alone is a wagon of the standard length with that width", a.wagonMm && a.wagonMm.length === 20 && a.wagonMm.width === 7 && a.wagonMm.gap === undefined, JSON.stringify(a.wagonMm));
+const b = set(a, { width: 7, gap: 3, laneGap: 1 });
+check("the gap between spaces and between lanes are kept as given", b.wagonMm.gap === 3 && b.laneGapMm === 1, JSON.stringify([b.wagonMm, b.laneGapMm]));
+const c = set(b, {});
+check("every field empty: the map is the file it always was, with no wagon and no lane gap", c.wagonMm === undefined && c.laneGapMm === undefined && !("wagonMm" in c) && !("laneGapMm" in c));
+const small = storage.applyBoardPreset(fresh(), "small-amsterdam");
+const smallThin = set(small, { length: 24, width: 8 });
+check("on a small board the length and the end margin it has are kept, and the width is the one given", smallThin.wagonMm.length === 24 && smallThin.wagonMm.width === 8, JSON.stringify(smallThin.wagonMm));
+const withMargin = set({ ...fresh(), wagonMm: { length: 24, endMargin: 18 } }, { length: 24, width: 8 });
+check("an end margin from a file is not lost when the width is set", withMargin.wagonMm.endMargin === 18, JSON.stringify(withMargin.wagonMm));
+check("a value out of range is not stored (the field says so; nothing changes)", set(fresh(), { width: 99 }).wagonMm === undefined && set(fresh(), { laneGap: -2 }).laneGapMm === undefined && set(fresh(), { length: 2 }).wagonMm === undefined);
+
+// ---------------------------------------------------------------- what a change of board does with them
+const own = set(fresh(), { width: 6, gap: 3, laneGap: 1 });
+const wider = storage.rescaleMapToFormat(clone(own), "board-2x4");
+check("a standard map keeps its own wagon and lane gap when it moves to another standard board", wider.wagonMm && wider.wagonMm.width === 6 && wider.wagonMm.gap === 3 && wider.laneGapMm === 1, JSON.stringify([wider.wagonMm, wider.laneGapMm]));
+const toSmall = storage.applyBoardPreset(clone(own), "small-new-york");
+check("a small board brings its own wagon", toSmall.wagonMm && toSmall.wagonMm.length === 24, JSON.stringify(toSmall.wagonMm));
+const back = storage.applyBoardPreset(clone(small), "standard");
+check("and a small board's wagon goes with it when the map moves to a standard board, as before", back.wagonMm === undefined, JSON.stringify(back.wagonMm));
+
+// ---------------------------------------------------------------- the file
+// The round trip goes through normalizeMap, as every import and every reload does.
+const read = storage.normalizeMap(clone(own));
+check("a map with its own wagon and lane gap reads back the same", read.wagonMm.width === 6 && read.wagonMm.gap === 3 && read.laneGapMm === 1 && !data.hasPanelProfile(read), JSON.stringify([read.wagonMm, read.laneGapMm, read.panelMm]));
+const odd = storage.normalizeMap({ ...clone(own), laneGapMm: "wide" });
+check("a lane gap that is not a number in range is left out", odd.laneGapMm === undefined);
+const keptUnknown = storage.normalizeMap({ ...fresh(), unknown: { laneGapMm: 1 } });
+check("a lane gap an older build kept aside as a field it did not know is the map's own again", keptUnknown.laneGapMm === 1 && !(keptUnknown.unknown && "laneGapMm" in keptUnknown.unknown), JSON.stringify([keptUnknown.laneGapMm, keptUnknown.unknown]));
+check("a map without them is the file it always was", !("laneGapMm" in storage.normalizeMap(fresh())) && !("wagonMm" in storage.normalizeMap(fresh())));
+
+// ---------------------------------------------------------------- the lanes as drawn
+const lanes = (map) => {
+  const twins = map.routes.filter((r, i) => map.routes.some((s, j) => j !== i && geometry.samePair(r, s)));
+  return twins.length >= 2 ? Math.abs(geometry.parallelOffset(map, twins[0]) - geometry.parallelOffset(map, twins[1])) : null;
+};
+const unitMm = data.REFERENCE_BOARD_MM / data.W;
+const example = clone(data.initialMap);
+if (lanes(example) === null) bad.push("the example map has a double route to measure (test set-up)");
+else {
+  check("the example's double route is drawn 11.5 mm between its lanes' middles", near(lanes(example) * unitMm, 11.5, 0.05), (lanes(example) * unitMm).toFixed(2));
+  const thin = set(example, { width: 6, laneGap: 1 });
+  check("with 6 mm wagons and 1 mm between the lanes, 7 mm", near(lanes(thin) * unitMm, 7, 0.05), (lanes(thin) * unitMm).toFixed(2));
+}
+
+// ---------------------------------------------------------------- the builds before it: 1.7.2 (live when this was built) and 1.6.0
+const file = { format: "ticket-to-ride-map", version: 3, kind: "map", payload: storage.mapPayload(storage.normalizeMap(clone(own))) };
+for (const [commit, name, drawsWagon] of [["1b4741d", "1.7.2", true], ["ce85e72", "1.6.0", false]]) {
+  let there = true;
+  try { execFileSync("git", ["cat-file", "-e", commit], { cwd: root, stdio: "pipe" }); } catch { there = false; console.log(`The ${name} commit (${commit}) is not at hand: the check against it is skipped.`); }
+  if (!there) continue;
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-wagon-sizes-old-"));
+  try {
+    execFileSync("sh", ["-c", `git archive ${commit} app | tar -x -C ${old}`], { cwd: root, stdio: "pipe" });
+    fs.symlinkSync(path.join(root, "node_modules"), path.join(old, "node_modules"));
+    execFileSync(path.join(old, "node_modules", ".bin", "tsc"), ["app/map-storage.ts", "app/map-data.ts", "--outDir", "out", "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: old, stdio: "pipe" });
+    const oldStorage = require(path.join(old, "out", "map-storage.js"));
+    const oldData = require(path.join(old, "out", "map-data.js"));
+    const read = oldStorage.repairMap(oldStorage.readMapFile(clone(file)).payload).map;
+    if (drawsWagon) check(`${name} draws the spaces as wide as the file says`, oldData.wagonOf(read).width === 6, JSON.stringify(oldData.wagonOf(read)));
+    const through = oldStorage.mapPayload(read);
+    const again = storage.normalizeMap(storage.readMapFile({ format: "ticket-to-ride-map", version: 3, kind: "map", payload: through }).payload);
+    check(`a map through ${name} comes back with its own wagon and lane gap`, again.wagonMm && again.wagonMm.width === 6 && again.wagonMm.gap === 3 && again.laneGapMm === 1, JSON.stringify([again.wagonMm, again.laneGapMm]));
+  } catch (error) { check(`the ${name} build compiles, to be read against`, false, String(error.stdout || error.message).slice(0, 300)); }
+  fs.rmSync(old, { recursive: true, force: true });
+}
+
+console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));
+if (bad.length) { console.log("FAIL:"); bad.forEach((l) => console.log("  ✗ " + l)); }
+console.log(`\n${ok.length} passed, ${bad.length} failed`);
+process.exit(bad.length ? 1 : 0);
