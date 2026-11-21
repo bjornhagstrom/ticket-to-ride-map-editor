@@ -317,7 +317,9 @@ export function withWagonSize(data: MapData, key: keyof WagonSizes, value: numbe
   const profile = hasPanelProfile(data);
   const same = (a: number, b: number) => tenth(a) === tenth(b);
   if (key === "length") {
-    const length = value ?? (profile ? standardWagonLength(data) : undefined);
+    const standardLength = standardWagonLength(data);
+    // A length shown as the board's standard is that standard, exactly (24.04 on New York is its 24).
+    const length = value === undefined || same(value, standardLength) ? (profile ? standardLength : undefined) : value;
     sizes.length = profile ? length : length === undefined || same(length, realWagon.length) ? undefined : length;
     return sizes;
   }

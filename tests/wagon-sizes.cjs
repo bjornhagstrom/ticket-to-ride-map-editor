@@ -69,6 +69,8 @@ check("11.3, the width the field shows for 11.25, typed back is the standard aga
 const ny = storage.applyBoardPreset(fresh(), "small-new-york");
 check("on New York the standard is its own 24 mm wagon, width 10.8 and gap 6.6 in proportion", data.standardWagonLength(ny) === 24 && data.atStandardWagonSizes(ny));
 check("typing New York's own 10.8 in Width writes nothing but its 24 mm length", JSON.stringify(put(ny, "width", 10.8).wagonMm) === JSON.stringify({ length: 24 }), JSON.stringify(put(ny, "width", 10.8).wagonMm));
+const nyNear = put(ny, "length", 24.04);
+check("24.04 on New York, shown as 24, is its standard: the exact 24 is stored", nyNear.wagonMm.length === 24 && data.atStandardWagonSizes(nyNear), JSON.stringify(nyNear.wagonMm));
 const ny20 = put(ny, "length", 20);
 check("a length of 20 on New York is kept in the map and is not its standard (Codex: it was dropped and read as 24)", ny20.wagonMm && ny20.wagonMm.length === 20 && data.wagonOf(ny20).length === 20 && !data.atStandardWagonSizes(ny20), JSON.stringify(ny20.wagonMm));
 const nyOwn = put(ny, "width", 8);

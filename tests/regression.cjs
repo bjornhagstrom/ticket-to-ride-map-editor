@@ -6746,7 +6746,8 @@ const sectionStart = (n) => {
     // Typing 20 over another length keeps what is typed (20 is the standard, so the map then holds no wagon of its own for the length).
     await ws.locator("#settings-wagon-length").fill("25"); await ws.locator("#settings-wagon-length").blur(); await settle();
     await ws.locator("#settings-wagon-length").fill("20"); await settle();
-    check("typing 20 over 25 in Length keeps the 20 in the field", (await ws.locator("#settings-wagon-length").inputValue()) === "20", await ws.locator("#settings-wagon-length").inputValue());
+    await ws.locator("#settings-wagon-length").blur(); await settle();
+    check("typing 20 over 25 in Length and leaving it keeps the 20 in the field, and 20 is the standard again in the map", (await ws.locator("#settings-wagon-length").inputValue()) === "20" && (!(await stored()).wagonMm || (await stored()).wagonMm.length === 20), `${await ws.locator("#settings-wagon-length").inputValue()} ${JSON.stringify(await stored())}`);
     await ws.locator("#settings-wagon-length").fill(""); await ws.locator("#settings-wagon-length").blur(); await settle();
     check("a field emptied and left shows the standard again", (await ws.locator("#settings-wagon-length").inputValue()) === "20", await ws.locator("#settings-wagon-length").inputValue());
     // Typing the standard over a size of one's own writes nothing for it: the map follows the standard there again.
@@ -6812,6 +6813,31 @@ const sectionStart = (n) => {
     await useStandard.click(); await settle();
     check("and it does", (await stored()).wagonMm && (await stored()).wagonMm.length === 24 && (await ws.locator("#settings-wagon-length").inputValue()) === "24", JSON.stringify(await stored()));
     await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
+    // Fields only passed through with Tab write nothing: a width of 8.25 from a file is not rounded to the 8.3 shown, and a width of 9 written in the file is not
+    // taken for the standard (Codex's second look at 1.8.1).
+    for (const width of [8.25, 9]) {
+      await ws.keyboard.press("Escape"); await settle();
+      await ws.evaluate((w) => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.wagonMm = { length: 20, width: w }; delete m.laneGapMm; localStorage.setItem("ttr-map", JSON.stringify(m)); }, width);
+      await ws.reload({ waitUntil: "networkidle" }); await ws.waitForTimeout(600);
+      await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+      await ws.locator("#settings-wagon-length").focus(); for (let i = 0; i < 4; i += 1) await ws.keyboard.press("Tab"); await settle();
+      check(`tabbing through the fields over a width of ${width} from a file leaves it exactly as it was`, JSON.stringify((await stored()).wagonMm) === JSON.stringify({ length: 20, width }), JSON.stringify(await stored()));
+    }
+    // A width of 9 written in the file, emptied and left: the field shows 9 again, though the sizes shown did not change (fable).
+    await ws.locator("#settings-wagon-width").fill(""); await ws.locator("#settings-wagon-width").blur(); await settle();
+    check("a width of 9 from a file, emptied and left, shows 9 again and is the standard now", (await ws.locator("#settings-wagon-width").inputValue()) === "9" && (await stored()).wagonMm === undefined, `${await ws.locator("#settings-wagon-width").inputValue()} ${JSON.stringify(await stored())}`);
+    // Enter writes as leaving does, and leaving after it writes nothing more; Escape writes what was typed before Settings closes.
+    await ws.locator("#settings-wagon-width").fill("7"); await ws.locator("#settings-wagon-width").press("Enter"); await settle();
+    const afterEnter = await stored();
+    await ws.locator("#settings-wagon-width").blur(); await settle();
+    check("Enter writes the width typed, and leaving the field after it changes nothing more", afterEnter.wagonMm && afterEnter.wagonMm.width === 7 && JSON.stringify(await stored()) === JSON.stringify(afterEnter), `${JSON.stringify(afterEnter)} ${JSON.stringify(await stored())}`);
+    await ws.locator("#settings-wagon-width").fill("6.5"); await ws.locator("#settings-wagon-width").press("Escape"); await settle();
+    check("Escape writes the width typed before Settings closes", (await stored()).wagonMm && (await stored()).wagonMm.width === 6.5, JSON.stringify(await stored()));
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+    // Use the standard over a field holding a number out of range: the field shows the standard again and the message goes, though the rounded sizes are the same.
+    await ws.locator("#settings-wagon-width").fill("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    await useStandard.click(); await settle();
+    check("Use the standard puts the standard back in a field that held a number out of range, and the message goes", (await ws.locator("#settings-wagon-width").inputValue()) === "9" && (await ws.locator(".wagon-sizes-problem").count()) === 0 && (await stored()).wagonMm === undefined, `${await ws.locator("#settings-wagon-width").inputValue()} ${JSON.stringify(await stored())}`);
     // A size of one's own emptied and left: the standard for it again, in the field and in the map (fable's review of 1.8.1).
     await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
     await ws.locator("#settings-wagon-width").fill(""); await ws.locator("#settings-wagon-width").blur(); await settle();

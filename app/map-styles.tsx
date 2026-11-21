@@ -141,15 +141,19 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   // The sizes in use stand in the fields as values to type over (the owner, 2026-11-21); a value equal to the board's standard is not written, so a map at the
   // standard sizes is the file it always was and follows the standard of whatever board it is moved to.
   const effective = effectiveSizes(data);
-  const effectiveKey = JSON.stringify(effective);
+  // The fields follow what the map holds exactly, not only the sizes as shown: a width of 9 written in a file and taken away shows as 9 all the same.
+  const effectiveKey = JSON.stringify([effective, storedWagonSizes(data)]);
   const [fields, setFields] = useState<WagonFields>(fieldsOf(effective));
   const [left, setLeft] = useState<(keyof WagonSizes)[]>([]);
+  // The fields typed in since they were last written: only those are written, so a field passed through with Tab changes nothing (Codex, fable: 8.25 became 8.3).
+  const [edited, setEdited] = useState<(keyof WagonSizes)[]>([]);
   const [seenKey, setSeenKey] = useState(effectiveKey);
   if (seenKey !== effectiveKey) {
     // The map changed (a field left, Undo, another board, a file): the fields show it.
     setSeenKey(effectiveKey);
     setFields(fieldsOf(effective));
     setLeft([]);
+    setEdited([]);
   }
   const typed = sizesOfFields(fields);
   const outOfRange = (key: keyof WagonSizes) => { const value = typed[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); };
@@ -159,17 +163,19 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   const first = out[0];
   const problem = !first ? "" : `${first === "length" ? "A wagon space is 5 to 60 mm long" : first === "width" ? "A wagon space is 2 to 30 mm wide" : "A gap is 0 to 30 mm"}; the map keeps ${effective[first]} mm.`;
   const standardNow = atStandardWagonSizes(data);
-  const edit = (key: keyof WagonSizes, text: string) => { setFields({ ...fields, [key]: text }); setLeft(left.filter((k) => k !== key)); };
+  const edit = (key: keyof WagonSizes, text: string) => { setFields({ ...fields, [key]: text }); setLeft(left.filter((k) => k !== key)); if (!edited.includes(key)) setEdited([...edited, key]); };
   // A size is written when its field is left or Enter is pressed (Codex's review of 1.8.1): one step of Undo, and nothing half typed reaches the map. Only
   // that size changes; an empty field is the standard for it.
   const commit = (key: keyof WagonSizes) => {
+    if (!edited.includes(key)) return;
     if (outOfRange(key)) { if (!left.includes(key)) setLeft([...left, key]); return; }
+    setEdited(edited.filter((k) => k !== key));
     const value = typed[key];
     const next = withWagonSize(data, key, value);
     if (JSON.stringify(next) !== JSON.stringify(storedWagonSizes(data))) change((draft) => applyWagonSizes(draft, withWagonSize(draft, key, value)));
     else setFields({ ...fields, [key]: fieldsOf(effective)[key] });
   };
-  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" value={fields[key]} aria-invalid={out.includes(key) || undefined} aria-describedby={out.includes(key) ? "wagon-sizes-problem" : "wagon-sizes-status"} onChange={(event) => edit(key, event.target.value)} onBlur={() => commit(key)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(key); } }} /></div>;
+  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" value={fields[key]} aria-invalid={out.includes(key) || undefined} aria-describedby={out.includes(key) ? "wagon-sizes-problem" : "wagon-sizes-status"} onChange={(event) => edit(key, event.target.value)} onBlur={() => commit(key)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(key); } else if (event.key === "Escape") commit(key); }} /></div>;
   return <fieldset className="wagon-sizes"><legend>Wagon spaces, in millimetres</legend>
     <div className="settings-pair wagon-sizes-fields">
       {field("length", "settings-wagon-length", "Length")}
@@ -177,12 +183,13 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
       {field("gap", "settings-wagon-gap", "Between spaces")}
       {field("laneGap", "settings-lane-gap", "Between lanes")}
     </div>
-    {problem && <p id="wagon-sizes-problem" className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
     <div className="wagon-sizes-standard">
       <p id="wagon-sizes-status" className="helper" role="status">{standardNow ? "These are the standard sizes for this board." : "These are the map\u2019s own sizes."}</p>
       <Button type="button" variant="outline" size="sm" disabled={standardNow} onClick={() => { change((draft) => withStandardWagonSizes(draft)); }}>Use the standard</Button>
     </div>
-    <p className="helper">The wagon spaces as they are drawn and printed: type over a size to change it. A size equal to the board&apos;s standard follows the board (20 × 9 mm with 5.5 mm between spaces on standard panels, larger on a small board&apos;s), and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
+    {/* Below the button, so the message coming up as a field is left does not move the button under the pointer (fable). */}
+    {problem && <p id="wagon-sizes-problem" className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
+    <p className="helper">The wagon spaces as they are drawn and printed: type over a size and leave the field, or press Enter, to change it. A size equal to the board&apos;s standard follows the board (20 × 9 mm with 5.5 mm between spaces on standard panels, larger on a small board&apos;s), and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
   </fieldset>;
 }
 
