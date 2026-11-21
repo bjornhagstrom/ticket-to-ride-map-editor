@@ -6519,7 +6519,8 @@ const sectionStart = (n) => {
     check("so does a drag with the middle button", panned.scrollLeft - middle.scrollLeft > 100 && JSON.parse(await mapNow()).stops.length === stopsBefore + 1, `${panned.scrollLeft} then ${middle.scrollLeft}`);
     // Right after a click on a button (a tool, Undo, the zoom bar's own + and −) the button has the focus; Space and a drag over the map still move about,
     // place nothing, and the button is not pressed when Space is let go (the release review on fable, 2026-11-21).
-    await zm.locator("#zoom-out").click(); await zm.locator("#zoom-in").click(); await settleZ();
+    // (Chromium and Firefox give a clicked button the focus, Safari does not; the focus is set here so every browser checks the case.)
+    await zm.locator("#zoom-out").click(); await zm.locator("#zoom-in").click(); await zm.locator("#zoom-in").focus(); await settleZ();
     const focusedFrom = await geo();
     const focusWas = await zm.evaluate(() => document.activeElement?.id || "");
     await zm.mouse.move(spot.x, spot.y); await zm.keyboard.down(" "); await zm.mouse.down(); await zm.mouse.move(spot.x - 200, spot.y - 120, { steps: 6 }); await zm.mouse.up(); await zm.keyboard.up(" "); await settleZ();

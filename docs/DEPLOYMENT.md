@@ -44,9 +44,15 @@ TTR_BROWSER=firefox TTR_URL=http://localhost:4173/ttr/ node tests/regression.cjs
 ```
 
 In WebKit a few checks are Chromium's own and are skipped, each listed with its reason at the end of
-the run (Safari gets a print profile of its own; only Chromium saves a PDF). Then walk through the
-production build by hand: the welcome box and its video, the example map, drawing, tickets and a full
-deck, Map balance, the print dialog with every part, export and import of a map file, Start over.
+the run (Safari gets a print profile of its own; only Chromium saves a PDF). Then the production build is
+walked through **as a visitor does**, by a Claude desktop session in a real browser (the owner's decision, 2026-11-21): the
+session preparing the release serves the build on a port of its own and writes the prompt, with what changed since the
+last release as its focus (the welcome box and its video, the example map, drawing, tickets and a full deck, Map balance,
+the print dialog with every part, export and import of a map file, Start over, as always); the owner pastes it into Claude
+desktop and brings the report back; an analysis prompt sorts the findings into fix, decide and dismiss, each checked against
+the code. Before a bigger release a cold visitor too: a new session, no source, an ordinary task. The session finds; it is
+no gate, and what it finds that a script can check becomes a check in the suite. Prompts and reports stay out of the
+repository (`docs/user-test-<date>/`).
 Before the walk-through, **review the code of the release** as `docs/REVIEW.md` says: `ttr-reviewer` on the
 diff since the last release, split into its four shares, every BLOCKER checked by a second run and either fixed
 or told to the owner, with what was found and what was done about it in the hand-over. A BLOCKER left standing
