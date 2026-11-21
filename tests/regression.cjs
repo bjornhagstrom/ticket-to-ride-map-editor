@@ -9,6 +9,9 @@ const { chromium } = require("playwright");
 // The editor to test. Another session may be serving its own working copy on 3000; point this at
 // yours with TTR_URL, for example TTR_URL=http://localhost:3001/ttr/ npm run test:regression.
 const BASE = process.env.TTR_URL || "http://localhost:3000/ttr/";
+// The About page reads the visits from /ttr-stats/stats.csv, which only the live server has (a script there writes it); here it is missing, the
+// page shows nothing for it, and the browser's own note of the 404 is not an error of the editor's.
+const visitStatsMissing = (message) => /Failed to load resource/.test(message.text()) && /\/ttr-stats\/stats\.csv$/.test((message.location() || {}).url || "");
 const fs = require("fs");
 const { execFileSync } = require("child_process");
 const os = require("os");
@@ -86,7 +89,7 @@ const sectionStart = (n) => {
   const browser = await (webkitRun ? require("playwright").webkit : firefoxRun ? require("playwright").firefox : chromium).launch();
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
 
   // One place to scale every fixed wait: the page class's own waitForTimeout.
@@ -1908,7 +1911,7 @@ const sectionStart = (n) => {
   if (wants(33)) {
   sectionStart(33);
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(BASE, { waitUntil: "networkidle" });
   // It starts from an empty map, as the chain leaves it: 33b loads the example from Getting started, which only goes
