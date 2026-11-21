@@ -16,7 +16,9 @@ type Cell = string | number | null | undefined;
 const cell = (value: Cell): string => {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return String(value);
-  const text = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  // Also text that already begins with apostrophes before such a sign, so the import's taking one off gives it back as it was, and a tab or a
+  // carriage return before one, which some spreadsheets skip (Codex, 2026-11-22).
+  const text = /^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 export const toCsv = (rows: Cell[][]): string => `﻿${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;

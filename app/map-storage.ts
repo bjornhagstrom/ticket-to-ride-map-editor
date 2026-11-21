@@ -74,14 +74,37 @@ function migrateLegacyFormat(value: Partial<MapData>): Partial<MapData> {
   };
 }
 const clamp01 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+// The first bytes of a picture of each type its data URL can name. A type not listed (bmp, avif, an icon) is taken as it says.
+const PICTURE_STARTS: Record<string, (bytes: string) => boolean> = {
+  png: (b) => b.startsWith("\x89PNG"),
+  jpeg: (b) => b.startsWith("\xff\xd8\xff"), jpg: (b) => b.startsWith("\xff\xd8\xff"),
+  gif: (b) => b.startsWith("GIF8"),
+  webp: (b) => b.startsWith("RIFF") && b.slice(8, 12) === "WEBP",
+  "svg+xml": (b) => /^\s*(<\?xml|<svg|<!--|<!DOCTYPE)/i.test(b),
+};
+/** Whether the bytes of a data URL are the picture its type says (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). */
+function pictureBytesFit(dataUrl: string): boolean {
+  const head = /^data:image\/([\w.+-]+)(;[^,]*)?,/i.exec(dataUrl);
+  if (!head) return false;
+  const kind = head[1].toLowerCase(), base64 = /;base64/i.test(head[2] || "");
+  const test = PICTURE_STARTS[kind];
+  if (!test) return true;
+  const rest = dataUrl.slice(head[0].length);
+  let bytes: string;
+  try { bytes = base64 ? atob(rest.slice(0, 64).replace(/[^A-Za-z0-9+/]/g, "").slice(0, 60)) : decodeURIComponent(rest.slice(0, 200)); } catch { return false; }
+  return test(bytes);
+}
 const normalizeBackgroundImage = (value: unknown): BackgroundImage | undefined => {
   if (!value || typeof value !== "object") return undefined;
   const v = value as Partial<BackgroundImage> & { crop?: Partial<ImageCrop> };
-  if (typeof v.dataUrl !== "string" || !v.dataUrl.startsWith("data:image/")) return undefined;
+  if (typeof v.dataUrl !== "string" || !v.dataUrl.startsWith("data:image/") || !pictureBytesFit(v.dataUrl)) return undefined;
   const naturalWidth = typeof v.naturalWidth === "number" && v.naturalWidth > 0 ? v.naturalWidth : 0;
   const naturalHeight = typeof v.naturalHeight === "number" && v.naturalHeight > 0 ? v.naturalHeight : 0;
   if (!naturalWidth || !naturalHeight) return undefined;
+  // Fields this build does not know are kept beside the ones it reads (file rule 3; Codex, 2026-11-22: a credit or a crop unit was dropped).
+  const own: Partial<ImageCrop> = v.crop && typeof v.crop === "object" && !Array.isArray(v.crop) ? v.crop : {};
   return {
+    ...(v as object),
     dataUrl: v.dataUrl,
     naturalWidth,
     naturalHeight,
@@ -91,7 +114,7 @@ const normalizeBackgroundImage = (value: unknown): BackgroundImage | undefined =
     height: typeof v.height === "number" && v.height > 0 ? v.height : naturalHeight,
     rotation: typeof v.rotation === "number" ? v.rotation : 0,
     opacity: typeof v.opacity === "number" ? v.opacity : 1,
-    crop: { top: clamp01(v.crop?.top), right: clamp01(v.crop?.right), bottom: clamp01(v.crop?.bottom), left: clamp01(v.crop?.left) },
+    crop: { ...own, top: clamp01(own.top), right: clamp01(own.right), bottom: clamp01(own.bottom), left: clamp01(own.left) },
     locked: Boolean(v.locked),
   };
 };
@@ -329,9 +352,30 @@ export const normalizeMap = (raw: Partial<MapData>): MapData => repairMap(raw).m
 // A map read from a file or from the browser, with what cannot be used left out and said. Nothing that
 // is sound is changed, and fields a later build added to a sound stop, route or ticket stay where they
 // are. tests/corrupt-files.cjs holds the rules.
+// No map is nested more than a few levels; data nested deeper than this (a file made to break the reader) is cut there, since copying it for Undo and
+// working out the version recurse and ran out of stack (Codex, 2026-11-22). Measured without recursion, cut with recursion no deeper than the limit.
+const MAX_DEPTH = 64;
+function nestedDeeper(value: unknown, limit: number): boolean {
+  const stack: [unknown, number][] = [[value, 0]];
+  while (stack.length) {
+    const [v, depth] = stack.pop()!;
+    if (!v || typeof v !== "object") continue;
+    if (depth >= limit) return true;
+    for (const child of Object.values(v as object)) if (child && typeof child === "object") stack.push([child, depth + 1]);
+  }
+  return false;
+}
+const cutDeeper = (value: unknown, left: number): unknown => {
+  if (!value || typeof value !== "object") return value;
+  if (left <= 0) return undefined;
+  if (Array.isArray(value)) return value.map((item) => cutDeeper(item, left - 1)).filter((item) => item !== undefined);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cutDeeper(item, left - 1)]).filter(([, item]) => item !== undefined));
+};
+
 export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   const repairs: string[] = [];
   const say = (count: number, one: string, many: string) => { if (count) repairs.push(`${count} ${count === 1 ? one : many}`); };
+  if (nestedDeeper(raw, MAX_DEPTH)) { raw = cutDeeper(raw, MAX_DEPTH); repairs.push(`Data nested more than ${MAX_DEPTH} levels deep, which no map holds, was cut off there.`); }
   // What an older build kept under `unknown` and this one knows is the map's own again, and is repaired like the rest: lifted first.
   const value: Record<string, unknown> = liftKnown(isRecord(raw) ? { ...raw } : {});
   const number = (v: unknown): number | null => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
@@ -435,8 +479,9 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   const mend = (list: unknown, spec: Record<string, "string" | "text" | "number" | "number?" | "boolean">) => {
     if (!Array.isArray(list)) return;
     const defaults: Record<string, string | number> = { stroke: "#736d64", fill: "#ffffff", dash: "", strokeWidth: 6, opacity: 1 };
+    // A member that is no object at all (null, a number) is taken out: kept, it broke every export that reads the list (Codex, 2026-11-22).
+    for (let i = list.length - 1; i >= 0; i -= 1) if (!isRecord(list[i])) { list.splice(i, 1); mended++; }
     for (const item of list) {
-      if (!isRecord(item)) continue;
       for (const [key, kind] of Object.entries(spec)) {
         const v = item[key];
         if (v === undefined) continue;
@@ -463,6 +508,7 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   // The board profile is whole or not there: a part that cannot be used is left out, and said.
   const profileLeftOut = (["panelMm", "wagonMm", "stopMm", "nameMm", "laneGapMm"] as const).filter((key) => value[key] !== undefined && map[key] === undefined).length;
   say(profileLeftOut, "size of the board or its wagons (panel, wagon, stop, name or the gap between lanes) could not be used and has been left out.", "sizes of the board or its wagons (panel, wagon, stop, name or the gap between lanes) could not be used and have been left out.");
+  if (isRecord(value.backgroundImage) && !map.backgroundImage) repairs.push("The background picture was left out: its data is not a picture the editor can show.");
   say(mended, "field of a stop, route, style, deck, note or background shape was not of the kind it should be and has been mended.", "fields of stops, routes, styles, decks, notes or background shapes were not of the kind they should be and have been mended.");
   return { map, repairs };
 }
@@ -539,10 +585,10 @@ const sourceHeight = (value: { format?: unknown; panelMm?: unknown }): number =>
 // Content from a file drawn on another board, brought onto this one: laid down if it stood, scaled
 // from its board's height to this one's while lying, and stood up again if this board stands.
 type BoardContents = Partial<Pick<MapData, "stops" | "routes" | "background" | "notes" | "backgroundImage">>;
-function ontoBoard<T extends BoardContents>(value: T, source: { format?: unknown; panelMm?: unknown; orientation?: unknown }, to: Pick<Board, "width" | "height">): T {
+function ontoBoard<T extends BoardContents>(value: T, source: { format?: unknown; panelMm?: unknown; orientation?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): T {
   const fromHeight = sourceHeight(source);
   let next = value;
-  if (source.orientation === "portrait") { const lay = turnBetween({ width: fromHeight, height: W }, "landscape")!; next = turnContents(next, lay.turn, lay.degrees); }
+  if (source.orientation === "portrait") { const lay = turnBetween({ width: fromHeight, height: W, orientation: "portrait" }, "landscape")!; next = turnContents(next, lay.turn, lay.degrees); }
   const toHeight = Math.min(to.width, to.height);
   next = { ...next,
     ...(next.stops ? { stops: scaleStopsToHeight(next.stops, fromHeight, toHeight) } : {}),
@@ -550,16 +596,16 @@ function ontoBoard<T extends BoardContents>(value: T, source: { format?: unknown
     ...(next.background ? { background: scaleBackgroundToHeight(next.background, fromHeight, toHeight) } : {}),
     ...(next.notes ? { notes: scaleNotesToHeight(next.notes, fromHeight, toHeight) } : {}),
     ...(next.backgroundImage ? { backgroundImage: scaleImageToHeight(next.backgroundImage, fromHeight, toHeight) } : {}) };
-  if (to.width < to.height) { const stand = turnBetween({ width: W, height: toHeight }, "portrait")!; next = turnContents(next, stand.turn, stand.degrees); }
+  if (to.orientation ? to.orientation === "portrait" : to.width < to.height) { const stand = turnBetween({ width: W, height: toHeight, orientation: "landscape" }, "portrait")!; next = turnContents(next, stand.turn, stand.degrees); }
   return next;
 }
-export const normalizeBackgroundFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; background?: unknown; backgroundImage?: unknown }, to: Pick<Board, "width" | "height">): { background: BackgroundShape[]; backgroundImage?: BackgroundImage } => {
+export const normalizeBackgroundFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; background?: unknown; backgroundImage?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { background: BackgroundShape[]; backgroundImage?: BackgroundImage } => {
   const image = normalizeBackgroundImage(value.backgroundImage);
   const moved = ontoBoard({ background: Array.isArray(value.background) ? value.background as BackgroundShape[] : [], backgroundImage: image }, value, to);
   return { background: moved.background ?? [], backgroundImage: moved.backgroundImage };
 };
 // A network file may carry the tickets that belong to its stops, as the official reference maps do.
-export const normalizeNetworkFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; stops?: unknown; routes?: unknown; lineStyles?: unknown; routeTypeStyles?: unknown; stopTypeStyles?: unknown; wagonStyles?: unknown; tickets?: unknown }, to: Pick<Board, "width" | "height">): { stops: Stop[]; routes: Route[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; stopTypeStyles: StopTypeStyle[]; wagonStyles: WagonStyle[]; tickets: Ticket[] } => { const moved = ontoBoard({ stops: Array.isArray(value.stops) ? value.stops as Stop[] : [], routes: Array.isArray(value.routes) ? value.routes as Route[] : [] }, value, to); return { stopTypeStyles: Array.isArray(value.stopTypeStyles) ? value.stopTypeStyles : [], wagonStyles: Array.isArray(value.wagonStyles) ? value.wagonStyles : [], tickets: Array.isArray(value.tickets) ? (value.tickets as Ticket[]).map((ticket, index) => ({ ...ticket, id: ticket.id || `t-import-${index}`, set: undefined })) : [], stops: moved.stops ?? [], routes: moved.routes ?? [], lineStyles: Array.isArray(value.lineStyles) ? value.lineStyles : [], routeTypeStyles: Array.isArray(value.routeTypeStyles) && value.routeTypeStyles.length ? value.routeTypeStyles : defaultRouteTypeStyles.map((style) => ({ ...style })) }; };
+export const normalizeNetworkFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; stops?: unknown; routes?: unknown; lineStyles?: unknown; routeTypeStyles?: unknown; stopTypeStyles?: unknown; wagonStyles?: unknown; tickets?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { stops: Stop[]; routes: Route[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; stopTypeStyles: StopTypeStyle[]; wagonStyles: WagonStyle[]; tickets: Ticket[] } => { const moved = ontoBoard({ stops: Array.isArray(value.stops) ? value.stops as Stop[] : [], routes: Array.isArray(value.routes) ? value.routes as Route[] : [] }, value, to); return { stopTypeStyles: Array.isArray(value.stopTypeStyles) ? value.stopTypeStyles : [], wagonStyles: Array.isArray(value.wagonStyles) ? value.wagonStyles : [], tickets: Array.isArray(value.tickets) ? (value.tickets as Ticket[]).map((ticket, index) => ({ ...ticket, id: ticket.id || `t-import-${index}`, set: undefined })) : [], stops: moved.stops ?? [], routes: moved.routes ?? [], lineStyles: Array.isArray(value.lineStyles) ? value.lineStyles : [], routeTypeStyles: Array.isArray(value.routeTypeStyles) && value.routeTypeStyles.length ? value.routeTypeStyles : defaultRouteTypeStyles.map((style) => ({ ...style })) }; };
 // A ticket-only file. Endpoints travel as stop ids *and* stop names, so a deck can be moved to
 // another copy of the map where the ids differ but the cities are the same.
 export type TicketFile = { kind: "tickets"; map: string; sets: TicketSet[]; tickets: (Ticket & { aName: string; bName: string })[] };
@@ -595,7 +641,9 @@ export function normalizeTicketFile(value: unknown, data: MapData): { sets: Tick
   const incomingSets = Array.isArray(raw.sets) && raw.sets.length ? raw.sets : [{ ...defaultTicketSet }];
   const incomingTickets = Array.isArray(raw.tickets) ? raw.tickets : [];
   const byId = new Set(data.stops.map((stop) => stop.id));
-  const byName = new Map(data.stops.map((stop) => [stop.name.trim().toLowerCase(), stop.id]));
+  // A name two stops share points at neither: the ticket is left out and counted rather than attached to whichever came last (Codex, 2026-11-22).
+  const byName = new Map<string, string | null>();
+  for (const stop of data.stops) { const key = stop.name.trim().toLowerCase(); byName.set(key, byName.has(key) ? null : stop.id); }
   const resolve = (id: unknown, name: unknown): string | null => {
     if (typeof id === "string" && byId.has(id)) return id;
     if (typeof name === "string") return byName.get(name.trim().toLowerCase()) ?? null;
@@ -622,7 +670,9 @@ export function normalizeTicketFile(value: unknown, data: MapData): { sets: Tick
     const a = resolve(ticket?.a, ticket?.aName);
     const b = resolve(ticket?.b, ticket?.bName);
     if (!a || !b || a === b) { dropped += 1; return; }
-    tickets.push({ id: `t-${stamp}-${index}`, a, b, points: Math.max(1, Math.round(Number(ticket?.points) || 1)), long: ticket?.long ? true : undefined, set: setIdMap.get(String(ticket?.set)) ?? fallbackSet });
+    // The designer's own correction travels with the ticket (Codex, 2026-11-22: it was lost on the way back).
+    const adjust = typeof ticket?.adjust === "number" && Number.isFinite(ticket.adjust) && ticket.adjust !== 0 ? ticket.adjust : undefined;
+    tickets.push({ id: `t-${stamp}-${index}`, a, b, points: Math.max(1, Math.round(Number(ticket?.points) || 1)), long: ticket?.long ? true : undefined, set: setIdMap.get(String(ticket?.set)) ?? fallbackSet, ...(adjust !== undefined ? { adjust } : {}) });
   });
   return { sets, tickets, dropped };
 }

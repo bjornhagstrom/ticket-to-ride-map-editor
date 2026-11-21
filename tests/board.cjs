@@ -43,7 +43,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const map = storage.normalizeMap(clone(initialMap));
 // Give the example a note, a background image and a few set label angles, so every kind of thing on a board is turned.
 map.notes = [...(map.notes || []), { id: "n-test", x: 300, y: 200, width: 200, height: 90, text: "Upright" }, { id: "n-edge", x: 20, y: 30, width: 260, height: 90, text: "In a corner" }];
-map.backgroundImage = { dataUrl: "data:image/png;base64,AAAA", naturalWidth: 400, naturalHeight: 300, x: 100, y: 120, width: 400, height: 300, rotation: 10, opacity: .5, crop: { top: 0, right: 0, bottom: 0, left: 0 } };
+map.backgroundImage = { dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", naturalWidth: 400, naturalHeight: 300, x: 100, y: 120, width: 400, height: 300, rotation: 10, opacity: .5, crop: { top: 0, right: 0, bottom: 0, left: 0 } };
 map.stops[0].labelAngle = 0; map.stops[1].labelAngle = 300;
 const turned = board.rotateMap(clone(map), "portrait");
 const back = board.rotateMap(clone(turned), "landscape");

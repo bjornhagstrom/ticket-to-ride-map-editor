@@ -25,12 +25,16 @@ export type CsvImport = {
 // what Excel's plain "CSV" saves: Windows-1252 on Windows, Mac Roman on older Macs. The two are told
 // apart by where their letters sit: Windows-1252 keeps å, ä, ö and the like at 0xC0–0xFF, Mac Roman
 // at 0x80–0x9F, where Windows-1252 has symbols and letters no place name uses (Œ, Š, š, ‰).
-export function decodeCsvBytes(bytes: Uint8Array): string {
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* not UTF-8 */ }
+// Neither can be told for certain: Š in Šibenik is the byte of ä in Mac Roman (Codex, 2026-11-22). So the encoding a file was read in is said, and
+// the import warns when it was a guess.
+export function decodeCsvFile(bytes: Uint8Array): { text: string; encoding: "utf-8" | "windows-1252" | "macintosh" } {
+  try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: "utf-8" }; } catch { /* not UTF-8 */ }
   let low = 0, high = 0;
   for (const byte of bytes) { if (byte >= 0x80 && byte <= 0x9f) low += 1; else if (byte >= 0xc0) high += 1; }
-  return new TextDecoder(low > high ? "macintosh" : "windows-1252").decode(bytes);
+  const encoding = low > high ? "macintosh" : "windows-1252";
+  return { text: new TextDecoder(encoding).decode(bytes), encoding };
 }
+export const decodeCsvBytes = (bytes: Uint8Array): string => decodeCsvFile(bytes).text;
 
 // RFC 4180, with whichever of comma, semicolon and tab the first line uses most (Swedish Excel saves
 // with semicolons). A leading apostrophe that our export put before formula-like text is taken off.
@@ -41,7 +45,7 @@ export function parseCsv(text: string): string[][] {
   const delimiter = [",", ";", "\t"].map((d) => [d, firstLine.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   const rows: string[][] = [];
   let row: string[] = [], cell = "", quoted = false;
-  const endCell = () => { row.push(/^'[=+\-@]/.test(cell) ? cell.slice(1) : cell); cell = ""; };
+  const endCell = () => { row.push(/^''*[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell); cell = ""; };
   const endRow = () => { endCell(); rows.push(row); row = []; };
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
@@ -81,8 +85,9 @@ const yes = (value: string | undefined) => /^(yes|true|1|ja|y)$/i.test((value ??
 const listed = (names: string[]) => { const unique = [...new Set(names)]; return `${unique.slice(0, 5).join(", ")}${unique.length > 5 ? ` and ${unique.length - 5} more` : ""}`; };
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-export function readCsvImport(files: { name: string; text: string }[], data: MapData): CsvImport {
+export function readCsvImport(files: { name: string; text: string; encoding?: string }[], data: MapData): CsvImport {
   const warnings: string[] = [];
+  for (const file of files) if (file.encoding && file.encoding !== "utf-8") warnings.push(`${file.name} was not saved as UTF-8, so it was read as ${file.encoding === "macintosh" ? "Mac Roman" : "Windows-1252"}. If a name with Š, ä or another letter of its own reads wrong, save the file as "CSV UTF-8" and import it again.`);
   const sorted: Record<CsvFileKind, { name: string; rows: string[][] }[]> = { stops: [], routes: [], tickets: [], distances: [], unknown: [] };
   for (const file of files) { const rows = parseCsv(file.text); sorted[csvFileKind(rows)].push({ name: file.name, rows }); }
   for (const file of sorted.distances) warnings.push(`${file.name} is a table of distances, which cannot be read back: import the stops and routes instead.`);
@@ -356,6 +361,9 @@ function fit(stops: Stop[], board: { width: number; height: number }, margin: nu
   for (const stop of stops) { stop.x = Math.round((offsetX + (stop.x - minX) * k) * 10) / 10; stop.y = Math.round((offsetY + (stop.y - minY) * k) * 10) / 10; }
 }
 
+// How many rounds the layout takes for n stops: 500 for a map of the usual size, fewer as it grows, so the pairs it weighs stay about ten million
+// at most (Codex, 2026-11-22: 400 stops took more than half a second in one go, the page standing still).
+export const layoutSteps = (n: number): number => Math.max(40, Math.min(500, Math.floor(1e7 / Math.max(1, n * n))));
 // Fruchterman–Reingold from a circle, deterministic: the same file always gives the same layout.
 // Routes pull with a rest length that follows their wagon count, so a long route stays long.
 function springLayout(stops: Stop[], routes: Route[], board: { width: number; height: number }, margin: number) {
@@ -366,7 +374,8 @@ function springLayout(stops: Stop[], routes: Route[], board: { width: number; he
   const edges = routes.map((route) => [index.get(route.a)!, index.get(route.b)!, route.length] as const);
   const meanLength = edges.length ? edges.reduce((sum, edge) => sum + edge[2], 0) / edges.length : 1;
   let temperature = board.width / 8;
-  for (let step = 0; step < 500; step++) {
+  const steps = layoutSteps(n);
+  for (let step = 0; step < steps; step++) {
     const move = pos.map(() => ({ x: 0, y: 0 }));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, d = Math.max(.01, Math.hypot(dx, dy)), f = (k * k) / d;

@@ -37,7 +37,7 @@ import { RouteLogo } from "./logo";
 import { ACTION_GAP_MS, countChange, EXPORT_REMINDER_KEY, exportAge, exported, forNewMap, freshReminder, isDue, isLastStep, later, lessOften, readReminder, stop as stopReminding, turnOn, type ExportReminder } from "./export-reminder";
 import { boardOf, orientationOf, type Orientation } from "./board";
 import { distancesCsv, routesCsv, stopsCsv, templatesZip, ticketsCsv } from "./csv-export";
-import { decodeCsvBytes, readCsvImport, type CsvImport } from "./csv-import";
+import { decodeCsvFile, readCsvImport, type CsvImport } from "./csv-import";
 import { planRebind, applyRebind, stopKeyOf, type RebindGroup } from "./ticket-rebind";
 import { APP_VERSION, fileNameBase, applyBoard, applyBoardPreset, gameForPreset, type BoardChoice, moveLegacyStorage, repairMap, cloneForHistory, cloneMap, formatTimestamp, GUIDE_SEEN_KEY, HISTORY_LIMIT, MAX_IMAGE_WARN_BYTES, normalizeBackgroundFile, normalizeNetworkFile, normalizeTicketFile, defaultDeckName, buildTicketFile, readMapFile, writeMapFile, mapPayload, networkPayload, readBackgroundImage, MAP_HINT_KEY, MAP_HINT_X_KEY } from "./map-storage";
 import { boardDefinition, hasPanelProfile, wagonOf, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
@@ -1363,7 +1363,7 @@ export function MapEditor() {
   };
   const importCsv = async (list: FileList | null) => {
     if (!list?.length) return;
-    const files = await Promise.all([...list].map(async (file) => ({ name: file.name, text: decodeCsvBytes(new Uint8Array(await file.arrayBuffer())) })));
+    const files = await Promise.all([...list].map(async (file) => ({ name: file.name, ...decodeCsvFile(new Uint8Array(await file.arrayBuffer())) })));
     const result = readCsvImport(files, data);
     if (!result.stops.length && !result.routes.length && !result.tickets.length) { toast.error(result.warnings.join(" ") || "Nothing in those files could be read."); return; }
     if (result.network && (data.stops.length || data.routes.length)) { setPendingImport({ kind: "csv", result }); setDanger("import-csv"); }

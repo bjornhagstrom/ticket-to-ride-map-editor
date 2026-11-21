@@ -8,11 +8,23 @@ import { PLAYTEST_MARGIN, PLAYTEST_SIZE, PLAYTEST_TEXT, type MapData, type MapVe
 
 export type VersionBy = "print" | "export" | "image";
 
-// Content as a stable string: keys sorted, so the order fields happen to be in does not count, and
-// very long strings (a background image) stood in for by their length and ends, so the fingerprint
-// stays cheap enough to work out as a stop is dragged.
+// FNV-1a, 32 bits: not for security, only to see whether anything changed.
+const fnv = (text: string): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+  return hash.toString(16).padStart(8, "0");
+};
+// A very long string (a background image, long rules) stands in by its length and a hash of all of it, worked out once and remembered, so the
+// fingerprint stays cheap as a stop is dragged. It used the ends alone, and an edit in the middle of long rules kept the version number (Codex, 2026-11-22).
+const longHashes = new Map<string, string>();
+const longText = (value: string): string => {
+  let hash = longHashes.get(value);
+  if (hash === undefined) { if (longHashes.size > 16) longHashes.clear(); hash = fnv(value); longHashes.set(value, hash); }
+  return `${value.length}:${hash}`;
+};
+// Content as a stable string: keys sorted, so the order fields happen to be in does not count.
 const canonical = (value: unknown): string => {
-  if (typeof value === "string") return JSON.stringify(value.length > 4096 ? `${value.length}:${value.slice(0, 512)}:${value.slice(-512)}` : value);
+  if (typeof value === "string") return JSON.stringify(value.length > 4096 ? longText(value) : value);
   if (Array.isArray(value)) return `[${value.map((item) => (item === undefined ? "null" : canonical(item))).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
   return JSON.stringify(value ?? null);
@@ -22,11 +34,7 @@ const canonical = (value: unknown): string => {
 export function fingerprint(data: MapData): string {
   const { mapVersion, unknown, ...rest } = data;
   void mapVersion;
-  const text = canonical({ ...rest, ...(unknown ?? {}) });
-  // FNV-1a, 32 bits: not for security, only to see whether anything changed.
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
-  return hash.toString(16).padStart(8, "0");
+  return fnv(canonical({ ...rest, ...(unknown ?? {}) }));
 }
 
 export type VersionStatus = { number?: number; changed: boolean; next: number; date?: string };

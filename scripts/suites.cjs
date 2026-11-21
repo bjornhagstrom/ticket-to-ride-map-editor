@@ -9,7 +9,8 @@ const path = require("path");
 const FAST = ["synthetic", "suggester", "file-format", "closed-notes", "geometry", "weak-checks", "weak-checks-self", "export-reminder", "print-plan",
   "markdown", "releases", "editor-version", "custom-board", "lane-rule", "turn-names", "tiers", "codex-findings", "small-deck", "hostile-maps",
   "board-profile", "wagon-sizes", "visit-stats", "csv-editor-version", "license", "csv", "csv-import", "csv-ids", "setup-balance", "csv-curves",
-  "ticket-rebind", "board", "terminology", "network-shape", "map-version", "corrupt-files", "intended", "problem-example", "ttr-map-generator"];
+  "ticket-rebind", "board", "terminology", "network-shape", "map-version", "corrupt-files", "intended", "problem-example", "ttr-map-generator",
+  "codex-files"];
 const SLOW = ["calibration", "balance-official", "deck-tension"];
 // Files in tests/ that are not unit suites: the browser suite, and the data the suites read.
 const NOT_SUITES = ["regression"];

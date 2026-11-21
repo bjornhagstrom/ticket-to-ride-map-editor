@@ -29,8 +29,9 @@ const clockwise = (fromHeight: number): Turn => (p) => ({ x: fromHeight - p.y, y
 const anticlockwise = (fromWidth: number): Turn => (p) => ({ x: p.y, y: fromWidth - p.x });
 
 /** The turn that takes coordinates on `from` to the same board standing or lying as `to` says. */
-export function turnBetween(from: { width: number; height: number }, to: Orientation): { turn: Turn; degrees: number } | null {
-  const lies = from.width >= from.height;
+export function turnBetween(from: { width: number; height: number; orientation?: Orientation }, to: Orientation): { turn: Turn; degrees: number } | null {
+  // Which way it lies is said when known; a square board cannot be told by its sides (Codex, 2026-11-22: a square stood up never lay down again).
+  const lies = from.orientation ? from.orientation === "landscape" : from.width >= from.height;
   if ((to === "landscape") === lies) return null;
   return lies ? { turn: clockwise(from.height), degrees: 90 } : { turn: anticlockwise(from.width), degrees: -90 };
 }
