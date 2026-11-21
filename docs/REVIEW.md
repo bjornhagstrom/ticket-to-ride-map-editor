@@ -19,7 +19,10 @@ Researched on 2026-10-06; each choice below has a reason from somewhere. Sources
   and can state the rule it then breaks. The author of the code was Claude Sonnet until October 2026 and is
   Claude Opus since, which is also the model `ttr-reviewer` runs on (`opus`, the strongest at hand). So
   **every release also gets a pass by another model**: `ttr-reviewer` with the model set to `fable` (the
-  Agent tool's model override), or Codex. The owner's `/code-review ultra` is a third opinion when it matters.
+  Agent tool's model override). **And Codex reviews every change before it is published** (the owner, 2026-11-21): the
+  session preparing a push or deploy writes the prompt (what the change must do, the range, where to look, what is decided),
+  the owner runs it in Codex and brings the report back, and the findings are checked against the code like any other.
+  The owner's `/code-review ultra` is a third opinion when it matters.
 - **Precision, but not at the cost of what is missed.** A reviewer told to find gaps will report some even
   when the work is sound, and chasing every one of them leads to over-engineering. Anthropic's own review
   plugin scores each finding 0 to 100 and reports only those from 80. But when an agent reads first, a
@@ -51,7 +54,7 @@ Researched on 2026-10-06; each choice below has a reason from somewhere. Sources
 | When | What is reviewed | Who asks |
 | --- | --- | --- |
 | Before work is merged into `main`, when it is more than a small change: a feature, a change to what is written or read, anything in the suggester or the analysis | `git diff main...<branch>` | the agent doing the work, as a step of the merge tier (`docs/TESTING.md`) |
-| **Before every release**, before the owner is asked for the go to push | everything since the last release: `git diff origin/main...main` while `origin/main` is the last release, otherwise from the last release's commit; reviewed on `opus` and once more on another model (above) | the agent preparing the release |
+| **Before every release**, before the owner is asked for the go to push | everything since the last release: `git diff origin/main...main` while `origin/main` is the last release, otherwise from the last release's commit; reviewed on `opus`, once more on another model, and by Codex from a prompt the owner runs (above) | the agent preparing the release |
 | When the owner asks | whatever they name | the owner |
 
 The built-in reviews are in addition, not instead: `/code-review` for bugs in the diff (and `/code-review
