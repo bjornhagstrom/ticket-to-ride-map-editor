@@ -25,6 +25,7 @@
     "test:tiers": "node tests/tiers.cjs",
     "test:codex-findings": "node tests/codex-findings.cjs",
     "test:codex-files": "node tests/codex-files.cjs",
+    "test:codex-analysis": "node tests/codex-analysis.cjs",
     "test:hostile-maps": "node tests/hostile-maps.cjs",
     "test:board-profile": "node tests/board-profile.cjs",
     "test:wagon-sizes": "node tests/wagon-sizes.cjs",

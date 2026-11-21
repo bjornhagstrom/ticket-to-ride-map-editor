@@ -274,7 +274,9 @@ function buildEdges(data: MapData): Edge[] {
     if (!existing) { byPair.set(key, { a: route.a, b: route.b, weight: route.length, lanes: 1, locos, tunnel, routeId: route.id, routeIds: [route.id] }); continue; }
     existing.lanes += 1;
     existing.routeIds.push(route.id);
-    if (route.length < existing.weight) { existing.weight = route.length; existing.locos = locos; existing.tunnel = tunnel; existing.routeId = route.id; }
+    // Of lanes of the same length the easier one is what a journey takes: fewer locomotives, then no tunnel (Codex, 2026-11-22: the first drawn decided).
+    const easier = route.length === existing.weight && (locos < existing.locos || (locos === existing.locos && existing.tunnel && !tunnel));
+    if (route.length < existing.weight || easier) { existing.weight = route.length; existing.locos = locos; existing.tunnel = tunnel; existing.routeId = route.id; }
   }
   return [...byPair.values()];
 }
@@ -605,7 +607,7 @@ class DeckState {
     } else {
       const n = Math.max(this.regularCount, 1);
       for (let i = 0; i < 5; i++) {
-        const diff = this.binCounts[i] - style.bins[i] * wantRegular;
+        const diff = this.binCounts[i] - scaledBins(style.bins)[i] * wantRegular;
         bins += diff * diff;
       }
       bins /= n;
@@ -746,10 +748,15 @@ function emptyReport(note: string, styleName: TicketStyle = "generic"): TicketDe
   };
 }
 
-const pathOf = (candidate: Candidate, longest: number): TicketPath => ({
+// `longest` is the length of the single longest ticket in the deck, or null when two or more share it: the bonus for the longest is for one ticket
+// (Codex, 2026-11-22: two tied each got it).
+const pathOf = (candidate: Candidate, longest: number | null): TicketPath => ({
   spaces: candidate.length, routes: candidate.routes, ferrySpaces: candidate.ferrySpaces,
-  frac: candidate.frac, longest: candidate.length === longest,
+  frac: candidate.frac, longest: longest !== null && candidate.length === longest,
 });
+const singleLongest = (lengths: number[]): number | null => { const most = Math.max(0, ...lengths); return lengths.filter((l) => l === most).length === 1 ? most : null; };
+/** A rule's five length shares scaled to add up to one, as the rule editor promises when they do not (Codex, 2026-11-22). */
+export function scaledBins(bins: number[]): number[] { const sum = bins.reduce((a, b) => a + b, 0); return sum > 0 ? bins.map((share) => share / sum) : bins.map(() => 0); }
 
 // Which edges more tickets want than they can carry. An edge is crowded when its load per usable
 // lane stands out: among the busiest tenth and wanted by at least three tickets, or at twice the
@@ -859,8 +866,10 @@ export function suggestTickets(data: MapData, options: Partial<TicketSuggestOpti
     return { tickets: [], report: emptyReport("Fewer than four stops are connected to anything, so there is nothing to build tickets from.") };
   }
 
+  // The long deck is part of the size asked for, never more than it (Codex, 2026-11-22: a deck of one gave twelve).
+  const longAsked = resolved.deckSize !== undefined ? Math.min(resolved.deckSize, Math.round(style.longPerStop * model.nodes.length)) : 0;
   const want = resolved.deckSize !== undefined
-    ? { regular: Math.max(0, resolved.deckSize - Math.round(style.longPerStop * model.nodes.length)), long: Math.round(style.longPerStop * model.nodes.length) }
+    ? { regular: Math.max(0, resolved.deckSize - longAsked), long: longAsked }
     : suggestedDeckSize(data, resolved.style, model.nodes.length);
 
   const low = Math.max(3, Math.round(TICKET_SUGGESTER.minLengthFraction * model.reach));
@@ -880,14 +889,16 @@ export function suggestTickets(data: MapData, options: Partial<TicketSuggestOpti
       (inLong ? longPool : regularPool).push(candidate);
     }
   }
-  if (!regularPool.length && !longPool.length) {
-    return { tickets: [], report: emptyReport(`No pair of stops is between ${low} and ${model.reach} wagon spaces apart, so there is nothing to make tickets from.`) };
-  }
-
-  // Kept tickets are locked in before anything is chosen.
+  // Kept tickets come back as they are, with their own points, adjustment and id, whether or not the suggester would have drawn them: one shorter
+  // than it draws from, or across a break, was dropped, and the rest were made anew with computed points (Codex, 2026-11-22).
   const keepIds = new Set(resolved.keep);
-  const keepPairs = new Set(data.tickets.filter((ticket) => keepIds.has(ticket.id)).map((ticket) => pairKey(ticket.a, ticket.b)));
+  const keptTickets = data.tickets.filter((ticket) => keepIds.has(ticket.id));
+  const keepPairs = new Set(keptTickets.map((ticket) => pairKey(ticket.a, ticket.b)));
   const isKept = (candidate: Candidate) => keepPairs.has(pairKey(candidate.a, candidate.b));
+  const asKept = (ticket: Ticket): Ticket => ({ ...ticket });
+  if (!regularPool.length && !longPool.length) {
+    return { tickets: keptTickets.map(asKept), report: emptyReport(`No pair of stops is between ${low} and ${model.reach} wagon spaces apart, so there is nothing to make tickets from.`) };
+  }
 
   const groups: Candidate[][] = [regularPool.filter(isKept), longPool.filter(isKept)];
   const locked = [groups[0].length, groups[1].length];
@@ -953,16 +964,22 @@ export function suggestTickets(data: MapData, options: Partial<TicketSuggestOpti
   const stamp = Date.now();
   const ids = new Map<Candidate, string>();
   const tickets: Ticket[] = [];
-  const longest = Math.max(0, ...groups[0].concat(groups[1]).map((candidate) => candidate.length));
+  const longest = singleLongest(groups[0].concat(groups[1]).map((candidate) => candidate.length));
+  const keptLeft = [...keptTickets];
   [groups[0], groups[1]].forEach((group, groupIndex) => {
     group.forEach((candidate, i) => {
+      // A kept ticket is itself, as it was.
+      const keptAt = keptLeft.findIndex((ticket) => pairKey(ticket.a, ticket.b) === pairKey(candidate.a, candidate.b));
+      if (keptAt >= 0) { const kept = keptLeft.splice(keptAt, 1)[0]; ids.set(candidate, kept.id); tickets.push(asKept(kept)); return; }
       const id = `t-${stamp}-${groupIndex}-${i}`;
       ids.set(candidate, id);
-      // The style asks for the long-ticket bonus; the valuation decides what it is worth.
-      const value = valueTicket(pathOf(candidate, longest), data, style.bonusFrom !== null ? { longBonus: true } : {});
+      // The style asks for the long-ticket bonus, from where it says; the valuation decides what it is worth.
+      const value = valueTicket(pathOf(candidate, longest), data, style.bonusFrom !== null ? { longBonus: true, bonusFrom: style.bonusFrom } : {});
       tickets.push({ id, a: candidate.a, b: candidate.b, points: value.points, long: groupIndex === 1 ? true : undefined });
     });
   });
+  // Kept tickets the suggester does not draw from (too short, too long, across a break) are in the deck all the same.
+  tickets.push(...keptLeft.map(asKept));
 
   return { tickets, report: buildReport(model, deck, resolved.style, style, targets[0], groups[1].length, ids, mix, undefined, data, resolved.atTable) };
 }
@@ -978,18 +995,22 @@ export function evaluateTicketDeck(data: MapData, options: Partial<TicketSuggest
   if (model.nodes.length < 4) return emptyReport("Fewer than four stops are connected to anything.", resolved.style);
   if (!deckTickets.length) {
     const report = emptyReport("This deck has no tickets yet.", resolved.style);
-    return { ...report, diameter: model.diameter, reach: model.reach, zeroStops: model.nodes.length };
+    // No ticket uses any route (Codex, 2026-11-22: it said none were unused).
+    const unusedRoutes = model.edges.map((edge) => edge.routeId);
+    return { ...report, diameter: model.diameter, reach: model.reach, zeroStops: model.nodes.length, unusedRoutes, unusedPct: unusedRoutes.length ? 100 : 0 };
   }
 
   // How closely the deck's own points follow the shortest path. Measured over every ticket the
   // graph can reach, before the reach filter below, since a printed value is a printed value.
   const audit: TicketDeckReport["valuation"] = { exact: 0, total: 0, off: [] };
   if (resolved.pointsAudit) {
+    // Valued as the suggester values them: the single longest of the deck, and the rule's own threshold for the bonus (Codex, 2026-11-22).
+    const deckLongest = singleLongest(deckTickets.map((ticket) => model.candidate(ticket.a, ticket.b)?.length ?? -1).filter((length) => length >= 0));
     for (const ticket of deckTickets) {
       const candidate = model.candidate(ticket.a, ticket.b);
       if (!candidate) continue;
       audit.total += 1;
-      const value = valueTicket(pathOf(candidate, Infinity), data);
+      const value = valueTicket(pathOf(candidate, deckLongest), data, { bonusFrom: style.bonusFrom });
       if (value.points === ticket.points) audit.exact += 1;
       else audit.off.push({ a: ticket.a, b: ticket.b, printed: ticket.points, path: value.points });
     }
@@ -1003,10 +1024,12 @@ export function evaluateTicketDeck(data: MapData, options: Partial<TicketSuggest
     // Only a ticket a player could actually build is part of the shape being judged: an over-long
     // ticket, or one to a stop the graph does not reach, says nothing about the deck's balance.
     if (!candidate || candidate.length > model.reach) { skipped += 1; continue; }
-    ids.set(candidate, ticket.id);
+    // Each ticket its own member, though two share a cached candidate, so two cards between the same stops are named as the two they are (Codex).
+    const member: Candidate = { ...candidate };
+    ids.set(member, ticket.id);
     const isLong = Boolean(ticket.long);
     if (isLong) long += 1;
-    deck.add(candidate, !isLong);
+    deck.add(member, !isLong);
   }
   const report = buildReport(model, deck, resolved.style, style, Math.max(deck.regularCount, 1), long, ids, mix, audit, data, resolved.atTable);
   report.skipped = skipped;

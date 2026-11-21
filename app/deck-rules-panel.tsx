@@ -4,6 +4,7 @@
 // be changed; a set of the map's own is made from one of them and can be. The map chooses which one
 // the suggester follows. Shares are kept as fractions and shown as percentages.
 import { Plus, Trash2 } from "lucide-react";
+import { officialFor } from "./deck-rule-reference";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +19,6 @@ export const BIN_LABELS = ["< 30 %", "30–45 %", "45–60 %", "60–75 %", "75 
 const REACH_WORDS = ["under 30 % of reach", "30–45 % of reach", "45–60 % of reach", "60–75 % of reach", "75 % of reach or more"];
 const pct = (share: number) => Math.round(share * 1000) / 10;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const official = TICKET_SUGGESTER.official;
 // "relative" and "point" in TICKET_SUGGESTER: how far from the middle of the map a deck's tickets end.
 const PERIPHERY = {
   relative: "Long ones at least as far out as an average stop, short ones at most; no set distance",
@@ -86,7 +86,7 @@ export function DeckRulesPanel({ data, change }: { data: MapData; change: (fn: (
 function FixedRuleValues({ rule }: { rule: DeckRule }) {
   // The small boards' rules are set against what the two small official maps measure, the others against the large ones.
   const small = rule.id === "small";
-  const official = small ? { ...TICKET_SUGGESTER.official, ...TICKET_SUGGESTER.officialSmall } : TICKET_SUGGESTER.official;
+  const official = officialFor(rule);
   const row = (label: string, value: string, range?: string) => <div key={label}><dt>{label}</dt><dd>{value}{range && <small> · {small ? "small official maps" : "official"} {range}</small>}</dd></div>;
   return <>
     <p className="helper">{rule.blurb}</p>
@@ -106,6 +106,7 @@ function FixedRuleValues({ rule }: { rule: DeckRule }) {
 
 // The map's own: every value can be changed, and lengths that do not add up are flagged.
 function OwnRuleFields({ rule, onChange, onDelete }: { rule: DeckRule; onChange: (patch: Partial<DeckRuleSet>) => void; onDelete: () => void }) {
+  const official = officialFor(rule);
   const number = (id: string, label: string, value: number, apply: (value: number) => void, step = 0.05, hint?: string) => <div key={id}>
     <Label htmlFor={id}>{label}</Label>
     <Input id={id} type="number" step={step} value={value} onChange={(event) => { const next = Number(event.target.value); if (Number.isFinite(next)) apply(next); }} />

@@ -368,7 +368,7 @@ export function StopTicketsDialog({ open, onOpenChange, stopName, band, tickets,
 }
 
 // Build a full deck of tickets for the map that is open, then let the person edit it as ordinary tickets.
-export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, data, current, suggestion, style, onStyle, wagons, onWagons, deckSize, onDeckSize, keepExisting, onKeepExisting, busy, deckName, defaultName, onDeckName, currentDeck, currentCounts, onShuffle, onApply }: { behind?: string; tension: DeckTension; onTension: (tension: DeckTension) => void;
+export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, data, current, suggestion, style, onStyle, wagons, onWagons, deckSize, onDeckSize, keepExisting, onKeepExisting, busy, error, deckName, defaultName, onDeckName, currentDeck, currentCounts, onShuffle, onApply }: { behind?: string; tension: DeckTension; onTension: (tension: DeckTension) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: MapData;
@@ -383,6 +383,8 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
   keepExisting: boolean;
   onKeepExisting: (keep: boolean) => void;
   busy: boolean;
+  /** Said when the deck could not be worked out (Codex, 2026-11-22: the dialog waited for ever). */
+  error?: string;
   deckName: string;
   defaultName: string;
   onDeckName: (name: string) => void;
@@ -461,6 +463,7 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
       <label className="checkbox-row"><input type="checkbox" checked={keepExisting} onChange={(event) => onKeepExisting(event.target.checked)} />Keep the tickets this deck already has</label>
 
       {report?.note && <p className="helper helper-warning">{report.note}</p>}
+      {error && !busy && <p className="helper helper-warning" role="alert">The deck could not be worked out: {error}</p>}
       {suggestion && suggestion.tickets.length < deckSize && <p className="helper">Only {plural(suggestion.tickets.length, "different ticket")} could be made for this map, so that is the size of the deck, not {deckSize}.</p>}
 
       <div className={cn("analysis-table-scroll", busy && "suggest-busy")} tabIndex={0} role="region" aria-label="Table, can be scrolled sideways"><table className="analysis-table suggest-table">

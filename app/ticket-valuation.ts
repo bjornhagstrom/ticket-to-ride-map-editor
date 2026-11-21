@@ -37,11 +37,13 @@ export type TicketValue = {
 };
 
 // The only place a ticket's points are decided.
-export function valueTicket(path: TicketPath, data: MapData, options?: Partial<TicketValuation>): TicketValue {
-  const valuation = { ...defaultValuation, ...(data.ticketValuation ?? {}), ...(options ?? {}) };
+// `bonusFrom` is the share of reach the bonus starts at: 0.9 unless a deck rule of the map's own says otherwise (Codex, 2026-11-22: it was always 0.9).
+export function valueTicket(path: TicketPath, data: MapData, options?: Partial<TicketValuation> & { bonusFrom?: number | null }): TicketValue {
+  const { bonusFrom, ...rest } = options ?? {};
+  const valuation = { ...defaultValuation, ...(data.ticketValuation ?? {}), ...rest };
   const base = path.spaces;
   let bonus = 0;
-  if (valuation.longBonus && path.frac >= .9) bonus += path.longest ? 2 : 1;
+  if (valuation.longBonus && path.frac >= (typeof bonusFrom === "number" ? bonusFrom : .9) - 1e-9) bonus += path.longest ? 2 : 1;
   if (valuation.ferryPremium > 0 && path.ferrySpaces > 0) {
     bonus += Math.ceil(base + valuation.ferryPremium * path.ferrySpaces) - base;
   }

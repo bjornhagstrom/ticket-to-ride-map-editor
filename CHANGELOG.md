@@ -4,6 +4,17 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## Unreleased
+
+Changes since the last release, to go into the next version.
+
+- Build a full deck of tickets with Keep the tickets this deck already has: the kept tickets stay as they were, with their own points and adjustments, also those shorter than the suggester draws from. Before, some were dropped and the rest got new points.
+- Ticket points and Map balance: a bonus from a share of reach set in a deck rule of your own is used; two tickets tied for longest no longer both get the bonus for the single longest; a double route of an ordinary and a ferry lane costs the ordinary one, whichever was drawn first.
+- Smaller fixes in the figures: a deck asked to be of one ticket is one; two tickets between the same stops are named as the two they are; an empty deck leaves every route unused; the median of an even number of lengths is the mean of the middle two; a part of the map apart from the rest is no corner.
+- Crossings are found where a lane of a double route is drawn, not only on its centre line; Map balance works out the longest journey faster on a large map; if a deck cannot be worked out, the dialog says so instead of waiting.
+- A ticket file keeps a ticket's own adjustment, and a ticket naming a stop two stops share is left out and counted rather than attached to one of them. A square board stood up can be laid down again.
+- Opening a map: a background picture whose data is not a picture is left out and said; fields a newer editor wrote inside the picture are kept. A spreadsheet not saved as UTF-8 says which encoding it was read in, and names starting with an apostrophe come back as they were.
+
 ## 1.8.1 · 2026-11-21
 
 **Version 1.8.1: wagon space sizes you can read**

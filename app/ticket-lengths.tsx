@@ -1,6 +1,7 @@
 "use client";
 
 import { BIN_LABELS } from "./deck-rules-panel";
+import { excludedSentence } from "./ticket-lengths-text";
 
 // How the deck's tickets spread over the five length bands, against the official decks and, when the
 // map has chosen rules of its own, against those too. Shown in Map balance and in the Tickets dialog.
@@ -33,7 +34,7 @@ export function TicketLengths({ view }: { view: TicketLengthsView }) {
   const officialName = view.officialLabel ?? "Official decks";
   return <div className="analysis-section ticket-lengths">
     <h3>Ticket lengths</h3>
-    {regular === 0 ? <p className="helper">No regular tickets in this deck yet.</p> : <>
+    {regular === 0 ? <><p className="helper">No regular tickets in the bars{skipped + long > 0 ? "" : " yet"}.</p>{(skipped > 0 || long > 0) && <p className="helper length-excluded" data-skipped={skipped} data-long={long}>{excludedSentence(skipped, long)}</p>}</> : <>
       <p className="helper">How the {regular} regular {regular === 1 ? "ticket spreads" : "tickets spread"} over how long they are, as a share of reach: the longest regular ticket this style asks for{reach ? ` (${reach} wagon spaces${view.reachWhy ? `, ${view.reachWhy}` : ""})` : ""}.</p>
       <div className="length-legend" aria-hidden="true">
         <span><i className="length-key deck" />This deck</span>
@@ -51,9 +52,7 @@ export function TicketLengths({ view }: { view: TicketLengthsView }) {
           <span className="length-numbers"><b className="length-count">{count}</b> <span className="length-share">{pct(count / regular)} %</span></span>
         </div>)}
       </div>
-      {(skipped > 0 || long > 0) && <p className="helper length-excluded" data-skipped={skipped} data-long={long}>
-        {skipped > 0 && `${skipped} ticket${skipped === 1 ? " is" : "s are"} not in the bars: longer than reach, or to a stop nothing reaches.`}{skipped > 0 && long > 0 ? " " : ""}{long > 0 && `${long} long ticket${long === 1 ? " is" : "s are"} kept apart from them.`}
-      </p>}
+      {(skipped > 0 || long > 0) && <p className="helper length-excluded" data-skipped={skipped} data-long={long}>{excludedSentence(skipped, long)}</p>}
       <p className="helper length-verdict">{gapSentence(officialName === "Official decks" ? "the official decks" : "the small official maps", counts, regular, official)}{own ? ` ${gapSentence(own.label, counts, regular, own.bins)}` : ""}</p>
     </>}
   </div>;

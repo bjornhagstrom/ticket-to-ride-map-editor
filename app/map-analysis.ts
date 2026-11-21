@@ -35,7 +35,8 @@ export type Crossing = { a: Route; b: Route; at: Point };
 export function crossings(data: MapData): Crossing[] {
   const infrastructureTypes = new Set(data.routeTypeStyles.filter((style) => style.infrastructure).map((style) => style.id));
   const routes = data.routes.filter((route) => !infrastructureTypes.has(route.type));
-  const drawn = new Map(routes.map((route) => { const geometry = pointsFor(data, route); return [route.id, isCurved(route) && geometry.length > 2 ? curvedSamples(geometry) : geometry]; }));
+  // Each route where it is drawn: a lane of a double route beside the centre line (Codex, 2026-11-22: a route across one lane was not found).
+  const drawn = new Map(routes.map((route) => { const geometry = parallelPoints(data, route); return [route.id, isCurved(route) && geometry.length > 2 ? curvedSamples(geometry) : geometry]; }));
   const found: Crossing[] = [];
   for (let i = 0; i < routes.length; i++) for (let j = i + 1; j < routes.length; j++) {
     const a = routes[i], b = routes[j];
@@ -477,17 +478,29 @@ export const ticketBands: TicketBand[] = ["short", "medium", "long"];
 export function bandsOf(data: MapData): TicketBands { return data.ticketBands ?? DEFAULT_TICKET_BANDS; }
 export function mixOf(data: MapData): TicketMix { return data.ticketMix ?? DEFAULT_TICKET_MIX; }
 
-// The longest shortest path on the map: what every ticket length is measured against.
+// The longest shortest path on the map: what every ticket length is measured against. One search from each stop to all the others (a search per
+// pair took a second on 150 stops), and remembered for the routes it was worked out from, so moving a stop or a background shape does not work it
+// out again (Codex, 2026-11-22).
+let diameterFor: { key: string; diameter: number } | null = null;
 export function mapDiameter(data: MapData): number {
+  const key = `${data.stops.map((stop) => stop.id).join("|")}#${data.routes.map((route) => `${route.a}|${route.b}|${route.length}`).join(",")}`;
+  if (diameterFor && diameterFor.key === key) return diameterFor.diameter;
   const adjacency = buildAdjacency(data);
   const ids = [...adjacency.keys()];
   let diameter = 0;
-  for (let i = 0; i < ids.length; i++) {
-    for (let j = i + 1; j < ids.length; j++) {
-      const path = shortestPath(adjacency, ids[i], ids[j]);
-      if (path && path.distance > diameter) diameter = path.distance;
+  for (const from of ids) {
+    const dist = new Map<string, number>([[from, 0]]);
+    const done = new Set<string>();
+    for (;;) {
+      let current: string | null = null, best = Infinity;
+      for (const [id, d] of dist) if (!done.has(id) && d < best) { current = id; best = d; }
+      if (current === null) break;
+      done.add(current);
+      if (best > diameter) diameter = best;
+      for (const edge of adjacency.get(current) ?? []) if (!done.has(edge.to) && best + edge.weight < (dist.get(edge.to) ?? Infinity)) dist.set(edge.to, best + edge.weight);
     }
   }
+  diameterFor = { key, diameter };
   return diameter;
 }
 
@@ -552,7 +565,8 @@ export function deckFigures(data: MapData, setId: string, report: TicketDeckRepo
     points,
     pointsPerTicket: tickets.length ? points / tickets.length : null,
     shortest: lengths.length ? lengths[0] : null,
-    median: lengths.length ? lengths[Math.floor(lengths.length / 2)] : null,
+    // The middle one, or the mean of the middle two (Codex, 2026-11-22: 1 and 3 gave 3).
+    median: lengths.length ? (lengths.length % 2 ? lengths[(lengths.length - 1) / 2] : (lengths[lengths.length / 2 - 1] + lengths[lengths.length / 2]) / 2) : null,
     longest: lengths.length ? lengths[lengths.length - 1] : null,
     mix: mixTotal ? [100 * report.mix[0] / mixTotal, 100 * report.mix[1] / mixTotal, 100 * report.mix[2] / mixTotal] : null,
     bins: report.regular ? report.bins.map((count) => 100 * count / report.regular) : null,
@@ -641,6 +655,10 @@ export function networkShape(data: MapData): NetworkShape {
   const consider = (gates: string[]) => {
     for (const part of parts(new Set(gates))) {
       if (part.length < 2 || part.length > limit) continue;
+      // A corner hangs from its gates: each gate has a neighbour inside it. A part of the map that was apart all along is no corner behind a stop
+      // elsewhere (Codex, 2026-11-22).
+      const inside = new Set(part);
+      if (!gates.every((gate) => [...neighbours.get(gate)!].some((id) => inside.has(id)))) continue;
       const key = JSON.stringify([...part].sort());
       const known = found.get(key);
       if (!known || known.gates.length > gates.length) found.set(key, { stops: part, gates });

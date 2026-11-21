@@ -655,7 +655,7 @@ export function MapEditor() {
     const size = suggestedDeckSize(data, suggestChoice, ticketEndStopCount(data) || data.stops.length);
     return size.regular + size.long;
   }, [data, suggestChoice]);
-  const { suggestion, busy: suggestBusy } = useTicketSuggestion(showSuggest, data, {
+  const { suggestion, busy: suggestBusy, error: suggestError } = useTicketSuggestion(showSuggest, data, {
     style: suggestChoice,
     tension: tensionOf(data),
     seed: suggestSeed,
@@ -1633,7 +1633,7 @@ export function MapEditor() {
       wagons={data.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER} onWagons={(value) => change((draft) => { draft.wagonsPerPlayer = value; return draft; })}
       deckSize={suggestSize ?? suggestDefaultSize} onDeckSize={setSuggestSize}
       keepExisting={suggestKeep} onKeepExisting={setSuggestKeep}
-      busy={suggestBusy} deckName={suggestName} defaultName={suggestDefaultName} onDeckName={setSuggestName} currentDeck={activeTicketSet.label} currentCounts={{ tickets: ticketsInSet(data, activeTicketSet.id).length, long: ticketsInSet(data, activeTicketSet.id).filter((ticket) => ticket.long).length }}
+      busy={suggestBusy} error={suggestError} deckName={suggestName} defaultName={suggestDefaultName} onDeckName={setSuggestName} currentDeck={activeTicketSet.label} currentCounts={{ tickets: ticketsInSet(data, activeTicketSet.id).length, long: ticketsInSet(data, activeTicketSet.id).filter((ticket) => ticket.long).length }}
       onShuffle={() => setSuggestSeed((seed) => seed + 1)} onApply={(mode) => applySuggestion(mode, `ts-${Date.now()}`)} />
     <WelcomeGuide open={showGuide} onOpenChange={(open) => !open && dismissGuide()} onChooseBlank={() => chooseFromGuide("blank")} onChooseExample={() => chooseFromGuide("example")} onChooseProblems={() => chooseFromGuide("problems")} onChooseFile={() => { ticketsOnlyRef.current = false; fileRef.current?.click(); }} />
     <SettingsDialog onStartOver={() => { setShowStyles(false); if (hasContent) setDanger("reset"); else startOver(); }} onExport={exportMap} open={showStyles} onOpenChange={setShowStyles} target={styleTarget} onTarget={setStyleTarget} data={data} change={change} onChoosePreset={choosePreset} onApplyBoard={applyBoardChoice} onChangeOrientation={changeOrientation} exportReminder={{ on: !reminder.off, onChange: (on) => setReminder((r) => (on ? turnOn(r) : stopReminding(r))) }} defaults={{ stopType, setStopType, stopSize, setStopSize: (value) => setStopSize(value as StopSize), routeType, setRouteType, routeColor, setRouteColor, routeCurved, setRouteCurved, routeLineStyle, setRouteLineStyle, linkParallel, setLinkParallel }} />
