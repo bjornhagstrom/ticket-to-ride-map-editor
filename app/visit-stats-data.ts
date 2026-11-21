@@ -11,6 +11,13 @@ export const VISIT_STATS_URL = "/ttr-stats/stats.csv";
 const HEADER = ["date", "page_loads", "visitors", "from_youtube", "from_bgg", "from_github"];
 const count = (text: string | undefined): number | null => (text !== undefined && /^\d{1,7}$/.test(text.trim()) ? Number(text.trim()) : null);
 
+/** A date as YYYY-MM-DD that is in the calendar: 2026-13-01 and 2026-02-30 are not, and would fail everything that counts weeks from them. */
+const realDate = (text: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "1000") return false;
+  const day = new Date(`${text}T12:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text;
+};
+
 /** The days of the file, oldest first. A file without the header is none (an error page, say); a line that is not a date and six counts is left out. */
 export function parseVisitStats(text: string): DayVisits[] {
   const lines = text.replace(/\r/g, "").trim().split("\n");
@@ -18,7 +25,7 @@ export function parseVisitStats(text: string): DayVisits[] {
   const days = new Map<string, DayVisits>();
   for (const line of lines.slice(1)) {
     const [date, ...cells] = line.split(",");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date?.trim() ?? "") || cells.length !== 5) continue;
+    if (!realDate(date?.trim() ?? "") || cells.length !== 5) continue;
     const [loads, visitors, youtube, bgg, github] = cells.map(count);
     if (loads === null || visitors === null || youtube === null || bgg === null || github === null || visitors > loads) continue;
     days.set(date.trim(), { date: date.trim(), loads, visitors, youtube, bgg, github });

@@ -3,10 +3,10 @@
 // The visits on the About page (the owner's wish, 2026-11-21): read from the file the server writes each morning (visit-stats-data.ts). Nothing is shown
 // until the file is read, and nothing at all when it cannot be: on this machine, or with an error page in its place, the section is simply not there.
 import { useEffect, useRef, useState } from "react";
+import { plural } from "./plural";
 import { VISIT_STATS_URL, lastDays, parseVisitStats, visitWeeks, type DayVisits, type WeekVisits } from "./visit-stats-data";
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sources = (counts: { bgg: number; youtube: number; github: number }) =>
   [counts.bgg && `${counts.bgg} from BoardGameGeek`, counts.youtube && `${counts.youtube} from YouTube`, counts.github && `${counts.github} from GitHub`].filter(Boolean) as string[];
 const weekSays = (week: WeekVisits) => {
@@ -61,6 +61,8 @@ export function VisitStats() {
     return `M${x},${base} V${base - h + r} Q${x},${base - h} ${x + r},${base - h} H${x + barW - r} Q${x + barW},${base - h} ${x + barW},${base - h + r} V${base} Z`;
   };
   const shown = lit === null ? null : drawn[lit];
+  const labelAt: number[] = [];
+  const newest = new Date(`${days[days.length - 1].date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
   return <section className="about-visits" aria-labelledby="about-visits-heading">
     <h2 id="about-visits-heading">How many use it</h2>
@@ -76,13 +78,15 @@ export function VisitStats() {
         </g>)}
         {drawn.map((week, i) => {
           const x = left + i * slot + (slot - barW) / 2, h = Math.max(week.visitors ? 2 : 0, base - y(week.visitors));
+          // A month's name under its first week, when there is room for it after the one before (about 44 px a name).
           const newMonth = i === 0 || week.monday.slice(0, 7) !== drawn[i - 1].monday.slice(0, 7);
+          const labelled = newMonth && labelAt.every((at) => Math.abs(at - i) * slot >= 46) && labelAt.push(i) > 0;
           return <g key={week.monday}>
             {/* The whole column is the target, not only the bar: a week of one visitor is as easy to point at as a busy one. */}
             <rect className="visit-hit" x={left + i * slot} y={top} width={slot} height={plotH} onMouseEnter={() => setLit(i)} />
             <path className={lit === i ? "visit-bar lit" : "visit-bar"} d={barPath(x, h)} tabIndex={0} role="img" aria-label={weekSays(week)}
               onMouseEnter={() => setLit(i)} onFocus={() => setLit(i)} onBlur={() => setLit(null)} />
-            {newMonth && <text className="visit-axis" x={left + i * slot + slot / 2} y={H - 6} textAnchor="middle">{day(week.monday)}</text>}
+            {labelled && <text className="visit-axis" x={left + i * slot + slot / 2} y={H - 6} textAnchor="middle">{day(week.monday)}</text>}
           </g>;
         })}
       </svg>
@@ -98,8 +102,9 @@ export function VisitStats() {
       </div>
     </details>
     <p className="about-note">
-      Counted from the web server&apos;s logs, with no cookies and nothing in the editor itself. A visitor is one address on one day, so someone who
-      comes back on another day is counted again; bots are left out. Updated each morning with the day before.
+      Counted from the web server&apos;s logs, with no cookies and nothing in the editor itself, up to {newest}. A visitor is one address on one day,
+      so someone who comes back on another day is counted again; bots are left out. A link is counted by where it came from; BoardGameGeek does not
+      say, so visits from there count as direct ones. Updated each morning with the day before.
     </p>
   </section>;
 }

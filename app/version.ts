@@ -10,7 +10,6 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
-  "About says, once, that the editor is written with AI help, directed, tested and checked by its author.",
   "About shows how many use the editor: visitors in the last 30 days, a bar a week and a table, counted from the web server's logs with no cookies and nothing in the editor.",
   "Zoom in the map on a computer as well as on a phone, up to eight times the whole map: the zoom bar under the map, Ctrl or Cmd and the wheel or a trackpad pinch (about the pointer), or the keys + and −. A map always opens whole.",
   "Move about a zoomed map with the wheel, by holding Space and dragging, or with the middle mouse button; none of them places anything.",

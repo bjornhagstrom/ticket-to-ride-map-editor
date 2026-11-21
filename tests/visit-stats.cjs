@@ -38,9 +38,13 @@ const odd = v.parseVisitStats([
   "2026-11-21,4,4,0,0,0,7",
   "2026-11-22,x,4,0,0,0",
   "2026-11-23,99999999,4,0,0,0",
+  "2026-13-01,1,1,0,0,0",
+  "0000-00-00,1,1,0,0,0",
+  "2026-02-30,1,1,0,0,0",
   "",
 ].join("\n"));
 check("a line that is not a date and five whole counts (or has more visitors than loads) is left out, and the rest kept", odd.length === 1 && odd[0].date === "2026-11-16", JSON.stringify(odd.map((d) => d.date)));
+check("a date that is not in the calendar (month 13, day 0, 30 February) is left out, so nothing after it can fail on it", !odd.some((d) => /-13-|0000|02-30/.test(d.date)) && (() => { try { v.lastDays(odd, 30); v.visitWeeks(odd); return true; } catch { return false; } })());
 check("a day written twice is read once, the later line", v.parseVisitStats(csv + "\n2026-11-16,12,8,0,3,0").find((d) => d.date === "2026-11-16").loads === 12);
 
 check("a week starts on Monday", v.mondayOf("2026-11-16") === "2026-11-16" && v.mondayOf("2026-11-22") === "2026-11-16" && v.mondayOf("2026-11-15") === "2026-11-09" && v.mondayOf("2026-11-23") === "2026-11-23");

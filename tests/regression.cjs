@@ -6789,15 +6789,28 @@ const sectionStart = (n) => {
     // The one place the editor says it is written with AI (the owner, 2026-11-21: said once, on About; not in posts, issues or commits outward).
     const bodyText = ((await ap.locator("body").innerText()) || "").replace(/\s+/g, " ");
     check("About says once, in its footer, that the editor is written with AI help", (bodyText.match(/\bAI\b/g) || []).length === 1 && /Claude/.test(((await ap.locator(".about-foot").textContent()) || "")), String((bodyText.match(/\bAI\b/g) || []).length));
+    check("it says which day the numbers reach, so old numbers are not taken for today's (the newest day in the file: 20 November 2026)", /20 November 2026/.test(said), said.slice(-260));
+    check("and that BoardGameGeek sends no referrer, so its visits count as direct ones", /BoardGameGeek/.test(((await ap.locator(".about-visits .about-note").textContent()) || "")));
+    // axe over the About page with the section on it (section 84 sees About without it, since the file is missing here).
+    await ap.evaluate(fs.readFileSync(path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js"), "utf8"));
+    const axeFound = await ap.evaluate(async () => (await axe.run(document.querySelector("section.about-visits"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } })).violations.map((v) => `${v.impact} ${v.id} x${v.nodes.length}`));
+    check("axe finds nothing in the section", axeFound.length === 0, axeFound.join("; "));
     const sideways = await ap.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     check("nothing on the page runs wider than the window", !sideways);
     await ap.context().close();
+    // Half a year of weeks on a phone: the month names under the bars do not run into each other.
+    const longCsv = ["date,page_loads,visitors,from_youtube,from_bgg,from_github", ...Array.from({ length: 200 }, (_, i) => { const d = new Date(Date.UTC(2026, 3, 27 + i)); return `${d.toISOString().slice(0, 10)},${(i % 9) + 1},${(i % 7) + 1},0,0,0`; })].join("\n");
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await phone.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 200, contentType: "text/csv", body: longCsv }));
+    await phone.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await phone.waitForTimeout(400);
+    const labels = await phone.locator(".about-visits .visit-axis").evaluateAll((list) => list.map((t) => { const r = t.getBoundingClientRect(); return [r.left, r.right]; }));
+    check("on a phone, half a year of weeks: the month names under the bars do not overlap", labels.length >= 3 && labels.every((l, i) => i === 0 || l[0] >= labels[i - 1][1] + 2), JSON.stringify(labels.map((l) => l.map(Math.round))));
+    await phone.unroute("**/ttr-stats/stats.csv");
     await phone.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 200, contentType: "text/csv", body: csv }));
     await phone.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await phone.waitForTimeout(400);
     check("on a phone too, without sideways scrolling", (await phone.locator(".about-visits .visit-bar").count()) === 4 && !(await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
     await phone.context().close();
-    for (const [what, body, status] of [["missing", "Not found", 404], ["an error page in its place", "<!doctype html><html><body>Oops</body></html>", 200], ["empty", "", 200], ["only its header", "date,page_loads,visitors,from_youtube,from_bgg,from_github", 200]]) {
+    for (const [what, body, status] of [["missing", "Not found", 404], ["an error page in its place", "<!doctype html><html><body>Oops</body></html>", 200], ["empty", "", 200], ["only its header", "date,page_loads,visitors,from_youtube,from_bgg,from_github", 200], ["with a date that is not in the calendar", "date,page_loads,visitors,from_youtube,from_bgg,from_github\n2026-13-01,1,1,0,0,0", 200]]) {
       const gone = await open(body, status);
       check(`with the file ${what}, the section is not there and the page is whole`, (await gone.locator("section.about-visits").count()) === 0 && (await gone.getByRole("heading", { name: "Choices behind it" }).count()) === 1);
       await gone.context().close();
