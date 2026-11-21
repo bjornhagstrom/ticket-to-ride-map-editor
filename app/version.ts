@@ -14,6 +14,14 @@ export const UNRELEASED: string[] = [
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.1",
+    date: "2026-11-21",
+    title: "Version 1.8.1: wagon space sizes you can read",
+    changes: [
+  "The wagon spaces in Settings show the sizes in use as numbers to type over, a line says whether they are the board's standard, and Use the standard brings it back. Before, an empty field stood for the standard, in a grey too dark to tell from a number.",
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-11-21",
     title: "Version 1.8.0: zoom, wagon space sizes and small-board tickets",

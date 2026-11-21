@@ -4,6 +4,12 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## 1.8.1 · 2026-11-21
+
+**Version 1.8.1: wagon space sizes you can read**
+
+- The wagon spaces in Settings show the sizes in use as numbers to type over, a line says whether they are the board's standard, and Use the standard brings it back. Before, an empty field stood for the standard, in a grey too dark to tell from a number.
+
 ## 1.8.0 · 2026-11-21
 
 **Version 1.8.0: zoom, wagon space sizes and small-board tickets**
