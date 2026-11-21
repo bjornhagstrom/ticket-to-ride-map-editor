@@ -35,6 +35,7 @@ const CHROMIUM_ONLY = [
   [/upright page box that fits A4 less its margins/, "Safari's page box is smaller by its own margins"],
   [/with the browser's own margins is still 9 sheets/, "a PDF count"],
   [/^and per panel it is still 6$/, "a PDF count"],
+  [/^and the keys move the box once it has the focus$/, "the browser's own scrolling of a focused box, which WebKit under Playwright does not do"],
   [/these rules take one page, and the cards at least one/, "a PDF count"],
   [/^saved as a PDF it is a single page$/, "reads the PDF"],
   [/read from the PDF itself/, "reads the PDF"],
@@ -6843,7 +6844,8 @@ const sectionStart = (n) => {
     const wide = await phone.locator(".about-visits .visit-table").evaluate((el) => ({ scrolls: el.scrollWidth > el.clientWidth + 1, tab: el.tabIndex }));
     await box.focus().catch(() => {}); await phone.keyboard.press("End"); await phone.keyboard.press("ArrowRight"); await phone.waitForTimeout(150);
     const moved = await phone.locator(".about-visits .visit-table").evaluate((el) => el.scrollLeft);
-    check("on a phone the table scrolls sideways in a named box that Tab reaches, and the keys move it", wide.scrolls && wide.tab === 0 && (await box.count()) === 1 && moved > 20, JSON.stringify({ ...wide, moved }));
+    check("on a phone the table scrolls sideways in a named box that Tab reaches", wide.scrolls && wide.tab === 0 && (await box.count()) === 1, JSON.stringify(wide));
+    check("and the keys move the box once it has the focus", moved > 20, String(moved));
     await phone.context().close();
     for (const [what, body, status] of [["missing", "Not found", 404], ["an error page in its place", "<!doctype html><html><body>Oops</body></html>", 200], ["empty", "", 200], ["only its header", "date,page_loads,visitors,from_youtube,from_bgg,from_github", 200], ["with a date that is not in the calendar", "date,page_loads,visitors,from_youtube,from_bgg,from_github\n2026-13-01,1,1,0,0,0", 200]]) {
       const gone = await open(body, status);
