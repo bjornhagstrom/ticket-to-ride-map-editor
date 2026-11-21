@@ -6791,6 +6791,27 @@ const sectionStart = (n) => {
     const s2 = await slot(), st2 = await stored();
     check("Use the standard: the standard spaces again, nothing of them left in the map, and the fields say 20, 9, 5.5 and 2.5", Math.abs(s2.width * mmPerUnit - 9) < 0.2 && st2.wagonMm === undefined && st2.laneGapMm === undefined && JSON.stringify(await Promise.all(ids.map((id) => ws.locator(id).inputValue()))) === JSON.stringify(["20", "9", "5.5", "2.5"]), JSON.stringify(st2));
     check("and the lanes are 11.5 mm apart again", Math.abs((await laneApart()) * mmPerUnit - 11.5) < 0.4);
+    // Typed a digit at a time, as a person types (Codex's review of 1.8.1): nothing is written until the field is left, and then it is one step of Undo.
+    await ws.locator("#settings-wagon-width").click(); await ws.locator("#settings-wagon-width").press("ControlOrMeta+a"); await ws.keyboard.type("25"); await settle();
+    const midTyping = await stored();
+    await ws.locator("#settings-wagon-width").blur(); await settle();
+    const typed25 = await stored();
+    check("a width typed a digit at a time is written only when the field is left, not its first digit on the way", (!midTyping.wagonMm || midTyping.wagonMm.width === undefined) && typed25.wagonMm && typed25.wagonMm.width === 25, `${JSON.stringify(midTyping)} then ${JSON.stringify(typed25)}`);
+    await ws.keyboard.press("Escape"); await settle();
+    await ws.keyboard.press("ControlOrMeta+z"); await settle();
+    check("and one Undo takes the whole of it back", !(await stored()).wagonMm || (await stored()).wagonMm.width === undefined, JSON.stringify(await stored()));
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+    await ws.locator("#settings-wagon-width").click(); await ws.locator("#settings-wagon-width").press("ControlOrMeta+a"); await ws.keyboard.type("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    const said50 = await ws.locator(".wagon-sizes-problem").textContent().catch(() => "");
+    check("50 typed a digit at a time leaves nothing of its 5 in the map, and says the map keeps 9 mm", (!(await stored()).wagonMm || (await stored()).wagonMm.width === undefined) && /keeps 9 mm/.test(said50 || ""), `${said50} ${JSON.stringify(await stored())}`);
+    await ws.locator("#settings-wagon-width").fill("9"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    // On New York a length of 20 is the map's own, not the standard 24 (Codex's review of 1.8.1).
+    await ws.locator('input[name="settings-format"][value="small-new-york"]').check(); await settle();
+    await ws.locator("#settings-wagon-length").fill("20"); await ws.locator("#settings-wagon-length").blur(); await settle();
+    check("on New York a length of 20 is kept as the map's own, and Use the standard can bring 24 back", (await stored()).wagonMm && (await stored()).wagonMm.length === 20 && /own/i.test(await sizesSay()) && await useStandard.isEnabled(), `${JSON.stringify(await stored())} ${await sizesSay()}`);
+    await useStandard.click(); await settle();
+    check("and it does", (await stored()).wagonMm && (await stored()).wagonMm.length === 24 && (await ws.locator("#settings-wagon-length").inputValue()) === "24", JSON.stringify(await stored()));
+    await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
     // A size of one's own emptied and left: the standard for it again, in the field and in the map (fable's review of 1.8.1).
     await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
     await ws.locator("#settings-wagon-width").fill(""); await ws.locator("#settings-wagon-width").blur(); await settle();

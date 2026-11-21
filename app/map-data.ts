@@ -285,8 +285,9 @@ export function applyWagonSizes(draft: MapData, sizes: WagonSizes): MapData {
   const fits = (value: number | undefined, low: number, high: number) => value === undefined || inRange(value, low, high);
   if (!fits(length, 5, 60) || !fits(width, 2, 30) || !fits(gap, 0, 30) || !fits(laneGap, 0, 30)) return draft;
   const endMargin = normalizeWagonMm(draft.wagonMm)?.endMargin;
-  // A length of 20 alone is the standard: nothing of it is written, so the file is the one it always was.
-  if ((length === undefined || length === realWagon.length) && width === undefined && gap === undefined && endMargin === undefined) delete draft.wagonMm;
+  // A length of 20 alone is the standard on standard panels: nothing of it is written, so the file is the one it always was. On a board with a panel profile
+  // the wagon is part of the profile and is always written (Codex's review of 1.8.1: a New York map set to 20 lost it and was read as its own 24).
+  if (!hasPanelProfile(draft) && (length === undefined || length === realWagon.length) && width === undefined && gap === undefined && endMargin === undefined) delete draft.wagonMm;
   else draft.wagonMm = { length: length ?? realWagon.length, ...(width !== undefined ? { width } : {}), ...(gap !== undefined ? { gap } : {}), ...(endMargin !== undefined ? { endMargin } : {}) };
   if (laneGap === undefined) delete draft.laneGapMm; else draft.laneGapMm = laneGap;
   return draft;
@@ -307,24 +308,32 @@ export function storedWagonSizes(data: MapData): WagonSizes {
   const ownLength = w && (hasPanelProfile(data) || w.length !== realWagon.length) ? w.length : undefined;
   return { length: ownLength, width: w?.width, gap: w?.gap, laneGap: data.laneGapMm === undefined ? undefined : laneGapMmOf(data) };
 }
-/** What is written for the sizes asked: a size equal to the board's standard (to a twentieth of a millimetre) is left out, so the width and gap follow the
- *  length and a map at the standard sizes is the file it always was; on a board with a panel profile the length is part of the profile and always written. */
-export function wagonSizesToStore(data: MapData, asked: WagonSizes): WagonSizes {
+const tenth = (value: number) => Math.round(value * 10) / 10;
+/** The sizes to write when one size is set, as its field is left: the others stay exactly as the map holds them; the one set is left out when it is the
+ *  board's standard as the field shows it, to a tenth (11.3 for a width of 11.25), so it follows the length again; `undefined` is the standard. On a board
+ *  with a panel profile the length is always written. */
+export function withWagonSize(data: MapData, key: keyof WagonSizes, value: number | undefined): WagonSizes {
+  const sizes = { ...storedWagonSizes(data) };
   const profile = hasPanelProfile(data);
-  const length = asked.length ?? (profile ? standardWagonLength(data) : undefined);
-  const k = (length ?? realWagon.length) / realWagon.length;
-  const own = (value: number | undefined, standard: number) => (value === undefined || Math.abs(value - standard) < 0.05 ? undefined : value);
-  return {
-    length: profile ? length : own(length, realWagon.length),
-    width: own(asked.width, realWagon.width * k),
-    gap: own(asked.gap, realWagon.gap * k),
-    laneGap: own(asked.laneGap, DEFAULT_LANE_GAP_MM),
-  };
+  const same = (a: number, b: number) => tenth(a) === tenth(b);
+  if (key === "length") {
+    const length = value ?? (profile ? standardWagonLength(data) : undefined);
+    sizes.length = profile ? length : length === undefined || same(length, realWagon.length) ? undefined : length;
+    return sizes;
+  }
+  const k = wagonOf(data).length / realWagon.length;
+  const standard = key === "width" ? realWagon.width * k : key === "gap" ? realWagon.gap * k : DEFAULT_LANE_GAP_MM;
+  sizes[key] = value === undefined || same(value, standard) ? undefined : value;
+  return sizes;
 }
 /** The board's standard sizes again; an end margin a file brought stays. */
 export const withStandardWagonSizes = (draft: MapData): MapData => applyWagonSizes(draft, { length: hasPanelProfile(draft) ? standardWagonLength(draft) : undefined });
-/** Whether the map is at its board's standard sizes. */
-export const atStandardWagonSizes = (data: MapData): boolean => JSON.stringify(wagonSizesToStore(data, storedWagonSizes(data))) === JSON.stringify(wagonSizesToStore(data, {}));
+/** Whether the map is at its board's standard sizes: no size of its own is written (a width written as 9 is its own: it does not follow the length). */
+export function atStandardWagonSizes(data: MapData): boolean {
+  const sizes = storedWagonSizes(data);
+  const lengthStandard = sizes.length === undefined ? standardWagonLength(data) === realWagon.length : sizes.length === standardWagonLength(data);
+  return lengthStandard && sizes.width === undefined && sizes.gap === undefined && sizes.laneGap === undefined;
+}
 
 /** The boards Settings offers first. The small ones set the whole profile and which way the board stands, as measured on the real boards (2026-10-11):
  *  New York stands on 280 × 428 mm; Amsterdam, and London which has the same board, lie on 428 × 330 mm; the wagons are 24 mm on all three. */

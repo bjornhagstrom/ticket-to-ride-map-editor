@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
-import { DEFAULT_PLAYERS, PANEL_MM, applyWagonSizes, atStandardWagonSizes, storedWagonSizes, wagonSizesToStore, withStandardWagonSizes, laneGapMmOf, wagonOf, type WagonSizes, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
+import { DEFAULT_PLAYERS, PANEL_MM, applyWagonSizes, atStandardWagonSizes, storedWagonSizes, withWagonSize, withStandardWagonSizes, laneGapMmOf, wagonOf, type WagonSizes, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
 
 export type StyleKind = "map" | "ticket" | "stop" | "route" | "defaults";
 export type StyleTarget = { kind: StyleKind; id?: string };
@@ -134,8 +134,6 @@ const WAGON_KEYS: (keyof WagonSizes)[] = ["length", "width", "gap", "laneGap"];
 const round1 = (value: number) => Math.round(value * 10) / 10;
 // The sizes in use, as the fields show them (to a tenth of a millimetre).
 const effectiveSizes = (data: MapData): Required<WagonSizes> => { const w = wagonOf(data); return { length: round1(w.length), width: round1(w.width), gap: round1(w.gap), laneGap: round1(laneGapMmOf(data)) }; };
-// The same sizes, a field left empty counting as the size in use.
-const sameEffective = (a: WagonSizes, b: Required<WagonSizes>) => WAGON_KEYS.every((key) => a[key] === undefined || Math.abs((a[key] as number) - b[key]) < 0.05);
 const fieldsOf = (sizes: Required<WagonSizes>): WagonFields => ({ length: String(sizes.length), width: String(sizes.width), gap: String(sizes.gap), laneGap: String(sizes.laneGap) });
 const sizesOfFields = (fields: WagonFields): WagonSizes => Object.fromEntries(WAGON_KEYS.map((key) => [key, fields[key].trim() === "" ? undefined : Number(fields[key])])) as WagonSizes;
 const WAGON_RANGES: Record<keyof WagonSizes, [number, number]> = { length: [5, 60], width: [2, 30], gap: [0, 30], laneGap: [0, 30] };
@@ -145,32 +143,33 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   const effective = effectiveSizes(data);
   const effectiveKey = JSON.stringify(effective);
   const [fields, setFields] = useState<WagonFields>(fieldsOf(effective));
+  const [left, setLeft] = useState<(keyof WagonSizes)[]>([]);
   const [seenKey, setSeenKey] = useState(effectiveKey);
   if (seenKey !== effectiveKey) {
-    // The map changed: the fields show it, unless they already say it (never while a person is typing what is already held).
+    // The map changed (a field left, Undo, another board, a file): the fields show it.
     setSeenKey(effectiveKey);
-    if (!sameEffective(sizesOfFields(fields), effective)) setFields(fieldsOf(effective));
+    setFields(fieldsOf(effective));
+    setLeft([]);
   }
-  const asked = sizesOfFields(fields);
-  const out = WAGON_KEYS.filter((key) => { const value = asked[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); });
+  const typed = sizesOfFields(fields);
+  const outOfRange = (key: keyof WagonSizes) => { const value = typed[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); };
+  // A size is said to be wrong once its field is left, not while it is being typed.
+  const out = WAGON_KEYS.filter((key) => left.includes(key) && outOfRange(key));
   // What is wrong, and what the map keeps meanwhile, so a number out of range beside the line about the sizes is not read as the size in use.
   const first = out[0];
   const problem = !first ? "" : `${first === "length" ? "A wagon space is 5 to 60 mm long" : first === "width" ? "A wagon space is 2 to 30 mm wide" : "A gap is 0 to 30 mm"}; the map keeps ${effective[first]} mm.`;
   const standardNow = atStandardWagonSizes(data);
-  const edit = (key: keyof WagonSizes, text: string) => {
-    const next = { ...fields, [key]: text };
-    setFields(next);
-    const typed = sizesOfFields(next);
-    const bad = WAGON_KEYS.some((k) => { const value = typed[k]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[k][0] && value <= WAGON_RANGES[k][1]); });
-    // Only the size typed in changes; the others stay exactly as the map holds them (not as the fields round them), and one at the standard keeps following
-    // the length. Written only when what would be stored differs from what is (a field emptied is the standard for that size).
-    const now = storedWagonSizes(data);
-    const asked = { ...now, [key]: typed[key] };
-    if (!bad && JSON.stringify(wagonSizesToStore(data, asked)) !== JSON.stringify(wagonSizesToStore(data, now))) change((draft) => applyWagonSizes(draft, wagonSizesToStore(draft, asked)));
+  const edit = (key: keyof WagonSizes, text: string) => { setFields({ ...fields, [key]: text }); setLeft(left.filter((k) => k !== key)); };
+  // A size is written when its field is left or Enter is pressed (Codex's review of 1.8.1): one step of Undo, and nothing half typed reaches the map. Only
+  // that size changes; an empty field is the standard for it.
+  const commit = (key: keyof WagonSizes) => {
+    if (outOfRange(key)) { if (!left.includes(key)) setLeft([...left, key]); return; }
+    const value = typed[key];
+    const next = withWagonSize(data, key, value);
+    if (JSON.stringify(next) !== JSON.stringify(storedWagonSizes(data))) change((draft) => applyWagonSizes(draft, withWagonSize(draft, key, value)));
+    else setFields({ ...fields, [key]: fieldsOf(effective)[key] });
   };
-  // A field left empty shows the size in use again: the standard, once the map has been told.
-  const leave = () => setFields(fieldsOf(effectiveSizes(data)));
-  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" value={fields[key]} aria-invalid={out.includes(key) || undefined} aria-describedby={out.includes(key) ? "wagon-sizes-problem" : "wagon-sizes-status"} onChange={(event) => edit(key, event.target.value)} onBlur={() => { if (fields[key].trim() === "") leave(); }} /></div>;
+  const field = (key: keyof WagonSizes, id: string, label: string) => <div><Label htmlFor={id}>{label}</Label><Input id={id} type="number" inputMode="decimal" min={WAGON_RANGES[key][0]} max={WAGON_RANGES[key][1]} step="any" value={fields[key]} aria-invalid={out.includes(key) || undefined} aria-describedby={out.includes(key) ? "wagon-sizes-problem" : "wagon-sizes-status"} onChange={(event) => edit(key, event.target.value)} onBlur={() => commit(key)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(key); } }} /></div>;
   return <fieldset className="wagon-sizes"><legend>Wagon spaces, in millimetres</legend>
     <div className="settings-pair wagon-sizes-fields">
       {field("length", "settings-wagon-length", "Length")}

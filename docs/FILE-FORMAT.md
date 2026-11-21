@@ -310,9 +310,9 @@ sets the length, the width and the gap of a space, and the gap between the two l
 - `laneGapMm`: the room between the two lanes of a double route, edge to edge, 0 to 30 mm, at the top of the map beside `endGapMm`. Absent: 2.5, with
   3 mm more for lanes of a wagon style of their own, as before. The lanes sit the width of a space plus this apart, middle to middle.
 
-Settings shows the sizes in use as values (since 1.8.1); typing in one field changes that size alone and leaves the others exactly as stored; a size
-equal to the board's standard (a small board's own wagon, 20 mm on standard panels and on panels of one's own, the width and gap in proportion to the
-length, 2.5 mm between lanes) is not written, so a map at the standard sizes (Use the
+Settings shows the sizes in use as values (since 1.8.1); a size is written when its field is left, that size alone, and the others stay exactly as stored;
+the size set is compared with the board's standard at the tenth the field shows, and one equal to the board's standard (a small board's own wagon, 20 mm on standard panels and on panels of one's own, the width and gap in proportion to the
+length, 2.5 mm between lanes) is not written (on a board with a panel profile the length always is, since it is part of the profile), so a map at the standard sizes (Use the
 standard) writes neither and is the file it always was, with one exception: an end margin (`wagonMm.endMargin`), which the form does not show, stays, so a file that brought one keeps `{ "length": 20, "endMargin": … }`. Older builds: 1.7.x draws `wagonMm` without a panel as written (it has read
 the field since 1.7.0), but drops it when the map's board is changed there, and its Custom size offers that wagon under Real sizes, where applying it
 makes the map a custom board; 1.6.0 and earlier keep it as an unknown name; 0.4.1 to 1.4.0 lose an unknown name when the map they keep in the browser is read again after a
