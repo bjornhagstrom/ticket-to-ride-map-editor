@@ -98,11 +98,39 @@ const get = (port, urlPath) => new Promise((resolve, reject) => http.get({ host:
   check("a new minor or major version is not small", !plan(["docs/TESTING.md"], { versionNow: "1.9.0" }).small && !plan(["docs/TESTING.md"], { versionNow: "2.0.0" }).small && plan(["docs/TESTING.md"], { versionNow: "1.8.1" }).small);
   check("a change to the suite's own helpers (its first 130 lines) is not small", !plan(["tests/regression.cjs"], { regressionLines: [95] }).small);
   check("a file under app/ that the table does not know is not small: everything runs rather than a guess", !plan(["app/new-thing.tsx"]).small && /app\/new-thing\.tsx/.test(plan(["app/new-thing.tsx"]).why.join(" ")));
-  const appFiles = [];
-  const walkApp = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walkApp(p); else appFiles.push(path.relative(path.join(__dirname, ".."), p).split(path.sep).join("/")); } };
-  for (const dir of ["app", "components"]) walkApp(path.join(__dirname, "..", dir));
+  // The files git tracks, not whatever is on disk (a Finder .DS_Store is not the editor's).
+  const appFiles = require("child_process").spawnSync("git", ["ls-files", "app", "components", "lib", "vendor", "public"], { cwd: path.join(__dirname, ".."), encoding: "utf8" }).stdout.split("\n").filter(Boolean);
   const unknown = appFiles.filter((f) => !lib.patchKnows(f));
   check("every file under app/ and components/ is in the patch table (or named as one that makes a change large)", unknown.length === 0, unknown.join(", "));
+  // A patch release bumps package.json and its lock; nothing else changed in them is no change to the build (opus's review: it refused every patch).
+  const release = ["app/map-styles.tsx", "app/version.ts", "package.json", "package-lock.json", "CHANGELOG.md"];
+  check("a patch release whose package files change in the version alone is small", plan(release, { versionOnlyPackage: true }).small, JSON.stringify(plan(release, { versionOnlyPackage: true }).why));
+  check("but not when anything else in them changed", !plan(release, { versionOnlyPackage: false }).small);
+  check("a file outside app/ that the table does not know (lib/, vendor/ are rows; a new one at the top is not) is not small", plan(["vendor/x.css"]).small && plan(["lib/utils.ts"]).small && !plan(["something.js"]).small);
+  check("a change at the end of the suite (its summary, read by the runners) is not small", !plan(["tests/regression.cjs"], { regressionLines: [6950], sectionLines: [[6868, 88]], harnessFrom: 6940 }).small);
+  // What git says, tried against a repository made here.
+  const { spawnSync } = require("child_process");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-patch-git-"));
+  const g = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); };
+  g("init", "-q"); g("config", "user.email", "t@example.invalid"); g("config", "user.name", "t");
+  write("package.json", JSON.stringify({ name: "x", version: "1.0.0" }, null, 1)); write("package-lock.json", JSON.stringify({ name: "x", version: "1.0.0", packages: { "": { version: "1.0.0" } } }, null, 1));
+  write("app/map-storage.ts", "a\nb\nc\n"); write("tests/regression.cjs", "1\n2\n3\n4\n5\n"); g("add", "-A"); g("commit", "-qm", "base");
+  const base = g("rev-parse", "HEAD").stdout.trim();
+  write("package.json", JSON.stringify({ name: "x", version: "1.0.1" }, null, 1)); write("package-lock.json", JSON.stringify({ name: "x", version: "1.0.1", packages: { "": { version: "1.0.1" } } }, null, 1));
+  let seen = lib.gitChanges(repo, base);
+  check("git: a bump of the version alone in package.json and its lock is told apart", seen && seen.versionOnlyPackage && seen.versionBase === "1.0.0", JSON.stringify(seen));
+  write("package.json", JSON.stringify({ name: "x", version: "1.0.1", dependencies: { y: "1" } }, null, 1));
+  check("git: and a dependency added beside it is not", lib.gitChanges(repo, base).versionOnlyPackage === false);
+  fs.mkdirSync(path.join(repo, "lib")); g("mv", "app/map-storage.ts", "lib/storage.ts"); write("lib/storage.ts", "a\nb\nc\nd\n"); g("add", "-A"); g("commit", "-qm", "move");
+  seen = lib.gitChanges(repo, base);
+  check("git: a file moved and changed keeps its old path in the list, so moving map-storage.ts cannot hide it", seen.files.includes("app/map-storage.ts") && seen.files.includes("lib/storage.ts"), JSON.stringify(seen.files));
+  write("tests/regression.cjs", "1\n2\n4\n5\n"); write("new.txt", "x");
+  seen = lib.gitChanges(repo, base);
+  check("git: a line deleted from the suite counts where it was, and a file not yet added is in the list", seen.regressionLines.length > 0 && seen.regressionLines.every((n) => n >= 1 && n <= 4) && seen.files.includes("new.txt"), JSON.stringify([seen.regressionLines, seen.files]));
+  check("git: a base commit that is not in the repository is said, not read as nothing changed", lib.gitChanges(repo, "0123456789abcdef0123456789abcdef01234567") === null);
+  check("git: the commit a run tested is recorded only with nothing uncommitted", lib.cleanHead(repo) === null && (g("add", "-A"), g("commit", "-qm", "c"), lib.cleanHead(repo) === g("rev-parse", "HEAD").stdout.trim()));
+  fs.rmSync(repo, { recursive: true, force: true });
   const allSections = new Set([...suite.matchAll(/sectionStart\((\d+)\)/g)].map((m) => Number(m[1])));
   const badSection = lib.PATCH_AREAS.flatMap((row) => row.sections).filter((n) => n !== 1 && !allSections.has(n));
   check("every section the table names is a section of the suite", badSection.length === 0, badSection.join(", "));

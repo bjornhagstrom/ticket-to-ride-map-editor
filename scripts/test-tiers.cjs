@@ -30,6 +30,7 @@ const fs = require("fs");
 const started = Date.now();
 const results = [];
 const left = [];
+let testedHead = null;
 const seconds = (t) => ((Date.now() - t) / 1000).toFixed(0);
 const record = (name, ok, t, note = "") => { results.push({ name, ok }); console.log(`${ok ? "ok  " : "FAIL"} ${name.padEnd(46)} ${seconds(t).padStart(4)} s${note ? `  ${note}` : ""}`); };
 
@@ -52,13 +53,15 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
     try { last = JSON.parse(fs.readFileSync(lastGreenFile, "utf8")); } catch { /* none yet */ }
     const days = last ? (Date.now() - Date.parse(last.date)) / 86400000 : Infinity;
     if (!last || !(days <= 7)) { console.log(`No green release tier in the last 7 days${last ? ` (the last was ${last.commit.slice(0, 7)}, ${last.date.slice(0, 10)})` : ""}: run npm run test:release.`); process.exit(1); }
-    const sh = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" }).stdout;
-    const files = [...new Set([...sh(["diff", "--name-only", last.commit]).split("\n"), ...sh(["ls-files", "--others", "--exclude-standard"]).split("\n")].filter(Boolean))];
-    const versionAt = (ref) => { try { return JSON.parse(sh(["show", `${ref}:package.json`])).version; } catch { return null; } };
+    const changes = lib.gitChanges(root, last.commit);
+    if (!changes) { console.log(`The last green release tier was on ${last.commit.slice(0, 7)}, which is not in this repository: run npm run test:release.`); process.exit(1); }
+    const { files, regressionLines, versionBase, versionOnlyPackage } = changes;
     const versionNow = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
-    const regressionLines = [...sh(["diff", "-U0", last.commit, "--", "tests/regression.cjs"]).matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)].flatMap((m) => { const start = Number(m[1]), count = m[2] === undefined ? 1 : Number(m[2]); return count ? Array.from({ length: count }, (_, i) => start + i) : [start]; });
-    const sectionLines = fs.readFileSync(path.join(root, "tests", "regression.cjs"), "utf8").split("\n").flatMap((line, i) => { const m = /sectionStart\((\d+)\)/.exec(line); return m ? [[i + 1, Number(m[1])]] : []; });
-    const plan = lib.patchPlan(files, { versionBase: versionAt(last.commit), versionNow, regressionLines, sectionLines });
+    const suiteLines = fs.readFileSync(path.join(root, "tests", "regression.cjs"), "utf8").split("\n");
+    const sectionLines = suiteLines.flatMap((line, i) => { const m = /sectionStart\((\d+)\)/.exec(line); return m ? [[i + 1, Number(m[1])]] : []; });
+    // The end of the suite (its summary and exit), which the runners read, is guarded like its first 130 lines.
+    const harnessFrom = suiteLines.findIndex((line) => /if \(sectionOpen\) sectionTimes\[sectionOpen\.n\]/.test(line)) + 1 || Infinity;
+    const plan = lib.patchPlan(files, { versionBase, versionNow, regressionLines, sectionLines, harnessFrom, versionOnlyPackage });
     console.log(`Changed since ${last.commit.slice(0, 7)} (the last green release tier, ${last.date.slice(0, 10)}): ${files.length ? files.join(", ") : "nothing"}`);
     if (!plan.small) { console.log(`\nNot a small change, so not the patch tier:\n${plan.why.map((w) => `  - ${w}`).join("\n")}\nRun npm run test:release.`); process.exit(1); }
     console.log(`WebKit runs sections ${lib.sectionsArg(plan.webkit)}; the dev server ${plan.dev ? "the chain and 33 (a .tsx changed)" : "nothing (no .tsx changed)"}.\n`);
@@ -126,6 +129,8 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
     } else left.push("the regression: the steps before it failed");
     left.push("WebKit and the waits as written (the release tier)", "the review (docs/REVIEW.md) for more than a small change: by hand");
   } else {
+    // The commit being tested, read now: only that commit can be recorded as the base for the patch tier (opus's review).
+    testedHead = lib.cleanHead(root);
     let t = Date.now();
     const unit = await run("npm", ["test"]);
     record("npm test (everything, the build included)", unit.code === 0, t);
@@ -181,10 +186,9 @@ const show = (out, lines = 25) => { const bad = out.split("\n").filter((l) => /â
   // A whole release tier that is green is what the patch tier measures from.
   const regressionSteps = results.filter((r) => r.name.startsWith("regression")).length;
   if (tier === "release" && !failed.length && regressionSteps >= 2) {
-    const commit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
-    const dirty = spawnSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root, encoding: "utf8" }).stdout.trim();
-    if (!dirty) { fs.writeFileSync(lastGreenFile, JSON.stringify({ commit, date: new Date().toISOString() })); console.log(`Recorded ${commit.slice(0, 7)} as the last green release tier (the patch tier measures from it).`); }
-    else console.log("Not recorded as the last green release tier: the working copy has changes that are not committed.");
+    const after = lib.cleanHead(root);
+    if (testedHead && after === testedHead) { fs.writeFileSync(lastGreenFile, JSON.stringify({ commit: testedHead, date: new Date().toISOString() })); console.log(`Recorded ${testedHead.slice(0, 7)} as the last green release tier (the patch tier measures from it).`); }
+    else console.log("Not recorded as the last green release tier: the working copy had changes not committed, or a commit was made while it ran.");
   }
   console.log(`\n${tier[0].toUpperCase()}${tier.slice(1)} tier: ${failed.length ? `NOT green, ${failed.length} of ${results.length} steps failed (${failed.map((r) => r.name).join("; ")})` : `green, ${results.length} steps`} in ${seconds(started)} s.`);
   console.log(`Not run: ${left.join("; ")}.`);

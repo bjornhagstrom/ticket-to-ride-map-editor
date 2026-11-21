@@ -101,7 +101,7 @@ const DEV_SECTIONS = "1-34,37,51,59-62,66-70,77-84,86-88";
 const CHAIN = 1;
 const PATCH_AREAS = [
   { files: /^app\/map-editor\.tsx$/, sections: [CHAIN, 33, 37, 40, 42, 44, 47, 56, 59, 60, 66, 67, 68, 69, 70, 77, 78, 79, 80, 81, 82, 83, 86] },
-  { files: /^app\/(editor-additions|globals)\.css$/, sections: [CHAIN, 33, 47, 56, 66, 67, 69, 70, 84, 86] },
+  { files: /^app\/(editor-additions|globals)\.css$|^vendor\//, sections: [CHAIN, 33, 47, 56, 66, 67, 69, 70, 84, 86] },
   { files: /^app\/map-styles\.tsx$/, sections: [CHAIN, 33, 35, 48, 63, 64, 73, 75, 87] },
   { files: /^app\/(map-dialogs|deck-rules-panel|tension-slider|deck-compare|ticket-lengths)\.tsx$/, sections: [CHAIN, 33, 45, 49, 50, 51, 76, 85] },
   { files: /^app\/map-properties\.tsx$/, sections: [CHAIN, 52, 56, 59, 82] },
@@ -118,7 +118,7 @@ const PATCH_AREAS = [
   { files: /^app\/built-in-maps\.ts$/, sections: [CHAIN, 57, 71, 82] },
   { files: /^app\/map-facts\.tsx$/, sections: [CHAIN, 70, 85] },
   { files: /^app\/(layout|page)\.tsx$|^app\/[\w-]+\.(ico|png|svg)$/, sections: [CHAIN, 84] },
-  { files: /^components\//, sections: [CHAIN, 33, 84] },
+  { files: /^components\/|^lib\//, sections: [CHAIN, 33, 84] },
   { files: /^public\//, sections: [CHAIN, 55] },
 ];
 // Always in WebKit beside the table's sections: the golden drawing (a change anywhere can move a line), the columns, access and the figures said
@@ -128,25 +128,28 @@ const PATCH_CORE = [56, 71, 84, 85];
 // themselves. The release tier runs instead.
 const NOT_SMALL = [
   [/^app\/(map-storage|map-data|map-version|csv-import|csv-export)\.ts$/, "what the editor writes and reads"],
-  [/^(package(-lock)?\.json|next\.config\.ts|tsconfig\.json|eslint\.config\.\w+|postcss\.config\.\w+)$/, "the build"],
+  [/^(package(-lock)?\.json|next\.config\.ts|tsconfig\.json|eslint\.config\.\w+|postcss\.config\.\w+|components\.json|\.npmrc)$/, "the build"],
   [/^scripts\//, "the test tiers and scripts"],
 ];
 // Files that touch no section: documents, the notes, unit suites (they run in the quick tier anyway), the agent's files.
-const NO_SECTIONS = /^(docs\/|[^/]+\.md$|tests\/(?!regression\.cjs$)|LICENSE|\.gitignore$)/;
+const NO_SECTIONS = /^(docs\/|[^/]+\.md$|tests\/(?!regression\.cjs$)|LICENSE$|\.gitignore$)/;
 const patchKnows = (file) => NOT_SMALL.some(([pattern]) => pattern.test(file)) || PATCH_AREAS.some((row) => row.files.test(file));
 
 /** What the patch tier runs for these changed files, or why it will not: { small, why, webkit, dev }. `regressionLines` are the line numbers of
  *  tests/regression.cjs that changed, and `sectionLines` the [line, section] where each section starts, so a changed check runs its own section. */
-function patchPlan(files, { versionBase, versionNow, regressionLines = [], sectionLines = [] }) {
+function patchPlan(files, { versionBase, versionNow, regressionLines = [], sectionLines = [], harnessFrom = Infinity, versionOnlyPackage = false }) {
   const why = [];
   const minor = (v) => String(v || "").split(".").slice(0, 2).join(".");
   if (minor(versionBase) !== minor(versionNow)) why.push(`the version goes from ${versionBase} to ${versionNow}: a minor or major release takes the release tier`);
   for (const file of files) {
+    // A version bump changes package.json and package-lock.json; with nothing else changed in them they are no change to the build (opus's review).
+    if (versionOnlyPackage && /^package(-lock)?\.json$/.test(file)) continue;
     const large = NOT_SMALL.find(([pattern]) => pattern.test(file));
     if (large) why.push(`${file} is ${large[1]}`);
-    else if (/^(app|components|public)\//.test(file) && !PATCH_AREAS.some((row) => row.files.test(file))) why.push(`${file} is in no row of the patch table`);
+    else if (file !== "tests/regression.cjs" && !NO_SECTIONS.test(file) && !PATCH_AREAS.some((row) => row.files.test(file))) why.push(`${file} is in no row of the patch table`);
   }
   if (regressionLines.some((line) => line <= 130)) why.push("the regression suite's own helpers (its first 130 lines) changed");
+  if (regressionLines.some((line) => line >= harnessFrom)) why.push("the end of the regression suite (its summary, the lines the runners read) changed");
   const sections = new Set(PATCH_CORE);
   for (const file of files) for (const row of PATCH_AREAS) if (row.files.test(file)) row.sections.forEach((n) => sections.add(n));
   const starts = [...sectionLines].sort((a, b) => a[0] - b[0]);
@@ -157,4 +160,33 @@ function patchPlan(files, { versionBase, versionNow, regressionLines = [], secti
 // The WebKit sections as the parallel runner takes them (the chain as 1-34, since naming any of 1 to 32 or 34 runs it whole).
 const sectionsArg = (list) => list.map((n) => (n === CHAIN ? "1-34" : String(n))).join(",");
 
-module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES, DEV_SECTIONS, PATCH_AREAS, PATCH_CORE, patchPlan, patchKnows, sectionsArg };
+// What git says changed since the base, read without rename detection (a file moved keeps its old path in the list too, so moving map-storage.ts
+// cannot hide it), with files not yet added; null when the base commit is not in this repository.
+function gitChanges(root, base) {
+  const { spawnSync } = require("child_process");
+  const git = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  if (git(["cat-file", "-e", `${base}^{commit}`]).status !== 0) return null;
+  const files = [...new Set([...git(["diff", "--name-only", "--no-renames", base]).stdout.split("\n"), ...git(["ls-files", "--others", "--exclude-standard"]).stdout.split("\n")].filter(Boolean))];
+  // The lines of tests/regression.cjs that changed, on the side of the working copy: a deletion counts at the line it was removed before.
+  const hunks = git(["diff", "-U0", "--no-renames", base, "--", "tests/regression.cjs"]).stdout;
+  const regressionLines = [...hunks.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)].flatMap((m) => { const start = Number(m[1]), count = m[2] === undefined ? 1 : Number(m[2]); return count ? Array.from({ length: count }, (_, i) => start + i) : [Math.max(1, start)]; });
+  const read = (ref, file) => { const r = git(["show", `${ref}:${file}`]); return r.status === 0 ? r.stdout : null; };
+  const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  const versionBase = (json(read(base, "package.json")) || {}).version || null;
+  // package.json and its lock changed in nothing but the version.
+  const withoutVersion = (text) => { const o = json(text); if (!o) return null; delete o.version; if (o.packages && o.packages[""]) delete o.packages[""].version; return JSON.stringify(o); };
+  const fs = require("fs"), path = require("path");
+  const now = (file) => { try { return fs.readFileSync(path.join(root, file), "utf8"); } catch { return null; } };
+  const versionOnlyPackage = ["package.json", "package-lock.json"].every((file) => !files.includes(file) || (withoutVersion(read(base, file)) !== null && withoutVersion(read(base, file)) === withoutVersion(now(file))));
+  return { files, regressionLines, versionBase, versionOnlyPackage };
+}
+
+// The commit a whole green release tier tested: read before it runs, kept only if it is still the commit, with nothing uncommitted, when it ends.
+function cleanHead(root) {
+  const { spawnSync } = require("child_process");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  const dirty = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  return dirty ? null : head;
+}
+
+module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES, DEV_SECTIONS, PATCH_AREAS, PATCH_CORE, patchPlan, patchKnows, sectionsArg, gitChanges, cleanHead };

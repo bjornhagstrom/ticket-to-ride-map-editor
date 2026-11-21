@@ -78,8 +78,8 @@ the idea, not the contract.
 Each step stands on its own and can be stopped after any of them.
 
 1. **`npm run test:quick`. Built.** Runs `typecheck`, `lint` and the fast unit suites (everything
-   except `deck-tension`, `ticket-calibration` and `balance-official`), with the time of each: 19 s
-   in all. `--with-calibration` adds the three slow ones; `npm test` runs everything.
+   except `deck-tension`, `ticket-calibration` and `balance-official`), four at a time from one list (`scripts/suites.cjs`, which `npm test` runs too), with the time of each:
+   about 35 s in all. `--with-calibration` adds the three slow ones; `npm test` runs everything.
 2. **Pick sections. Built.** `TTR_ONLY=51,52 node tests/regression.cjs` (ranges too: `36-40`) runs
    only those sections: section 51 alone takes 8 s. Sections 35–56 run alone. Sections 1–34 are a chain
    and naming any of them runs all of them; the final line says the run was partial, so a partial run
@@ -105,9 +105,9 @@ Each step stands on its own and can be stopped after any of them.
    section 33 (about 82 s); splitting the chain at a point where it starts afresh would be the next gain.
 5. **One command for each tier. Built (2026-10-10).** `npm run test:quick`, `npm run test:merge`, `npm run test:release`,
    each printing what it ran, what it left out and why, and how long it took (`scripts/test-tiers.cjs`, helpers in
-   `scripts/tier-lib.cjs`, checked by `tests/tiers.cjs`). **`test:merge`** (128 s): the quick tier (the calibration suites
+   `scripts/tier-lib.cjs`, checked by `tests/tiers.cjs`). **`test:merge`** (about 180 s): the quick tier (the calibration suites
    too when the change touches the ticket suggester, the balance figures or `map-data.ts`, found with `git diff --name-only
-   main`), the build, and the whole regression in Chromium on that build with `--fast`. **`test:release`** (211 s):
+   main`), the build, and the whole regression in Chromium on that build with `--fast`. **`test:release`** (about 10 minutes, 11 with `--dev`):
    `npm test` (everything, the build included), a scan of `out/` for names from the private reference data (the public
    place names the notes carry on purpose are listed, any other name fails), and the whole regression on the production
    build with the waits as written in Chromium and in WebKit at the same time. It serves `out/` itself under `/ttr` on a free

@@ -4975,6 +4975,9 @@ const sectionStart = (n) => {
       const all = hostile(value);
       const fine = await tryOpen(all.map);
       check(`with every optional field set to ${label}, the map opens and everything on it opens`, fine, fine ? `${all.names.length} fields` : "");
+      // Nothing drawn at a size SVG refuses: a note 5 units wide once drew its text box at -15 (heard as a console error, 2026-11-21).
+      const negative = await hp.evaluate(() => [...document.querySelectorAll(".map-canvas [width], .map-canvas [height]")].filter((el) => Number(el.getAttribute("width")) < 0 || Number(el.getAttribute("height")) < 0).map((el) => `${el.tagName} ${el.getAttribute("width")}×${el.getAttribute("height")}`)).catch(() => []);
+      check(`and with them set to ${label}, nothing on the map is drawn at a negative width or height`, negative.length === 0, negative.slice(0, 3).join("; "));
       if (!fine) { for (const name of all.names) { const one = hostile(value, name); if (!(await tryOpen(one.map))) failedFields.push(`${name} = ${JSON.stringify(value)}`); } }
     }
     if (failedFields.length) check("and the fields that broke it, tried alone: none", false, failedFields.slice(0, 12).join("; "));

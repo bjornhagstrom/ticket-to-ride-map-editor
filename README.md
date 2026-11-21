@@ -242,8 +242,7 @@ the example map through route editing, real-size wagons, the balance, ticket and
 the ticket tools to the print dialog, including real PDFs printed with the browser's own margins. If it
 breaks off part way, it still lists the checks it made before stopping.
 
-`npm test` runs the typecheck, lint, the suggester, calibration, file-format, print-plan, markdown,
-release-notes, CSV export and import, and board checks, and the build. The suggester and calibration checks measure the ticket suggester against official maps, which
+`npm test` runs the typecheck, lint, every unit suite (the list is `scripts/suites.cjs`, four at a time) and the build. The suggester and calibration checks measure the ticket suggester against official maps, which
 are private and live in their own repository beside this one, `../ttr-reference-data` (or wherever
 `TTR_REFERENCE_DATA` points). Without it those two say so and are skipped; everything else, and the
 editor itself, needs none of that data. `npm run test:synthetic` runs the suggester on small invented
