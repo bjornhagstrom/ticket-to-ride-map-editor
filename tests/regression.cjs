@@ -88,9 +88,17 @@ const sectionStart = (n) => {
 (async () => {
   // TTR_BROWSER=webkit runs the same suite in Safari's engine (AGENTS.md: before every deploy).
   const browser = await (webkitRun ? require("playwright").webkit : firefoxRun ? require("playwright").firefox : chromium).launch();
-  const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) errors.push(m.text()); });
+  // Every page of every context is heard for console errors, not only the first (the test analysis of 2026-11-21: 2 of 92 pages were): React's warnings
+  // about keys and hydration, which the dev-server run is for, come as console errors. Each is kept with the section it came in.
+  const consoleErrors = [];
+  const realNewContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await realNewContext(options);
+    context.on("page", (p) => p.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) consoleErrors.push({ section: sectionOpen ? sectionOpen.n : 0, text: m.text().slice(0, 300) }); }));
+    return context;
+  };
+  const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
 
   // One place to scale every fixed wait: the page class's own waitForTimeout.
@@ -1912,7 +1920,6 @@ const sectionStart = (n) => {
   if (wants(33)) {
   sectionStart(33);
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
-  page.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(BASE, { waitUntil: "networkidle" });
   // It starts from an empty map, as the chain leaves it: 33b loads the example from Getting started, which only goes
@@ -6937,6 +6944,9 @@ const sectionStart = (n) => {
   console.log(`\n${ok.length} passed, ${bad.length} failed`);
   if (only) console.log(`PARTIAL RUN (TTR_ONLY=${process.env.TTR_ONLY}): ${runChain ? "sections 1 to 34 as a chain, " : ""}sections ${[...only].filter((n) => n >= 35).sort((a, b) => a - b).join(", ") || "none beyond the chain"}. Not the whole suite.`);
   console.log("CONSOLE ERRORS:", errors.length ? JSON.stringify(errors.slice(0, 5)) : "none");
+  const bySection = {};
+  for (const e of consoleErrors) (bySection[e.section] ||= []).push(e.text);
+  console.log(`CONSOLE ERRORS BY SECTION: ${consoleErrors.length ? JSON.stringify(Object.fromEntries(Object.entries(bySection).map(([n, list]) => [n, [list.length, ...new Set(list)].slice(0, 4)]))) : "none"}`);
   await browser.close();
   process.exit(bad.length ? 1 : 0);
 })().catch((e) => {

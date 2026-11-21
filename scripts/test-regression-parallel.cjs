@@ -73,7 +73,10 @@ const runJob = (job) => new Promise((resolve) => {
   child.on("close", (code) => {
     const passed = Number((/(\d+) passed, (\d+) failed/.exec(out) || [])[1] || 0);
     const failed = Number((/(\d+) passed, (\d+) failed/.exec(out) || [])[2] || 0);
-    const console_ = (/CONSOLE ERRORS: (.*)/.exec(out) || [])[1] || "(no summary)";
+    // The first page's errors, and since 2026-11-21 those of every page, by section (tests/regression.cjs hears them all).
+    const consoleFirst = (/CONSOLE ERRORS: (.*)/.exec(out) || [])[1] || "(no summary)";
+    const consoleAll = (/CONSOLE ERRORS BY SECTION: (.*)/.exec(out) || [])[1] || "none";
+    const console_ = consoleFirst === "none" && consoleAll === "none" ? "none" : `${consoleFirst === "none" ? "" : consoleFirst + " "}${consoleAll === "none" ? "" : `by section ${consoleAll}`}`.trim();
     const harness = /HARNESS FAILED.*/.exec(out);
     let sectionTimes = {};
     try { sectionTimes = JSON.parse(fs.readFileSync(times, "utf8")); fs.rmSync(times); } catch { /* the job broke off before writing */ }

@@ -65,6 +65,14 @@ const get = (port, urlPath) => new Promise((resolve, reject) => http.get({ host:
   check("a change to the suggester or the balance figures asks for the calibration suites", lib.needsCalibration(["app/ticket-suggester.ts"]) && lib.needsCalibration(["app/map-analysis.ts", "README.md"]) && lib.needsCalibration(["app/ticket-valuation.ts"]));
   check("a change to something else does not", !lib.needsCalibration(["app/map-styles.tsx", "docs/TESTING.md", "tests/regression.cjs"]) && !lib.needsCalibration([]));
 
+  // ------------------------------------------------------------ the section times the parallel runner shares jobs out by
+  // A section with no measured time is guessed, and the guess for 86 made its job run about 40 s longer than the rest (the test analysis of 2026-11-21).
+  const suite = fs.readFileSync(path.join(__dirname, "regression.cjs"), "utf8");
+  const sections = [...new Set([...suite.matchAll(/sectionStart\((\d+)\)/g)].map((m) => Number(m[1])))];
+  const timed = JSON.parse(fs.readFileSync(path.join(__dirname, "section-times.json"), "utf8")).sections;
+  const untimed = sections.filter((n) => !(String(n) in timed));
+  check("every section of the regression suite has a measured time in tests/section-times.json", untimed.length === 0, untimed.length ? `none for ${untimed.join(", ")}: npm run test:regression:parallel -- --fast --record` : "");
+
   for (const line of ok) console.log(`  ok    ${line}`);
   for (const line of bad) console.log(`  FAIL  ${line}`);
   console.log(`\n${ok.length} passed, ${bad.length} failed`);

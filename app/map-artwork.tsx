@@ -161,7 +161,7 @@ export function NoteBoxObject({ note, height, selected, print, tool, onSelect, o
   const collapsedHeight = note.collapsed ? 26 : note.height;
   return <g className={cn("note-box", note.kind === "playtest" && "playtest", selected && "selected", note.locked && "locked")} transform={`translate(${note.x},${note.y})`} onPointerDown={!print && tool === "select" ? (event) => { event.stopPropagation(); onSelect?.(note.id); if (!note.locked) { const svg = event.currentTarget.ownerSVGElement; if (svg) onMove?.(note.id, canvasPoint(svg, event.clientX, event.clientY, height)); } } : undefined}>
     <rect className="note-box-bg" width={note.width} height={collapsedHeight} rx="8" />
-    <foreignObject x="0" y="0" width={note.width - 20} height={collapsedHeight}><div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={cn("note-box-text", note.collapsed && "one-line")}>{note.kind === "playtest"
+    <foreignObject x="0" y="0" width={Math.max(0, note.width - 20)} height={collapsedHeight}><div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} className={cn("note-box-text", note.collapsed && "one-line")}>{note.kind === "playtest"
       // Drawn by the editor: the version, a line to write the date played on, and where the players go.
       ? <><strong className="playtest-version">{versionLine}</strong><span className="playtest-line">Played:<i /></span><span className="playtest-back">Players: write their names on the back</span></>
       : note.text}</div></foreignObject>
