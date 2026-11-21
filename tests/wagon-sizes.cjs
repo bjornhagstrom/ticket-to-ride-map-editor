@@ -52,6 +52,27 @@ const smallThin = set(small, { length: 24, width: 8 });
 check("on a small board the length and the end margin it has are kept, and the width is the one given", smallThin.wagonMm.length === 24 && smallThin.wagonMm.width === 8, JSON.stringify(smallThin.wagonMm));
 const withMargin = set({ ...fresh(), wagonMm: { length: 24, endMargin: 18 } }, { length: 24, width: 8 });
 check("an end margin from a file is not lost when the width is set", withMargin.wagonMm.endMargin === 18, JSON.stringify(withMargin.wagonMm));
+// ---------------------------------------------------------------- what Settings writes since 1.8.1 (the fields hold the sizes in use)
+const store = (map, asked) => data.applyWagonSizes(clone(map), data.wagonSizesToStore(map, asked));
+check("the standard sizes typed back write nothing: the file it always was", (() => { const m = store(fresh(), { length: 20, width: 9, gap: 5.5, laneGap: 2.5 }); return m.wagonMm === undefined && m.laneGapMm === undefined; })());
+const exact = { ...fresh(), wagonMm: { length: 20, width: 8.25 } };
+const gapOnly = store(exact, { ...data.storedWagonSizes(exact), gap: 3 });
+check("a width a file brought with two decimals stays exact when only the gap is typed (fable's review of 1.8.1)", gapOnly.wagonMm.width === 8.25 && gapOnly.wagonMm.gap === 3, JSON.stringify(gapOnly.wagonMm));
+const longer = store(fresh(), { ...data.storedWagonSizes(fresh()), length: 25 });
+check("a longer length on the standard board leaves the width and gap at the standard, so they follow it", JSON.stringify(longer.wagonMm) === JSON.stringify({ length: 25 }) && Math.abs(data.wagonOf(longer).width - 11.25) < 1e-9, JSON.stringify(longer.wagonMm));
+const ny = storage.applyBoardPreset(fresh(), "small-new-york");
+check("on New York the standard is its own 24 mm wagon, width 10.8 and gap 6.6 in proportion", data.standardWagonLength(ny) === 24 && data.atStandardWagonSizes(ny));
+const nyTyped = store(ny, { ...data.storedWagonSizes(ny), width: 10.8 });
+check("typing New York's own 10.8 in Width writes nothing but its 24 mm length", JSON.stringify(nyTyped.wagonMm) === JSON.stringify({ length: 24 }), JSON.stringify(nyTyped.wagonMm));
+const nyOwn = store(ny, { ...data.storedWagonSizes(ny), width: 8 });
+check("and 8 is New York's own: written, and the map is no longer at the standard", nyOwn.wagonMm.width === 8 && !data.atStandardWagonSizes(nyOwn));
+const nyBack = data.withStandardWagonSizes(clone(nyOwn));
+check("Use the standard on New York keeps its 24 mm length and takes the width away", JSON.stringify(nyBack.wagonMm) === JSON.stringify({ length: 24 }) && data.atStandardWagonSizes(nyBack), JSON.stringify(nyBack.wagonMm));
+const margin = data.withStandardWagonSizes({ ...fresh(), wagonMm: { length: 20, width: 6, endMargin: 12 }, laneGapMm: 1 });
+check("Use the standard keeps an end margin a file brought, and takes the width and lane gap away", JSON.stringify(margin.wagonMm) === JSON.stringify({ length: 20, endMargin: 12 }) && margin.laneGapMm === undefined, JSON.stringify([margin.wagonMm, margin.laneGapMm]));
+const customBoard = storage.applyBoard(fresh(), { format: "board-2x2", profile: { panelMm: { width: 200, height: 150 }, wagonMm: { length: 30 } } });
+check("on a board of panels of one's own the standard is 20 mm: a length of 30 is the map's own, and Use the standard brings 20", data.standardWagonLength(customBoard) === 20 && !data.atStandardWagonSizes(customBoard) && data.wagonOf(data.withStandardWagonSizes(clone(customBoard))).length === 20, JSON.stringify(customBoard.wagonMm));
+check("the preset of a small board is found by its format and panel, and none for a standard board", data.boardPresetOf(ny)?.id === "small-new-york" && data.boardPresetOf(fresh()) === undefined);
 check("a value out of range is not stored (the field says so; nothing changes)", set(fresh(), { width: 99 }).wagonMm === undefined && set(fresh(), { laneGap: -2 }).laneGapMm === undefined && set(fresh(), { length: 2 }).wagonMm === undefined);
 
 // ---------------------------------------------------------------- what a change of board does with them

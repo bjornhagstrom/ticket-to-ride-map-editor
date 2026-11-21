@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
-import { DEFAULT_PLAYERS, PANEL_MM, applyWagonSizes, laneGapMmOf, realWagon, wagonOf, type WagonSizes, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
+import { DEFAULT_PLAYERS, PANEL_MM, applyWagonSizes, atStandardWagonSizes, storedWagonSizes, wagonSizesToStore, withStandardWagonSizes, laneGapMmOf, wagonOf, type WagonSizes, BOARD_PRESETS, hasPanelProfile, boardDefinition, LANES_OPEN_FROM, LANES_OPEN_FROM_RANGE, laneRuleOpeningFrom, lanesOpenFrom, DEFAULT_TICKET_BANDS, DEFAULT_TICKET_MIX, TICKET_MIX_PRESETS, colorLabels, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, type MapData, formatId, PRESET_FORMATS, MAX_PANELS, routeColors, stopSizeMeta, type RouteTypeStyle, type StopTypeStyle, type WagonShape, wagonShapeMetaOf, wagonShapeMeta } from "./map-data";
 
 export type StyleKind = "map" | "ticket" | "stop" | "route" | "defaults";
 export type StyleTarget = { kind: StyleKind; id?: string };
@@ -136,26 +136,6 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 const effectiveSizes = (data: MapData): Required<WagonSizes> => { const w = wagonOf(data); return { length: round1(w.length), width: round1(w.width), gap: round1(w.gap), laneGap: round1(laneGapMmOf(data)) }; };
 // The same sizes, a field left empty counting as the size in use.
 const sameEffective = (a: WagonSizes, b: Required<WagonSizes>) => WAGON_KEYS.every((key) => a[key] === undefined || Math.abs((a[key] as number) - b[key]) < 0.05);
-// The board's own wagon length: a small board's, kept in its profile; on standard panels, or a profile of no known board, the one the map has there, else 20.
-const standardLength = (data: MapData): number => {
-  if (!hasPanelProfile(data)) return realWagon.length;
-  const preset = BOARD_PRESETS.find((item) => item.profile && item.format === data.format && item.profile.panelMm.width === data.panelMm?.width && item.profile.panelMm.height === data.panelMm?.height);
-  return preset?.profile?.wagonMm.length ?? wagonOf(data).length;
-};
-// What is written for the sizes asked: a size equal to the standard is left out (a length on a small board is part of its profile and always written).
-const storedFor = (data: MapData, asked: WagonSizes): WagonSizes => {
-  const length = asked.length ?? (hasPanelProfile(data) ? standardLength(data) : undefined);
-  const base = length ?? realWagon.length, k = base / realWagon.length;
-  const own = (value: number | undefined, standard: number) => (value === undefined || Math.abs(value - round1(standard)) < 0.05 ? undefined : value);
-  return {
-    length: !hasPanelProfile(data) && length !== undefined && Math.abs(length - realWagon.length) < 0.05 ? undefined : length,
-    width: own(asked.width, realWagon.width * k),
-    gap: own(asked.gap, realWagon.gap * k),
-    laneGap: own(asked.laneGap, laneGapMmOf({})),
-  };
-};
-// The board's standard sizes: its own wagon length, the width and gap in proportion, the standard gap between lanes; an end margin a file brought stays.
-const withStandardSizes = (draft: MapData): MapData => applyWagonSizes(draft, { length: hasPanelProfile(draft) ? standardLength(draft) : undefined });
 const fieldsOf = (sizes: Required<WagonSizes>): WagonFields => ({ length: String(sizes.length), width: String(sizes.width), gap: String(sizes.gap), laneGap: String(sizes.laneGap) });
 const sizesOfFields = (fields: WagonFields): WagonSizes => Object.fromEntries(WAGON_KEYS.map((key) => [key, fields[key].trim() === "" ? undefined : Number(fields[key])])) as WagonSizes;
 const WAGON_RANGES: Record<keyof WagonSizes, [number, number]> = { length: [5, 60], width: [2, 30], gap: [0, 30], laneGap: [0, 30] };
@@ -174,14 +154,17 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   const asked = sizesOfFields(fields);
   const out = WAGON_KEYS.filter((key) => { const value = asked[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); });
   const problem = out.includes("length") ? "A wagon space is 5 to 60 mm long." : out.includes("width") ? "A wagon space is 2 to 30 mm wide." : out.length ? "A gap is 0 to 30 mm." : "";
-  const standardNow = sameEffective(effective, effectiveSizes(withStandardSizes(structuredClone(data))));
+  const standardNow = atStandardWagonSizes(data);
   const edit = (key: keyof WagonSizes, text: string) => {
     const next = { ...fields, [key]: text };
     setFields(next);
-    const sizes = sizesOfFields(next);
-    const bad = WAGON_KEYS.some((k) => { const value = sizes[k]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[k][0] && value <= WAGON_RANGES[k][1]); });
-    // Written only when what would be stored differs from what is (a field emptied is the standard for that size).
-    if (!bad && JSON.stringify(storedFor(data, sizes)) !== JSON.stringify(storedFor(data, effective))) change((draft) => applyWagonSizes(draft, storedFor(draft, sizes)));
+    const typed = sizesOfFields(next);
+    const bad = WAGON_KEYS.some((k) => { const value = typed[k]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[k][0] && value <= WAGON_RANGES[k][1]); });
+    // Only the size typed in changes; the others stay exactly as the map holds them (not as the fields round them), and one at the standard keeps following
+    // the length. Written only when what would be stored differs from what is (a field emptied is the standard for that size).
+    const now = storedWagonSizes(data);
+    const asked = { ...now, [key]: typed[key] };
+    if (!bad && JSON.stringify(wagonSizesToStore(data, asked)) !== JSON.stringify(wagonSizesToStore(data, now))) change((draft) => applyWagonSizes(draft, wagonSizesToStore(draft, asked)));
   };
   // A field left empty shows the size in use again: the standard, once the map has been told.
   const leave = () => setFields(fieldsOf(effectiveSizes(data)));
@@ -196,7 +179,7 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
     {problem && <p id="wagon-sizes-problem" className="helper helper-warning wagon-sizes-problem" role="status">{problem}</p>}
     <div className="wagon-sizes-standard">
       <p id="wagon-sizes-status" className="helper" role="status">{standardNow ? "These are the standard sizes for this board." : "These are the map\u2019s own sizes."}</p>
-      <Button type="button" variant="outline" size="sm" disabled={standardNow} onClick={() => { change((draft) => withStandardSizes(draft)); }}>Use the standard</Button>
+      <Button type="button" variant="outline" size="sm" disabled={standardNow} onClick={() => { change((draft) => withStandardWagonSizes(draft)); }}>Use the standard</Button>
     </div>
     <p className="helper">The wagon spaces as they are drawn and printed: type over a size to change it. A size equal to the board&apos;s standard follows the board (20 × 9 mm with 5.5 mm between spaces on standard panels, larger on a small board&apos;s), and 2.5 mm between the two lanes of a double route (3 mm more when they have a wagon style of their own). The length and the gap between spaces also decide how many spaces a new route gets and what Map balance calls short or long; the lanes of a double route follow the width.</p>
   </fieldset>;

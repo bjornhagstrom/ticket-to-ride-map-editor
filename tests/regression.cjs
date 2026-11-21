@@ -6790,6 +6790,10 @@ const sectionStart = (n) => {
     const s2 = await slot(), st2 = await stored();
     check("Use the standard: the standard spaces again, nothing of them left in the map, and the fields say 20, 9, 5.5 and 2.5", Math.abs(s2.width * mmPerUnit - 9) < 0.2 && st2.wagonMm === undefined && st2.laneGapMm === undefined && JSON.stringify(await Promise.all(ids.map((id) => ws.locator(id).inputValue()))) === JSON.stringify(["20", "9", "5.5", "2.5"]), JSON.stringify(st2));
     check("and the lanes are 11.5 mm apart again", Math.abs((await laneApart()) * mmPerUnit - 11.5) < 0.4);
+    // A size of one's own emptied and left: the standard for it again, in the field and in the map (fable's review of 1.8.1).
+    await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    await ws.locator("#settings-wagon-width").fill(""); await ws.locator("#settings-wagon-width").blur(); await settle();
+    check("a width of one's own emptied and left goes back to the standard 9, and nothing of it stays in the map", (await ws.locator("#settings-wagon-width").inputValue()) === "9" && (await stored()).wagonMm === undefined, `${await ws.locator("#settings-wagon-width").inputValue()} ${JSON.stringify(await stored())}`);
     await ws.context().close();
   }
 
