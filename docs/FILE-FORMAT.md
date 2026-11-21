@@ -310,8 +310,8 @@ sets the length, the width and the gap of a space, and the gap between the two l
 - `laneGapMm`: the room between the two lanes of a double route, edge to edge, 0 to 30 mm, at the top of the map beside `endGapMm`. Absent: 2.5, with
   3 mm more for lanes of a wagon style of their own, as before. The lanes sit the width of a space plus this apart, middle to middle.
 
-Every field empty writes neither, so such a map is the file it always was, with one exception: an end margin (`wagonMm.endMargin`), which the form
-does not show, stays when the fields are emptied, so a file that brought one keeps `{ "length": 20, "endMargin": … }`. Older builds: 1.7.x draws `wagonMm` without a panel as written (it has read
+Settings shows the sizes in use as values (since 1.8.1); a size equal to the board's standard is not written, so a map at the standard sizes (Use the
+standard) writes neither and is the file it always was, with one exception: an end margin (`wagonMm.endMargin`), which the form does not show, stays, so a file that brought one keeps `{ "length": 20, "endMargin": … }`. Older builds: 1.7.x draws `wagonMm` without a panel as written (it has read
 the field since 1.7.0), but drops it when the map's board is changed there, and its Custom size offers that wagon under Real sizes, where applying it
 makes the map a custom board; 1.6.0 and earlier keep it as an unknown name; 0.4.1 to 1.4.0 lose an unknown name when the map they keep in the browser is read again after a
 reload, as with `laneRule` above, so in those builds both fields last until the page is reloaded (Codex's review of 1.8.0 tried it on 0.4.1; 1.6.0

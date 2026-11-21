@@ -6683,8 +6683,9 @@ const sectionStart = (n) => {
   }
 
   // 87. The wagon spaces in Settings (the BGG thread, 2026-11-17: spaces fatter than on the official boards; a wish to set their width and the gap between the
-  // lanes of a double route): length, width, the gap between spaces and the gap between the lanes, in millimetres, empty for the standard; drawn at once, kept
-  // in the map, and every field empty is the map as it always was.
+  // lanes of a double route): length, width, the gap between spaces and the gap between the lanes, in millimetres; drawn at once, kept in the map, and a map
+  // at the standard sizes is the map as it always was. Since 1.8.1 (the owner, 2026-11-21) the fields hold the sizes in use as values to type over, a line says
+  // whether they are the board's standard, and "Use the standard" brings it back; a value equal to the standard is not written.
   if (wants(87)) {
   sectionStart(87);
     const ws = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
@@ -6713,9 +6714,11 @@ const sectionStart = (n) => {
     const ids = ["#settings-wagon-length", "#settings-wagon-width", "#settings-wagon-gap", "#settings-lane-gap"];
     const visible = await Promise.all(ids.map((id) => ws.locator(id).isVisible()));
     check("Settings has the wagon spaces: length, width, gap between spaces and gap between the lanes of a double route", visible.every(Boolean), JSON.stringify(visible));
-    const placeholders = await Promise.all(ids.map((id) => ws.locator(id).getAttribute("placeholder")));
     const values = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
-    check("empty, each showing the standard it stands for: 20, 9, 5.5 and 2.5", values.every((v) => v === "") && JSON.stringify(placeholders) === JSON.stringify(["20", "9", "5.5", "2.5"]), `${JSON.stringify(values)} ${JSON.stringify(placeholders)}`);
+    const sizesSay = () => ws.locator("#wagon-sizes-status").textContent().catch(() => "");
+    const useStandard = ws.getByRole("button", { name: "Use the standard" });
+    check("the fields hold the sizes in use, as values to type over: 20, 9, 5.5 and 2.5", JSON.stringify(values) === JSON.stringify(["20", "9", "5.5", "2.5"]), JSON.stringify(values));
+    check("a line says they are the board's standard, and Use the standard has nothing to do", /standard/i.test(await sizesSay()) && !/own/i.test(await sizesSay()) && await useStandard.isDisabled(), await sizesSay());
     const labels = await Promise.all(ids.map((id) => ws.evaluate((id) => { const l = document.querySelector(`label[for="${id.slice(1)}"]`); return l ? l.textContent : ""; }, id)));
     check("each field has a label that says what it is", labels.every((l) => l.length > 3), JSON.stringify(labels));
     await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
@@ -6727,6 +6730,7 @@ const sectionStart = (n) => {
     await ws.locator("#settings-wagon-gap").fill("3"); await ws.locator("#settings-wagon-gap").blur(); await settle();
     const st1 = await stored();
     check("the map keeps what was given, and only that", JSON.stringify(st1) === JSON.stringify({ wagonMm: { length: 20, width: 6, gap: 3 }, laneGapMm: 1 }), JSON.stringify(st1));
+    check("and the line says the sizes are the map's own, with Use the standard ready", /own/i.test(await sizesSay()) && await useStandard.isEnabled(), await sizesSay());
     await ws.locator("#settings-wagon-width").fill("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
     const said = await ws.locator(".wagon-sizes-problem").textContent().catch(() => "");
     check("a width out of range is said, in words, and changes nothing", /2 to 30/.test(said || "") && JSON.stringify(await stored()) === JSON.stringify(st1), `${said} ${JSON.stringify(await stored())}`);
@@ -6737,12 +6741,17 @@ const sectionStart = (n) => {
     check("after a reload the spaces are still 6 mm wide", Math.abs((await slot()).width * mmPerUnit - 6) < 0.2);
     await ws.getByRole("button", { name: "Settings" }).click(); await settle();
     const again = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
-    check("and Settings shows what the map holds: the length empty (the standard), 6, 3 and 1", JSON.stringify(again) === JSON.stringify(["", "6", "3", "1"]), JSON.stringify(again));
+    check("and Settings shows what the map holds: 20, 6, 3 and 1", JSON.stringify(again) === JSON.stringify(["20", "6", "3", "1"]), JSON.stringify(again));
     // Typing 20 over another length keeps what is typed (20 is the standard, so the map then holds no wagon of its own for the length).
     await ws.locator("#settings-wagon-length").fill("25"); await ws.locator("#settings-wagon-length").blur(); await settle();
     await ws.locator("#settings-wagon-length").fill("20"); await settle();
     check("typing 20 over 25 in Length keeps the 20 in the field", (await ws.locator("#settings-wagon-length").inputValue()) === "20", await ws.locator("#settings-wagon-length").inputValue());
     await ws.locator("#settings-wagon-length").fill(""); await ws.locator("#settings-wagon-length").blur(); await settle();
+    check("a field emptied and left shows the standard again", (await ws.locator("#settings-wagon-length").inputValue()) === "20", await ws.locator("#settings-wagon-length").inputValue());
+    // Typing the standard over a size of one's own writes nothing for it: the map follows the standard there again.
+    await ws.locator("#settings-lane-gap").fill("2.5"); await ws.locator("#settings-lane-gap").blur(); await settle();
+    check("typing the standard 2.5 between the lanes leaves no lane gap in the map", (await stored()).laneGapMm === undefined, JSON.stringify(await stored()));
+    await ws.locator("#settings-lane-gap").fill("1"); await ws.locator("#settings-lane-gap").blur(); await settle();
     // Custom size… on a standard board with spaces of its own leaves the board of standard panels, and its stops, as they are.
     const stopR = () => ws.evaluate(() => +document.querySelector(".map-canvas .stop circle:nth-of-type(2)").getAttribute("r"));
     const r0 = await stopR();
@@ -6768,13 +6777,18 @@ const sectionStart = (n) => {
     // A change from elsewhere shows in the fields: New York brings its 24 mm wagons, and back on the standard board they go with its panels.
     await ws.locator('input[name="settings-format"][value="small-new-york"]').check(); await settle();
     const ny = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
-    check("choosing New York shows its 24 mm wagon in the fields, and the lane gap stays", JSON.stringify(ny) === JSON.stringify(["24", "", "", "1"]), JSON.stringify(ny));
+    check("choosing New York shows its 24 mm wagon in the fields, with the width and gap in its proportion, and the lane gap stays", JSON.stringify(ny) === JSON.stringify(["24", "10.8", "6.6", "1"]), JSON.stringify(ny));
+    await useStandard.click(); await settle();
+    const nyStd = await stored();
+    check("Use the standard on New York keeps its 24 mm wagon and takes away the lane gap", nyStd.wagonMm && nyStd.wagonMm.length === 24 && nyStd.wagonMm.width === undefined && nyStd.laneGapMm === undefined && JSON.stringify(await Promise.all(ids.map((id) => ws.locator(id).inputValue()))) === JSON.stringify(["24", "10.8", "6.6", "2.5"]), JSON.stringify(nyStd));
+    await ws.locator("#settings-lane-gap").fill("1"); await ws.locator("#settings-lane-gap").blur(); await settle();
     await ws.locator('input[name="settings-format"][value="board-2x3"]').check(); await settle();
     const backStd = await Promise.all(ids.map((id) => ws.locator(id).inputValue()));
-    check("and back on the standard board the small board's wagon is gone from them", JSON.stringify(backStd) === JSON.stringify(["", "", "", "1"]), JSON.stringify(backStd));
-    for (const id of ids.slice(1)) { await ws.locator(id).fill(""); await ws.locator(id).blur(); await settle(); }
+    check("and back on the standard board the small board's wagon is gone from them", JSON.stringify(backStd) === JSON.stringify(["20", "9", "5.5", "1"]), JSON.stringify(backStd));
+    await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    await useStandard.click(); await settle();
     const s2 = await slot(), st2 = await stored();
-    check("every field emptied: the standard spaces again, and nothing of them left in the map", Math.abs(s2.width * mmPerUnit - 9) < 0.2 && st2.wagonMm === undefined && st2.laneGapMm === undefined, JSON.stringify(st2));
+    check("Use the standard: the standard spaces again, nothing of them left in the map, and the fields say 20, 9, 5.5 and 2.5", Math.abs(s2.width * mmPerUnit - 9) < 0.2 && st2.wagonMm === undefined && st2.laneGapMm === undefined && JSON.stringify(await Promise.all(ids.map((id) => ws.locator(id).inputValue()))) === JSON.stringify(["20", "9", "5.5", "2.5"]), JSON.stringify(st2));
     check("and the lanes are 11.5 mm apart again", Math.abs((await laneApart()) * mmPerUnit - 11.5) < 0.4);
     await ws.context().close();
   }

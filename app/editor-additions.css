@@ -641,4 +641,5 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
 .wagon-sizes legend{font-size:14px;font-weight:500;margin-bottom:4px;padding:0}
 .wagon-sizes .helper{margin:0;line-height:1.45}
 .settings-pair.wagon-sizes-fields{grid-template-columns:repeat(4,1fr)}
+.wagon-sizes-standard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 @media (max-width:640px){.settings-pair.wagon-sizes-fields{grid-template-columns:repeat(2,1fr)}}

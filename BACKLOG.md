@@ -40,7 +40,9 @@ in the same commit as the work (AGENTS.md).
   `/ttr-stats/stats.csv` each morning from the access logs (days, page loads, visitors, and referrals from YouTube, BoardGameGeek and GitHub; no
   addresses); About reads it and shows nothing when it cannot. BoardGameGeek sends no referrer, so its visits count as direct ones.
 - **Wagon spaces (the BGG thread, 2026-11-17)**: built 2026-11-21: Settings → Map → Wagon spaces sets the length, width, gap between spaces and gap between
-  the lanes of a double route (`laneGapMm`, an addition) on any board. Left: the **standard** size itself. Measured from the reference photos (Switzerland,
+  the lanes of a double route (`laneGapMm`, an addition) on any board; since 1.8.1 the fields hold the sizes in use, a line says whether they are the
+  standard and Use the standard brings it back (the owner: an empty field's grey was too dark to read as a standard). Left: the **standard** size itself
+  (the owner, 2026-11-21: fine as it is for now, and no ruler measurement promised). Measured from the reference photos (Switzerland,
   Nordic), the official spaces are longer with almost no gap between them, and their coloured part is slimmer inside a dark frame; their lanes sit about
   9.5 to 10.5 mm apart against our 11.5. A ruler on the owner's boards and plastic trains decides; then perhaps about 22 to 23 × 8 mm, a 3 mm gap and
   lanes about 10 mm apart, keeping 25.5 mm a space so routes hold as many as now. Changes the look of every map without sizes of its own: the owner decides.
