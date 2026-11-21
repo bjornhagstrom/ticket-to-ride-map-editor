@@ -6747,6 +6747,57 @@ const sectionStart = (n) => {
     await ws.context().close();
   }
 
+  // 88. The visits on the About page (the owner's wish, 2026-11-21: public): read from /ttr-stats/stats.csv, which a script on the server writes each
+  // morning from the access logs; a sentence with the last 30 days, a bar a week with its numbers on hover and focus, a table, and where the visits came from.
+  // Without the file (on this machine, or an error page in its place) the section is not there at all.
+  if (wants(88)) {
+  sectionStart(88);
+    const csv = ["date,page_loads,visitors,from_youtube,from_bgg,from_github",
+      "2026-10-26,3,3,0,0,1", "2026-11-02,4,4,0,0,0", "2026-11-09,5,5,0,0,0", "2026-11-10,13,9,0,0,0", "2026-11-16,10,7,0,3,0", "2026-11-17,14,14,0,0,0", "2026-11-20,12,5,0,8,0"].join("\n");
+    const open = async (body, status = 200) => {
+      const vp = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+      vp.on("pageerror", (e) => errors.push(String(e)));
+      await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status, contentType: status === 200 ? "text/csv" : "text/html", body }));
+      await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await vp.waitForTimeout(400);
+      return vp;
+    };
+    const ap = await open(csv);
+    const section = ap.locator("section.about-visits");
+    check("About has a section on its visits", (await section.count()) === 1 && (await ap.getByRole("heading", { name: "How many use it" }).count()) === 1);
+    const said = ((await section.textContent()) || "").replace(/\s+/g, " ");
+    check("it says the last 30 days in words: 47 visitors and 61 page loads (counted back from the newest day in the file)", /47 visitors/.test(said) && /61 times/.test(said), said.slice(0, 220));
+    check("and where the visits came from: 11 from BoardGameGeek, 1 from GitHub", /11 from BoardGameGeek/.test(said) && /1 from GitHub/.test(said) && !/from YouTube/.test(said), said.slice(0, 300));
+    check("and how it is counted: from the server's logs, no cookies, nothing in the editor", /no cookies/i.test(said) && /logs/.test(said));
+    const bars = ap.locator(".about-visits .visit-bar");
+    check("a bar for each week in the file, four here", (await bars.count()) === 4, String(await bars.count()));
+    const heights = await bars.evaluateAll((list) => list.map((b) => b.getBoundingClientRect().height));
+    check("the busiest week (26 visitors in the week of 16 November) has the tallest bar", heights.indexOf(Math.max(...heights)) === 3, JSON.stringify(heights));
+    await bars.nth(3).hover(); await ap.waitForTimeout(150);
+    const tip = ((await ap.locator(".visit-tip:not(.idle)").textContent().catch(() => "")) || "").replace(/\s+/g, " ");
+    check("pointing at a bar tells its week: 26 visitors, 36 page loads, 11 from BoardGameGeek", /16 Nov/.test(tip) && /26 visitors/.test(tip) && /36 page loads/.test(tip) && /11 from BoardGameGeek/.test(tip), tip);
+    await ap.mouse.move(5, 5); await bars.nth(1).focus(); await ap.waitForTimeout(150);
+    const tipFocus = ((await ap.locator(".visit-tip:not(.idle)").textContent().catch(() => "")) || "").replace(/\s+/g, " ");
+    check("and so does a bar reached with the keyboard", /2 Nov/.test(tipFocus) && /4 visitors/.test(tipFocus), tipFocus);
+    const names = await bars.evaluateAll((list) => list.map((b) => b.getAttribute("aria-label") || ""));
+    check("each bar has a name a screen reader can read", names.every((n) => /visitors/.test(n)), JSON.stringify(names));
+    await ap.locator(".about-visits details summary").click(); await ap.waitForTimeout(150);
+    const rows = await ap.locator(".about-visits table tbody tr").count();
+    check("the same weeks as a table, newest first", rows === 4 && /16 Nov/.test(await ap.locator(".about-visits table tbody tr").first().textContent()), String(rows));
+    const sideways = await ap.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    check("nothing on the page runs wider than the window", !sideways);
+    await ap.context().close();
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await phone.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 200, contentType: "text/csv", body: csv }));
+    await phone.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await phone.waitForTimeout(400);
+    check("on a phone too, without sideways scrolling", (await phone.locator(".about-visits .visit-bar").count()) === 4 && !(await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
+    await phone.context().close();
+    for (const [what, body, status] of [["missing", "Not found", 404], ["an error page in its place", "<!doctype html><html><body>Oops</body></html>", 200], ["empty", "", 200], ["only its header", "date,page_loads,visitors,from_youtube,from_bgg,from_github", 200]]) {
+      const gone = await open(body, status);
+      check(`with the file ${what}, the section is not there and the page is whole`, (await gone.locator("section.about-visits").count()) === 0 && (await gone.getByRole("heading", { name: "Choices behind it" }).count()) === 1);
+      await gone.context().close();
+    }
+  }
+
   if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));

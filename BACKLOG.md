@@ -7,6 +7,9 @@ in the same commit as the work (AGENTS.md).
 
 1.0 to 1.7.0 are published (1.0 and 1.1 on 2026-10-07, 1.2 on 2026-10-08, 1.3, 1.4 and 1.5 on 2026-10-09, 1.6 on 2026-10-11, 1.7 on 2026-10-13; the notes are in CHANGELOG.md and the What's new page).
 
+- **Visits on the About page** (the owner's wish, 2026-11-21: public): built 2026-11-21. A script on the server, outside this repository, writes
+  `/ttr-stats/stats.csv` each morning from the access logs (days, page loads, visitors, and referrals from YouTube, BoardGameGeek and GitHub; no
+  addresses); About reads it and shows nothing when it cannot. BoardGameGeek sends no referrer, so its visits count as direct ones.
 - **Wagon spaces (the BGG thread, 2026-11-17)**: built 2026-11-21: Settings → Map → Wagon spaces sets the length, width, gap between spaces and gap between
   the lanes of a double route (`laneGapMm`, an addition) on any board. Left: the **standard** size itself. Measured from the reference photos (Switzerland,
   Nordic), the official spaces are longer with almost no gap between them, and their coloured part is slimmer inside a dark frame; their lanes sit about

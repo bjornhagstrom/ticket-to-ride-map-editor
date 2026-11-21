@@ -33,3 +33,23 @@
 .about figcaption { margin-top: 6px; font-size: 14px; color: #4a4339; }
 /* A link inside a line of text is told from the text by more than its colour (axe: link-in-text-block). */
 .about p a:not(.about-back),.about li a{text-decoration:underline;text-underline-offset:2px}
+
+/* How many use it: a bar a week, its numbers in a tip above it; the table under it. */
+.about-visits .visit-chart{margin:6px 0 10px;padding:10px 10px 6px;border:1px solid #ddd4c6;border-radius:9px;background:#fffaf0}
+.about-visits svg{display:block;width:100%;height:auto;overflow:visible}
+.visit-grid line{stroke:#e9e1d3;stroke-width:1}
+.visit-grid text,.visit-axis{fill:#4f493f;font-size:11px}
+.visit-hit{fill:transparent}
+.visit-bar{fill:#6f2c33;outline:none}
+.visit-bar.lit,.visit-bar:hover{fill:#4d1b21}
+.visit-bar:focus-visible{stroke:#24221e;stroke-width:2}
+.about .visit-tip{margin:4px 0 2px;min-height:1.4em;font-size:13px;line-height:1.4;color:#24221e;font-weight:600}
+.about .visit-tip.idle{font-weight:400;color:#4f493f}
+.about-visits details{margin:0 0 12px}
+.about-visits summary{cursor:pointer;font-size:13.5px;color:#5e2229}
+.visit-table{overflow-x:auto;margin-top:8px;border:1px solid #ddd4c6;border-radius:8px}
+.visit-table table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.visit-table th,.visit-table td{padding:5px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid #e9e1d3}
+.visit-table th[scope=row],.visit-table thead th:first-child{text-align:left}
+.visit-table thead th{background:#eee7da;font-weight:700}
+.visit-table tbody tr:last-child>*{border-bottom:none}

@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { RouteLogo } from "../logo";
 import { APP_VERSION, FILE_VERSION, LYING_FILE_VERSION } from "../map-storage";
 import { REPO_URL } from "../version";
+import { VisitStats } from "../visit-stats";
 import "../about.css";
 
 export const metadata = { title: "About – Ticket to Ride – Map prototypes" };
@@ -197,6 +198,8 @@ export default function About() {
         described in <a href={`${REPO_URL}/blob/main/docs/FILE-FORMAT.md`} target="_blank" rel="noopener noreferrer">the file format</a>.
       </p>
     </section>
+
+    <VisitStats />
 
     <footer className="about-foot">
       <p>Version {APP_VERSION} · file format {LYING_FILE_VERSION}, or {FILE_VERSION} for a standing board · <Link href="/whats-new">What&apos;s new</Link> · <a href={REPO_URL} target="_blank" rel="noopener noreferrer">Source code</a> (MIT licence)</p>
