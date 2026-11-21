@@ -288,7 +288,9 @@ its board and the things on it really are, so that a small board (New York, Amst
 A field outside its limits is left out when the file is read (the reader says so), and a profile on a board of the editor's own measured sizes
 (2 x 3, 2 x 4) is used all the same: the profile wins. Choosing Standard or Extended in Settings, or any other format, takes the profile off
 (a `wagonMm` set on a board of standard panels stays; see the next section).
-Without a profile every board is drawn exactly as before (`tests/golden-drawing.json` pins six maps).
+Without a profile every board is drawn as before, except the lanes of a double route: since 1.8.0 they are measured in the board's own millimetres, so on a
+board other than 2 x 3 they sit as far apart as on a real board, where they were a third too far apart on the Extended boards and overlapped on 2 x 2
+(`tests/golden-drawing.json` pins six maps; two of them moved for this).
 
 Older builds keep the four fields as unknown names under rule 3, so a small map passes through them and comes out with its profile; they draw it on
 standard panels. From 1.3.0 they say a newer editor wrote the file (rule 7). `tests/board-profile.cjs` reads files through the compiled 0.4.1 and 1.6.0 builds.
@@ -309,13 +311,15 @@ sets the length, the width and the gap of a space, and the gap between the two l
   3 mm more for lanes of a wagon style of their own, as before. The lanes sit the width of a space plus this apart, middle to middle.
 
 Every field empty writes neither, so such a map is the file it always was. Older builds: 1.7.x draws `wagonMm` without a panel as written (it has read
-the field since 1.7.0); 1.6.0 and earlier keep it as an unknown name. Every older build keeps `laneGapMm` as an unknown name under rule 3 and draws
+the field since 1.7.0), but drops it when the map's board is changed there, and its Custom size offers that wagon under Real sizes, where applying it
+makes the map a custom board; 1.6.0 and earlier keep it as an unknown name. Every older build keeps `laneGapMm` as an unknown name under rule 3 and draws
 the lanes at the standard gap; the field is the map's own again when this build reads it. `laneGapMm` sits at the top of the map, not inside `wagonMm`,
 because older builds carry an unknown top-level name through but drop unknown parts inside `wagonMm`. `tests/wagon-sizes.cjs` reads a file through the
 compiled 1.7.2 and 1.6.0 builds.
 
 A board preset also brings **a game**: Settings sets `wagonsPerPlayer` and `players` (New York 15 and 2 to 4, Amsterdam 16 and 2 to 4) when the person has not
-chosen them; no new field, those two were always in the file.
+chosen them, and since 1.8.0 `startingTickets` and `keptTickets` as their rulebooks say (2 and 1; 3 and 2 back on a standard board) when the person
+has not changed them; no new field, all four were always in the file.
 
 ### Board formats that became print choices
 

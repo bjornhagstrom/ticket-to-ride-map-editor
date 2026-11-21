@@ -37,7 +37,7 @@ Where the regression time goes:
 |---|---|---|---|
 | **quick** | while working, before each commit | `typecheck`, `lint`, the fast unit suites, and the regression sections for the area touched (see the map below) in Chromium against the dev server | about 1 minute |
 | **merge** | before work is merged into `main` | for more than a small change, the review in `docs/REVIEW.md`; `npm test` without the calibration suites unless the suggester or balance figures changed, and the whole regression in Chromium in parallel with `--fast` | about 2–3 minutes (the regression 93 s) |
-| **release** | before every push of a release and every deploy | the code review of the release (`docs/REVIEW.md`), then everything: `npm test` with the calibration suites, the whole regression on the production build, in Chromium and in WebKit, run in parallel (`npm run test:release`; the dev server is left out, which it says), then the walk-through in `docs/DEPLOYMENT.md` | about 4 minutes, plus the walk-through |
+| **release** | before every push of a release and every deploy | the code review of the release (`docs/REVIEW.md`), then everything: `npm test` with the calibration suites, the whole regression on the production build, in Chromium and in WebKit, run in parallel (`npm run test:release`; the dev server with `--dev` and Firefox with `--firefox`, else left out, which it says), then the walk-through in `docs/DEPLOYMENT.md` | about 4 minutes, plus the walk-through |
 
 What does not change: **tests are designed before the feature**, the checks that are worth keeping are
 folded into `tests/regression.cjs` (or a unit suite), and a failing check is first judged for which
@@ -165,7 +165,7 @@ stay as the cheap middle way. Not worth a second try as a blanket rule.
 to the phone's menu; it found seven kinds of fault, all fixed at once, so `tests/axe-known.json` is empty and any new finding fails. Section 85 reads the same figures
 (the tickets of a deck, its long tickets, stops, routes, connections, reach, wagons) from every place that shows them on the example map and the map with problems, and
 compares them with what the map holds. The release tier's dev-server run (`--dev`) now runs the sections it is for (`DEV_SECTIONS` in `scripts/tier-lib.cjs`: the chain,
-33, the effect- and state-heavy ones, the phone, drawing and editing, access): about 1,000 checks in 150 s instead of the whole suite a third time (about 300 s).
+33, the effect- and state-heavy ones, the phone, drawing and editing, access, zoom, wagon spaces and the visits on About): about 1,000 checks in 150 s instead of the whole suite a third time (about 300 s).
 
 **Firefox (2026-10-18).** The browser suite runs in Firefox too (`TTR_BROWSER=firefox`); the release tier runs it after Chromium and WebKit when asked, `npm run test:release -- --firefox`, since six Firefox instances weigh on the laptop (the owner closed them mid-run once). The first run
 found 6 failing checks and two broken-off jobs, and every one was the suite's fault, not the editor's: a test picture with a bad checksum (Chromium and WebKit

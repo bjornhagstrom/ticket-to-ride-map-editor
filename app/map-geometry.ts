@@ -1,6 +1,6 @@
 // Pure geometry for the map: where a route's line runs, where its wagon spaces sit, and the
 // primitives the analysis layer builds on. Nothing here touches React or the DOM.
-import { parallelSpacingMm, unitMmOf, validPanelFor, type BackgroundShape, type MapData, type Point, type Route, W } from "./map-data";
+import { parallelSpacingMm, unitMmOf, type BackgroundShape, type MapData, type Point, type Route, W } from "./map-data";
 
 export const stopById = (data: MapData, id: string) => data.stops.find((stop) => stop.id === id);
 export const pointsFor = (data: MapData, route: Route): Point[] => {

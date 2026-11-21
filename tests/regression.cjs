@@ -4868,6 +4868,16 @@ const sectionStart = (n) => {
     await pz.getByRole("button", { name: "Undo" }).tap(); await pz.waitForTimeout(300);
     await pz.locator("#phone-tools").tap(); await pz.waitForTimeout(300);
     await pz.locator(".tools-panel .tool-row button").nth(0).tap(); await pz.waitForTimeout(300);
+    // On a phone the handles grow with the zoom, as before zoom came to the computer: at the whole map they are a few pixels, and a finger needs the zoom to reach them
+    // (the release review on fable, 2026-11-21).
+    await pz.locator("#phone-zoom-fit").tap(); await pz.waitForTimeout(200);
+    await pz.locator(".map-canvas .route-hit").first().tap({ force: true }); await pz.waitForTimeout(300);
+    const handleAt1 = await pz.locator(".bend-insert-handle .handle-size").first().boundingBox();
+    for (let i = 0; i < 4; i++) await pz.locator("#phone-zoom-in").tap({ force: true });
+    await pz.waitForTimeout(300);
+    const handleAt4 = await pz.locator(".bend-insert-handle .handle-size").first().boundingBox();
+    check("on a phone the handles grow with the zoom, so a finger can reach them", Boolean(handleAt1 && handleAt4 && handleAt4.width > handleAt1.width * 2), `${handleAt1?.width} then ${handleAt4?.width}`);
+    await pz.keyboard.press("Escape").catch(() => {}); await pz.waitForTimeout(200);
     // The zoom is brought back inside its limits when the screen's size changes (a phone turned and turned back).
     await pz.locator("#phone-zoom-fit").tap(); await pz.waitForTimeout(200);
     for (let i = 0; i < 12; i++) await pz.locator("#phone-zoom-in").tap({ force: true });
@@ -6507,6 +6517,14 @@ const sectionStart = (n) => {
     await zm.mouse.move(spot.x, spot.y); await zm.mouse.down({ button: "middle" }); await zm.mouse.move(spot.x + 150, spot.y + 90, { steps: 6 }); await zm.mouse.up({ button: "middle" }); await settleZ();
     const middle = await geo();
     check("so does a drag with the middle button", panned.scrollLeft - middle.scrollLeft > 100 && JSON.parse(await mapNow()).stops.length === stopsBefore + 1, `${panned.scrollLeft} then ${middle.scrollLeft}`);
+    // Right after a click on a button (a tool, Undo, the zoom bar's own + and −) the button has the focus; Space and a drag over the map still move about,
+    // place nothing, and the button is not pressed when Space is let go (the release review on fable, 2026-11-21).
+    await zm.locator("#zoom-out").click(); await zm.locator("#zoom-in").click(); await settleZ();
+    const focusedFrom = await geo();
+    const focusWas = await zm.evaluate(() => document.activeElement?.id || "");
+    await zm.mouse.move(spot.x, spot.y); await zm.keyboard.down(" "); await zm.mouse.down(); await zm.mouse.move(spot.x - 200, spot.y - 120, { steps: 6 }); await zm.mouse.up(); await zm.keyboard.up(" "); await settleZ();
+    const focusedPan = await geo();
+    check("with a button just clicked, Space and a drag still move about the map, place nothing, and do not press the button", focusWas === "zoom-in" && focusedPan.scrollLeft - focusedFrom.scrollLeft > 150 && JSON.parse(await mapNow()).stops.length === stopsBefore + 1 && Math.abs(focusedPan.width / focusedFrom.width - 1) < 0.01, `focus ${focusWas}; ${focusedFrom.scrollLeft} then ${focusedPan.scrollLeft}; width ${focusedFrom.width} then ${focusedPan.width}; stops ${JSON.parse(await mapNow()).stops.length - stopsBefore - 1} more`);
     await zm.keyboard.press("Control+z"); await settleZ();
     await zm.locator('.tool-row .tool-button[aria-label="Select & move"]').click(); await settleZ();
     // Dragging a stop at four times the size moves it by the map distance under the hand.
@@ -6536,10 +6554,10 @@ const sectionStart = (n) => {
     check("and so does the box with − and +", chip1 && chip1.width < 160, String(chip1 && chip1.width));
     // Nothing of the map, its file or its print has changed.
     check("zooming changed nothing in the map: the stored map is the same as before any zoom", JSON.stringify(JSON.parse(await mapNow()).stops) === JSON.stringify(JSON.parse(storedBefore).stops) && (await mapNow()) === storedFit, "the map's stops or file differ");
-    const printSizes = async () => { await zm.emulateMedia({ media: "print" }); const sizes = await zm.evaluate(() => [...document.querySelectorAll(".print-pages .print-page")].map((p) => { const r = p.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })); await zm.emulateMedia({ media: "screen" }); return JSON.stringify(sizes); };
+    const printSizes = async () => { await zm.emulateMedia({ media: "print" }); const sizes = await zm.evaluate(() => [...document.querySelectorAll(".print-pages .print-page")].map((p) => { const r = p.getBoundingClientRect(); const box = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.left - r.left), Math.round(b.top - r.top), Math.round(b.width), Math.round(b.height)]; }; return [Math.round(r.width), Math.round(r.height), [...p.querySelectorAll(".stop, .route-group, .map-bg")].slice(0, 12).map(box)]; })); await zm.emulateMedia({ media: "screen" }); return JSON.stringify(sizes); };
     const printedZoomed = await printSizes();
     await zm.locator("#zoom-fit").click(); await settleZ();
-    check("nor in what is printed: the printed pages are the same size zoomed in or not", printedZoomed === (await printSizes()) && printedZoomed !== "[]", printedZoomed.slice(0, 80));
+    check("nor in what is printed: the printed pages, and the stops and routes on them, are the same size and in the same place zoomed in or not", printedZoomed === (await printSizes()) && printedZoomed !== "[]" && printedZoomed.includes(",["), printedZoomed.slice(0, 120));
     for (let i = 0; i < 4; i += 1) await zm.locator("#zoom-in").click();
     await settleZ();
     // A map opened is whole again.

@@ -306,9 +306,12 @@ export function MapEditor() {
     };
     // Moving about: Space held with the pointer over the map and a drag, or a drag with the middle button. Neither places anything.
     let pan: { id: number; x: number; y: number; left: number; top: number } | null = null;
-    let space = false, over = false;
+    let space = false, over = false, spaceOnControl = false;
     const typing = (target: EventTarget | null) => { const el = target as HTMLElement | null; return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))); };
     const down = (event: PointerEvent) => {
+      // Space held while a button had the focus (just clicked) was left to the button; a press on the map with it held is a hand after all: the button
+      // loses the focus, so letting go of Space does not press it.
+      if (event.pointerType === "mouse" && event.button === 0 && !space && spaceOnControl) { (document.activeElement as HTMLElement | null)?.blur(); space = true; wrap.classList.add("pan-ready"); }
       if (event.pointerType === "mouse" && (event.button === 1 || (space && event.button === 0))) {
         pan = { id: event.pointerId, x: event.clientX, y: event.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
         try { wrap.setPointerCapture(event.pointerId); } catch { /* the drag still works while the pointer stays over the map */ }
@@ -364,11 +367,12 @@ export function MapEditor() {
       if (event.key !== " ") return;
       // Held down, the key repeats; the repeats must not scroll the map a page at a time.
       if (space) { event.preventDefault(); return; }
-      if (!over || typing(event.target) || control() || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (!over || typing(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (control()) { spaceOnControl = true; return; }
       space = true; wrap.classList.add("pan-ready"); event.preventDefault();
     };
-    const keyUp = (event: KeyboardEvent) => { if (event.key === " " && space) { space = false; wrap.classList.remove("pan-ready"); event.preventDefault(); } };
-    const blur = () => { space = false; pan = null; wrap.classList.remove("pan-ready", "panning"); };
+    const keyUp = (event: KeyboardEvent) => { if (event.key === " ") spaceOnControl = false; if (event.key === " " && space) { space = false; wrap.classList.remove("pan-ready"); event.preventDefault(); } };
+    const blur = () => { space = false; spaceOnControl = false; pan = null; wrap.classList.remove("pan-ready", "panning"); };
     wrap.addEventListener("pointerdown", down, true);
     wrap.addEventListener("pointermove", move, true);
     wrap.addEventListener("pointerup", up, true);

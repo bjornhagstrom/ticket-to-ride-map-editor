@@ -69,6 +69,8 @@ const read = storage.normalizeMap(clone(own));
 check("a map with its own wagon and lane gap reads back the same", read.wagonMm.width === 6 && read.wagonMm.gap === 3 && read.laneGapMm === 1 && !data.hasPanelProfile(read), JSON.stringify([read.wagonMm, read.laneGapMm, read.panelMm]));
 const odd = storage.normalizeMap({ ...clone(own), laneGapMm: "wide" });
 check("a lane gap that is not a number in range is left out", odd.laneGapMm === undefined);
+const repaired = storage.repairMap({ ...clone(own), laneGapMm: 99 });
+check("and the reader says so when a file brings one: the repair names the gap between lanes", repaired.map.laneGapMm === undefined && repaired.repairs.some((line) => /gap between lanes/.test(line)), JSON.stringify(repaired.repairs));
 const keptUnknown = storage.normalizeMap({ ...fresh(), unknown: { laneGapMm: 1 } });
 check("a lane gap an older build kept aside as a field it did not know is the map's own again", keptUnknown.laneGapMm === 1 && !(keptUnknown.unknown && "laneGapMm" in keptUnknown.unknown), JSON.stringify([keptUnknown.laneGapMm, keptUnknown.unknown]));
 check("a map without them is the file it always was", !("laneGapMm" in storage.normalizeMap(fresh())) && !("wagonMm" in storage.normalizeMap(fresh())));

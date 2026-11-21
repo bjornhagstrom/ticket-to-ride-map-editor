@@ -5,8 +5,15 @@ in the same commit as the work (AGENTS.md).
 
 ## Agreed and next
 
-1.0 to 1.7.0 are published (1.0 and 1.1 on 2026-10-07, 1.2 on 2026-10-08, 1.3, 1.4 and 1.5 on 2026-10-09, 1.6 on 2026-10-11, 1.7 on 2026-10-13; the notes are in CHANGELOG.md and the What's new page).
+1.0 to 1.7.2 are published (1.0 and 1.1 on 2026-10-07, 1.2 on 2026-10-08, 1.3, 1.4 and 1.5 on 2026-10-09, 1.6 on 2026-10-11, 1.7 on 2026-10-13, 1.7.1 on 2026-10-16, 1.7.2 on 2026-10-17; the notes are in CHANGELOG.md and the What's new page).
 
+- **Zoom, left after the 1.8.0 review** (2026-11-21; small, none of them changes a map): the handles keep their size when zoomed, but their distance from
+  the line or point is in map units, so at 8x the bend + sits about 150 px from its line and the length box can leave the view; on a touch screen wider
+  than 720 px (a tablet) a finger can neither scroll nor pan a zoomed map, only "Show the whole map" brings it back; at 721 to 850 px the lying map keeps
+  its 760 px minimum, so the first Zoom in grows it a few per cent while the bar says 140 %; the zoom bar's fit can run again and again while the map area
+  is hidden (print media). Sections 86 to 88 listen for page errors but not console errors, so the dev run cannot see a missing key there.
+- **The BoardGameGeek column on About** is always 0 (BGG sends no referrer; 41 days, none): the owner to say whether it stays, as a column the note
+  explains, or goes.
 - **Visits on the About page** (the owner's wish, 2026-11-21: public): built 2026-11-21. A script on the server, outside this repository, writes
   `/ttr-stats/stats.csv` each morning from the access logs (days, page loads, visitors, and referrals from YouTube, BoardGameGeek and GitHub; no
   addresses); About reads it and shows nothing when it cannot. BoardGameGeek sends no referrer, so its visits count as direct ones.

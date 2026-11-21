@@ -310,8 +310,8 @@ export const BOARD_PRESETS: BoardPreset[] = [
 // reference for "is this route drawn about right". Change these if you measure your own set.
 export const realWagon = { length: 20, width: 9, gap: 5.5, endMargin: 15 };
 
-// The board the default view draws to scale against, so a map looks the same whichever format it is
-// set to. True-scale mode measures against the map's own target board instead.
+// The board width MapArtwork measures against when it is not told the board's own (its default prop); the editor, the print and the
+// image all pass the map's own board.
 export const REFERENCE_BOARD_MM = 790;
 
 // How far a stop's name box is pushed out from the point at its bearing, as fractions of half its
