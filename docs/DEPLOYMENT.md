@@ -58,6 +58,9 @@ diff since the last release, split into its four shares, every BLOCKER checked b
 or told to the owner, with what was found and what was done about it in the hand-over. A BLOCKER left standing
 stops the release.
 
+For a small change (a patch version, `docs/TESTING.md`) the same walk is shorter: `npm run test:patch` in place of the release tier, Codex for
+the review, and the visitor's walk-through only when something a person sees has changed, with a prompt about that alone.
+
 Only then, and with the owner's go, publish.
 
 ## Safe publication procedure

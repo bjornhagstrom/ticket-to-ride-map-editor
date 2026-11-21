@@ -21,6 +21,7 @@
     "test:quick": "node scripts/test-quick.cjs",
     "test:merge": "node scripts/test-tiers.cjs merge",
     "test:release": "node scripts/test-tiers.cjs release",
+    "test:patch": "node scripts/test-tiers.cjs patch",
     "test:tiers": "node tests/tiers.cjs",
     "test:codex-findings": "node tests/codex-findings.cjs",
     "test:hostile-maps": "node tests/hostile-maps.cjs",

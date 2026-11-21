@@ -85,6 +85,28 @@ const get = (port, urlPath) => new Promise((resolve, reject) => http.get({ host:
   check("and every name on the list is a script in package.json", noScript.length === 0, noScript.join(", "));
   check("npm test runs that list (scripts/test-all.cjs), not a list of its own", /scripts\/test-all\.cjs/.test(scripts.test || ""), scripts.test);
 
+  // ------------------------------------------------------------ the patch tier (docs/TESTING.md: a small change runs what it touches)
+  const plan = (files, extra = {}) => lib.patchPlan(files, { versionBase: "1.8.1", versionNow: "1.8.2", regressionLines: [], sectionLines: [], ...extra });
+  const settings = plan(["app/map-styles.tsx", "tests/regression.cjs", "app/version.ts", "CHANGELOG.md"], { regressionLines: [6700], sectionLines: [[6692, 87], [6864, 88]] });
+  check("a change to Settings is small: WebKit runs its sections, the section whose lines changed and the core, not the rest", settings.small && settings.webkit.includes(87) && settings.webkit.includes(73) && lib.PATCH_CORE.every((n) => settings.webkit.includes(n)) && !settings.webkit.includes(55), JSON.stringify(settings));
+  check("and a .tsx changed, so the dev server runs the chain and 33", settings.dev === "1-34");
+  const docsOnly = plan(["docs/TESTING.md", "BACKLOG.md"]);
+  check("documents alone: small, WebKit runs the core only, no dev server", docsOnly.small && JSON.stringify(docsOnly.webkit) === JSON.stringify([...lib.PATCH_CORE].sort((a, b) => a - b)) && docsOnly.dev === null, JSON.stringify(docsOnly));
+  for (const [file, why] of [["app/map-storage.ts", "the file format"], ["app/map-data.ts", "how the map is stored"], ["app/csv-import.ts", "the file format"], ["package.json", "the build"], ["scripts/test-tiers.cjs", "the tiers"]]) {
+    check(`a change to ${file} (${why}) is not small: the release tier`, !plan([file]).small);
+  }
+  check("a new minor or major version is not small", !plan(["docs/TESTING.md"], { versionNow: "1.9.0" }).small && !plan(["docs/TESTING.md"], { versionNow: "2.0.0" }).small && plan(["docs/TESTING.md"], { versionNow: "1.8.1" }).small);
+  check("a change to the suite's own helpers (its first 130 lines) is not small", !plan(["tests/regression.cjs"], { regressionLines: [95] }).small);
+  check("a file under app/ that the table does not know is not small: everything runs rather than a guess", !plan(["app/new-thing.tsx"]).small && /app\/new-thing\.tsx/.test(plan(["app/new-thing.tsx"]).why.join(" ")));
+  const appFiles = [];
+  const walkApp = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walkApp(p); else appFiles.push(path.relative(path.join(__dirname, ".."), p).split(path.sep).join("/")); } };
+  for (const dir of ["app", "components"]) walkApp(path.join(__dirname, "..", dir));
+  const unknown = appFiles.filter((f) => !lib.patchKnows(f));
+  check("every file under app/ and components/ is in the patch table (or named as one that makes a change large)", unknown.length === 0, unknown.join(", "));
+  const allSections = new Set([...suite.matchAll(/sectionStart\((\d+)\)/g)].map((m) => Number(m[1])));
+  const badSection = lib.PATCH_AREAS.flatMap((row) => row.sections).filter((n) => n !== 1 && !allSections.has(n));
+  check("every section the table names is a section of the suite", badSection.length === 0, badSection.join(", "));
+
   for (const line of ok) console.log(`  ok    ${line}`);
   for (const line of bad) console.log(`  FAIL  ${line}`);
   console.log(`\n${ok.length} passed, ${bad.length} failed`);

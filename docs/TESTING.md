@@ -37,7 +37,18 @@ Where the regression time goes:
 |---|---|---|---|
 | **quick** | while working, before each commit | `typecheck`, `lint`, the fast unit suites, and the regression sections for the area touched (see the map below) in Chromium against the dev server | about 1 minute |
 | **merge** | before work is merged into `main` | for more than a small change, the review in `docs/REVIEW.md`; `npm test` without the calibration suites unless the suggester or balance figures changed, and the whole regression in Chromium in parallel with `--fast` | about 2–3 minutes (the regression 93 s) |
-| **release** | before every push of a release and every deploy | the code review of the release (`docs/REVIEW.md`), then everything: `npm test` with the calibration suites, the whole regression on the production build, in Chromium and in WebKit, run in parallel (`npm run test:release`; the dev server with `--dev` and Firefox with `--firefox`, else left out, which it says), then the walk-through in `docs/DEPLOYMENT.md` | about 4 minutes, plus the walk-through |
+| **release** | before every push of a release and every deploy | the code review of the release (`docs/REVIEW.md`), then everything: `npm test` with the calibration suites, the whole regression on the production build, in Chromium and in WebKit, run in parallel (`npm run test:release`; the dev server with `--dev` and Firefox with `--firefox`, else left out, which it says), then the walk-through in `docs/DEPLOYMENT.md` | about 10 minutes (11 with `--dev`), plus the walk-through; a green run is recorded as the base the patch tier measures from |
+| **patch** | before every push of a small change (a patch version, below) | `npm run test:patch`: the quick tier, the build, the scan, the whole regression in Chromium on the build with `--fast`, and in WebKit only the sections the change touches plus a core (56, 71, 84, 85); the dev server for the chain and 33 when a `.tsx` changed. It measures the change from the last green release tier and refuses, saying why, when that is more than 7 days old or the change is not small | about 3.5 minutes |
+
+**When a change is small** (the owner, 2026-11-21; the test analysis of the same day, `docs/user-test-2026-11-21/TEST-ANALYS.md`): all of
+these hold, and `npm run test:patch` checks them itself: the version stays within its minor (1.8.1 to 1.8.2); every changed file under `app/`,
+`components/` and `public/` is in the patch table (`PATCH_AREAS` in `scripts/tier-lib.cjs`; `tests/tiers.cjs` fails when a file there is in no row);
+nothing changed in what the editor writes and reads (`map-storage`, `map-data`, `map-version`, `csv-import`, `csv-export`), in the build
+(`package*.json`, `next.config.ts`, `tsconfig.json`) or in `scripts/`; the suite's own helpers (the first 130 lines of `tests/regression.cjs`) are
+untouched; and the last green release tier is under a week old. Line counts do not decide: every fix on 2026-11-21 was under 90 lines, and
+the one to how sizes are stored took three rounds of review. Chromium runs every section all the same, so the table only decides what WebKit and the
+dev server add; a wrong row can only hide a WebKit fault until the next full run. The release tier still runs before every minor release, and at
+least weekly while there are changes.
 
 What does not change: **tests are designed before the feature**, the checks that are worth keeping are
 folded into `tests/regression.cjs` (or a unit suite), and a failing check is first judged for which

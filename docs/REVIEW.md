@@ -24,6 +24,8 @@ Researched on 2026-10-06; each choice below has a reason from somewhere. Sources
   stale documents. **Codex reviews every change before it is published** (the owner, 2026-11-21): the
   session preparing a push or deploy writes the prompt (what the change must do, the range, where to look, what is decided),
   the owner runs it in Codex and brings the report back, and the findings are checked against the code like any other.
+  For a small change (`docs/TESTING.md`, the patch tier) Codex alone is the review; a change that is not small gets `fable` too. A BLOCKER
+  Codex finds is fixed and handed back to it for a second look before the push (1.8.1 took three rounds, each finding real faults).
   The owner's `/code-review ultra` is a third opinion when it matters.
 - **Precision, but not at the cost of what is missed.** A reviewer told to find gaps will report some even
   when the work is sound, and chasing every one of them leads to over-engineering. Anthropic's own review

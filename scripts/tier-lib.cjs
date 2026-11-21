@@ -94,4 +94,67 @@ async function startDev(root) {
 // The sections the release tier runs against the dev server (scripts/test-tiers.cjs says why these).
 const DEV_SECTIONS = "1-34,37,51,59-62,66-70,77-84,86-88";
 
-module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES, DEV_SECTIONS };
+// ------------------------------------------------------------ the patch tier (docs/TESTING.md; the owner, 2026-11-21: a small change runs what it touches)
+// Chromium runs the whole suite on the production build all the same; this table only decides what WebKit and the dev server run beside it, so a
+// wrong row can only hide a WebKit fault until the next full run. Section 1 stands for the chain (1 to 32 and 34). tests/tiers.cjs fails when a
+// file under app/ or components/ matches no row, so the table cannot fall behind the code without a red check.
+const CHAIN = 1;
+const PATCH_AREAS = [
+  { files: /^app\/map-editor\.tsx$/, sections: [CHAIN, 33, 37, 40, 42, 44, 47, 56, 59, 60, 66, 67, 68, 69, 70, 77, 78, 79, 80, 81, 82, 83, 86] },
+  { files: /^app\/(editor-additions|globals)\.css$/, sections: [CHAIN, 33, 47, 56, 66, 67, 69, 70, 84, 86] },
+  { files: /^app\/map-styles\.tsx$/, sections: [CHAIN, 33, 35, 48, 63, 64, 73, 75, 87] },
+  { files: /^app\/(map-dialogs|deck-rules-panel|tension-slider|deck-compare|ticket-lengths)\.tsx$/, sections: [CHAIN, 33, 45, 49, 50, 51, 76, 85] },
+  { files: /^app\/map-properties\.tsx$/, sections: [CHAIN, 52, 56, 59, 82] },
+  { files: /^app\/(map-artwork\.tsx|map-geometry\.ts|background-shapes\.ts)$/, sections: [CHAIN, 33, 35, 36, 71, 72, 77, 78, 86, 87] },
+  { files: /^app\/(map-print\.tsx|print-plan\.ts|map-image\.tsx)$/, sections: [CHAIN, 39, 49, 74] },
+  { files: /^app\/(ticket-suggester[\w.-]*|map-analysis|ticket-valuation|use-ticket-suggestion|ticket-rebind)\.tsx?$/, sections: [CHAIN, 33, 45, 50, 51, 52, 60, 61, 76, 85] },
+  { files: /^app\/(rules-panel\.tsx|rules-text\.tsx|markdown\.ts)$/, sections: [CHAIN, 33, 49] },
+  { files: /^app\/(csv-guide|ttr-map-generator-export)\.tsx?$/, sections: [CHAIN, 58, 60, 61] },
+  { files: /^app\/(board\.ts|board-preview\.tsx)$/, sections: [CHAIN, 35, 63, 65, 72, 73] },
+  { files: /^app\/(about\/.*|visit-stats(-data)?\.tsx?|about\.css)$/, sections: [54, 84, 88] },
+  { files: /^app\/(whats-new\/.*|version\.ts)$/, sections: [33, 39, 62] },
+  { files: /^app\/(closed-notes\.ts|export-reminder\.ts)$/, sections: [37, 57, 83] },
+  { files: /^app\/(control-names|plural|logo)\.tsx?$/, sections: [CHAIN, 84] },
+  { files: /^app\/built-in-maps\.ts$/, sections: [CHAIN, 57, 71, 82] },
+  { files: /^app\/map-facts\.tsx$/, sections: [CHAIN, 70, 85] },
+  { files: /^app\/(layout|page)\.tsx$|^app\/[\w-]+\.(ico|png|svg)$/, sections: [CHAIN, 84] },
+  { files: /^components\//, sections: [CHAIN, 33, 84] },
+  { files: /^public\//, sections: [CHAIN, 55] },
+];
+// Always in WebKit beside the table's sections: the golden drawing (a change anywhere can move a line), the columns, access and the figures said
+// in different places.
+const PATCH_CORE = [56, 71, 84, 85];
+// A change to any of these is not small: what the editor writes and reads (the file format, how the map is stored), the build, the tiers
+// themselves. The release tier runs instead.
+const NOT_SMALL = [
+  [/^app\/(map-storage|map-data|map-version|csv-import|csv-export)\.ts$/, "what the editor writes and reads"],
+  [/^(package(-lock)?\.json|next\.config\.ts|tsconfig\.json|eslint\.config\.\w+|postcss\.config\.\w+)$/, "the build"],
+  [/^scripts\//, "the test tiers and scripts"],
+];
+// Files that touch no section: documents, the notes, unit suites (they run in the quick tier anyway), the agent's files.
+const NO_SECTIONS = /^(docs\/|[^/]+\.md$|tests\/(?!regression\.cjs$)|LICENSE|\.gitignore$)/;
+const patchKnows = (file) => NOT_SMALL.some(([pattern]) => pattern.test(file)) || PATCH_AREAS.some((row) => row.files.test(file));
+
+/** What the patch tier runs for these changed files, or why it will not: { small, why, webkit, dev }. `regressionLines` are the line numbers of
+ *  tests/regression.cjs that changed, and `sectionLines` the [line, section] where each section starts, so a changed check runs its own section. */
+function patchPlan(files, { versionBase, versionNow, regressionLines = [], sectionLines = [] }) {
+  const why = [];
+  const minor = (v) => String(v || "").split(".").slice(0, 2).join(".");
+  if (minor(versionBase) !== minor(versionNow)) why.push(`the version goes from ${versionBase} to ${versionNow}: a minor or major release takes the release tier`);
+  for (const file of files) {
+    const large = NOT_SMALL.find(([pattern]) => pattern.test(file));
+    if (large) why.push(`${file} is ${large[1]}`);
+    else if (/^(app|components|public)\//.test(file) && !PATCH_AREAS.some((row) => row.files.test(file))) why.push(`${file} is in no row of the patch table`);
+  }
+  if (regressionLines.some((line) => line <= 130)) why.push("the regression suite's own helpers (its first 130 lines) changed");
+  const sections = new Set(PATCH_CORE);
+  for (const file of files) for (const row of PATCH_AREAS) if (row.files.test(file)) row.sections.forEach((n) => sections.add(n));
+  const starts = [...sectionLines].sort((a, b) => a[0] - b[0]);
+  for (const line of regressionLines) { const at = starts.filter(([start]) => start <= line).pop(); if (at) sections.add(at[1] <= 34 && at[1] !== 33 ? CHAIN : at[1]); }
+  const tsx = files.some((f) => /\.tsx$/.test(f));
+  return { small: why.length === 0, why, webkit: [...sections].sort((a, b) => a - b), dev: tsx ? "1-34" : null };
+}
+// The WebKit sections as the parallel runner takes them (the chain as 1-34, since naming any of 1 to 32 or 34 runs it whole).
+const sectionsArg = (list) => list.map((n) => (n === CHAIN ? "1-34" : String(n))).join(",");
+
+module.exports = { serveOut, startDev, scanOut, referenceNames, regressionSummary, needsCalibration, ALLOWED_NAMES, DEV_SECTIONS, PATCH_AREAS, PATCH_CORE, patchPlan, patchKnows, sectionsArg };
