@@ -10,6 +10,14 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+];
+
+export const RELEASES: Release[] = [
+  {
+    version: "1.8.0",
+    date: "2026-11-21",
+    title: "Version 1.8.0: zoom, wagon space sizes and small-board tickets",
+    changes: [
   "About shows how many use the editor: visitors in the last 30 days, a bar a week and a table, counted from the web server's logs with no cookies and nothing in the editor.",
   "Zoom in the map on a computer as well as on a phone, up to eight times the whole map: the zoom bar under the map, Ctrl or Cmd and the wheel or a trackpad pinch (about the pointer), or the keys + and −. A map always opens whole.",
   "Move about a zoomed map with the wheel, by holding Space and dragging, or with the middle mouse button; none of them places anything.",
@@ -17,9 +25,8 @@ export const UNRELEASED: string[] = [
   "The two lanes of a double route are as far apart on every board as on a real one, on the screen and in print: on an Extended board or a board of your own size they were a third too far apart, or on a small one overlapped.",
   "Settings has the size of the wagon spaces, on any board: their length and width, the gap between two spaces and the gap between the lanes of a double route, in millimetres. Leave a field empty for the standard.",
   "Choosing New York or Amsterdam and London in Settings also sets the tickets of their game: 2 dealt at the start, and a player keeps at least 1, as their rulebooks say. Numbers you set yourself are kept.",
-];
-
-export const RELEASES: Release[] = [
+    ],
+  },
   {
     version: "1.7.2",
     date: "2026-10-17",

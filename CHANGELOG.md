@@ -4,14 +4,15 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
-## Unreleased
+## 1.8.0 · 2026-11-21
 
-Changes since the last release, to go into the next version.
+**Version 1.8.0: zoom, wagon space sizes and small-board tickets**
 
 - About shows how many use the editor: visitors in the last 30 days, a bar a week and a table, counted from the web server's logs with no cookies and nothing in the editor.
 - Zoom in the map on a computer as well as on a phone, up to eight times the whole map: the zoom bar under the map, Ctrl or Cmd and the wheel or a trackpad pinch (about the pointer), or the keys + and −. A map always opens whole.
 - Move about a zoomed map with the wheel, by holding Space and dragging, or with the middle mouse button; none of them places anything.
 - The zoom bar sits under the map and can be moved out of the way by its grip, dragged or with the arrow keys, and keeps its place. The points, handles and the box with − and + keep their size on the screen at any zoom, and zoom changes nothing in the map, its file or its print.
+- The two lanes of a double route are as far apart on every board as on a real one, on the screen and in print: on an Extended board or a board of your own size they were a third too far apart, or on a small one overlapped.
 - Settings has the size of the wagon spaces, on any board: their length and width, the gap between two spaces and the gap between the lanes of a double route, in millimetres. Leave a field empty for the standard.
 - Choosing New York or Amsterdam and London in Settings also sets the tickets of their game: 2 dealt at the start, and a player keeps at least 1, as their rulebooks say. Numbers you set yourself are kept.
 
