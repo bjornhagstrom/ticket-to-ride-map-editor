@@ -32,6 +32,8 @@ in the same commit as the work (AGENTS.md).
   the orientation stays when the board changes from New York (standing) to a standard one; on a phone the box with − and + grows large at a high
   zoom and the route tip covers a third of the map; the welcome box's choices sit below the fold at 1400 x 900; Undo after dragging a bend point
   unselects the route. Seen in the test, not yet checked against the code.
+- **A check that gave way once under load** (2026-11-21, the 1.8.1 release tier, Chromium, while other browser runs shared the machine): section 86, "the zoom bar
+  can be dragged out of the way by its grip", moved 118 px up where it asks 150; green alone three times of three. Measure the room above the bar first.
 - **From Codex's review of 1.8.0, for later:** the trial history in docs/REVIEW.md tells a reviewer reading it the answers of the seeded trial (move it
   out of its reach before the next trial); whether a pinch that starts on a stop on a phone can move the stop.
 - **The BoardGameGeek column on About** is always 0 (BGG sends no referrer; 41 days, none): the owner to say whether it stays, as a column the note

@@ -6827,15 +6827,24 @@ const sectionStart = (n) => {
     await ws.locator("#settings-wagon-width").fill(""); await ws.locator("#settings-wagon-width").blur(); await settle();
     check("a width of 9 from a file, emptied and left, shows 9 again and is the standard now", (await ws.locator("#settings-wagon-width").inputValue()) === "9" && (await stored()).wagonMm === undefined, `${await ws.locator("#settings-wagon-width").inputValue()} ${JSON.stringify(await stored())}`);
     // Enter writes as leaving does, and leaving after it writes nothing more; Escape writes what was typed before Settings closes.
-    await ws.locator("#settings-wagon-width").fill("7"); await ws.locator("#settings-wagon-width").press("Enter"); await settle();
+    // 8.25 shows as 8.3: a second write on leaving would round it (Codex's third look).
+    await ws.locator("#settings-wagon-width").fill("8.25"); await ws.locator("#settings-wagon-width").press("Enter"); await settle();
     const afterEnter = await stored();
     await ws.locator("#settings-wagon-width").blur(); await settle();
-    check("Enter writes the width typed, and leaving the field after it changes nothing more", afterEnter.wagonMm && afterEnter.wagonMm.width === 7 && JSON.stringify(await stored()) === JSON.stringify(afterEnter), `${JSON.stringify(afterEnter)} ${JSON.stringify(await stored())}`);
+    check("Enter writes the width typed, and leaving the field after it changes nothing more: 8.25 stays 8.25", afterEnter.wagonMm && afterEnter.wagonMm.width === 8.25 && JSON.stringify(await stored()) === JSON.stringify(afterEnter), `${JSON.stringify(afterEnter)} ${JSON.stringify(await stored())}`);
+    await ws.keyboard.press("Escape"); await settle(); await ws.keyboard.press("ControlOrMeta+z"); await settle();
+    check("and one Undo takes it back to the standard", (await stored()).wagonMm === undefined, JSON.stringify(await stored()));
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
     await ws.locator("#settings-wagon-width").fill("6.5"); await ws.locator("#settings-wagon-width").press("Escape"); await settle();
     check("Escape writes the width typed before Settings closes", (await stored()).wagonMm && (await stored()).wagonMm.width === 6.5, JSON.stringify(await stored()));
     await ws.getByRole("button", { name: "Settings" }).click(); await settle();
-    // Use the standard over a field holding a number out of range: the field shows the standard again and the message goes, though the rounded sizes are the same.
-    await ws.locator("#settings-wagon-width").fill("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
+    // Use the standard over a field holding a number out of range, clicked straight from the field, on a width of 9 from a file: the field shows the standard
+    // again and the message goes, though the width shown is 9 throughout (Codex's third look).
+    await ws.keyboard.press("Escape"); await settle();
+    await ws.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.wagonMm = { length: 20, width: 9 }; delete m.laneGapMm; localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await ws.reload({ waitUntil: "networkidle" }); await ws.waitForTimeout(600);
+    await ws.getByRole("button", { name: "Settings" }).click(); await settle();
+    await ws.locator("#settings-wagon-width").fill("50");
     await useStandard.click(); await settle();
     check("Use the standard puts the standard back in a field that held a number out of range, and the message goes", (await ws.locator("#settings-wagon-width").inputValue()) === "9" && (await ws.locator(".wagon-sizes-problem").count()) === 0 && (await stored()).wagonMm === undefined, `${await ws.locator("#settings-wagon-width").inputValue()} ${JSON.stringify(await stored())}`);
     // A size of one's own emptied and left: the standard for it again, in the field and in the map (fable's review of 1.8.1).
