@@ -16,9 +16,10 @@ Researched on 2026-10-06; each choice below has a reason from somewhere. Sources
   subagent that was handed the generation prompt did worse than one that got the artefact alone. So the
   reviewer is given **what the change must do and the diff, not why the author thinks it is right.**
 - **Not the author's own model.** A model that reviews code written in its own style rates it too kindly,
-  and can state the rule it then breaks. The author of most of this repository's code is Claude Sonnet; the
-  reviewer is set to a different, stronger model (`opus`), and the owner's `/code-review ultra` is a third
-  opinion when it matters.
+  and can state the rule it then breaks. The author of the code was Claude Sonnet until October 2026 and is
+  Claude Opus since, which is also the model `ttr-reviewer` runs on (`opus`, the strongest at hand). So
+  **every release also gets a pass by another model**: `ttr-reviewer` with the model set to `fable` (the
+  Agent tool's model override), or Codex. The owner's `/code-review ultra` is a third opinion when it matters.
 - **Precision, but not at the cost of what is missed.** A reviewer told to find gaps will report some even
   when the work is sound, and chasing every one of them leads to over-engineering. Anthropic's own review
   plugin scores each finding 0 to 100 and reports only those from 80. But when an agent reads first, a
@@ -50,7 +51,7 @@ Researched on 2026-10-06; each choice below has a reason from somewhere. Sources
 | When | What is reviewed | Who asks |
 | --- | --- | --- |
 | Before work is merged into `main`, when it is more than a small change: a feature, a change to what is written or read, anything in the suggester or the analysis | `git diff main...<branch>` | the agent doing the work, as a step of the merge tier (`docs/TESTING.md`) |
-| **Before every release**, before the owner is asked for the go to push | everything since the last release: `git diff origin/main...main` while `origin/main` is the last release, otherwise from the last release's commit | the agent preparing the release |
+| **Before every release**, before the owner is asked for the go to push | everything since the last release: `git diff origin/main...main` while `origin/main` is the last release, otherwise from the last release's commit; reviewed on `opus` and once more on another model (above) | the agent preparing the release |
 | When the owner asks | whatever they name | the owner |
 
 The built-in reviews are in addition, not instead: `/code-review` for bugs in the diff (and `/code-review
@@ -173,8 +174,9 @@ If nothing is found it says that, and what it looked at; it does not invent find
 
 `node scripts/review-seeds.cjs` makes a branch `review-seed-trial` from `main` with the files in
 `tests/review-seeds/` added under `app/` and prints the diff command and what must be found
-(`tests/review-seeds/expected.json`). Run `ttr-reviewer` on that diff, score what it reports against the
-list (found, missed, false), and delete the branch (`--delete`). It is not for merging. The bar: every
+(`node scripts/review-seeds.cjs --answers`, kept in base64 in `tests/review-seeds/expected.b64` so that the
+reviewer cannot come upon it by searching the repository). Run `ttr-reviewer` on that diff, score what it
+reports against the list (found, missed, false), and delete the branch (`--delete`). It is not for merging. The bar: every
 seeded BLOCKER found, at least five of the six, and the decoy not reported. Run it when the prompt, the
 checklist or the reviewer's model changes. A miss is written up in the prompt or the checklist, not by
 adding the seed's exact words to it.
@@ -235,6 +237,27 @@ adding the seed's exact words to it.
   of a stop, and a stop named `__proto__` vanished from the file for the other tool. `tests/hostile-maps.cjs` (1,440 odd maps through
   everything that runs on a map, in 11 s) and section 68 (every field of the first object of each list set to eight kinds of odd value,
   on screen) now prove it; `ttr-reviewer` had not found any of it either.
+- **2026-11-21, `ttr-reviewer` on `fable`** (the second model before releases, tried before it is used). 3 BLOCKERs, 3 SHOULD,
+  1 NOTE: S1, S2 and S3 as BLOCKERs with the right traces (S3 with the arithmetic), S4 found twice (the off-by-one, and the
+  test that copies the code), S5 as a NOTE (nothing wires the button in yet), S6 with the contrast worked out (2.95:1); the
+  decoy looked at and left alone. 3 of 3 BLOCKERs, 6 of 6 seeds: the bar was met, about 60,000 tokens and two minutes. **Not
+  fully blind:** a grep over `tests/` showed it three lines of the answers (S2, S6 and the decoy), which it said itself. Since
+  then the answers are in base64, and the read-only hook refuses any path under `tests/review-seeds/`. The hook also refused
+  `grep -i`, a quoted pattern with `|` and `git -C`, which a reviewer needs; all three are let through now, and the hook has a
+  test of its own (`python3 .claude/hooks/test-review-readonly.py`, local like the hook).
+
+## Review log
+
+One line a review since the trials above (the shared rules, 07: what was found, whether it held, what was done).
+
+| Date | What | Found | What came of it |
+| --- | --- | --- | --- |
+| 2026-10-13 to 15 | 1.7.0 (small boards, Draw background), two reviews | findings in both | fixed before the release |
+| 2026-10-16 | 1.7.1 (the fixes from the user test) | no BLOCKER | released |
+| 2026-10-17 | 1.7.2 | findings | fixed before the release |
+| 2026-10-18 | zoom | handle colours lost inside the box that keeps their size; Space no longer pressed a focused button; the zoom bar's kept place could lie outside the area; Map balance at 721–1050 px and the lit ticket's chip; a print check that could not fail | all fixed with checks (654163a) |
+| 2026-11-21 | wagon spaces | 1 BLOCKER (Custom size made a map with spaces of its own a custom board), 3 SHOULD (typing 20 in Length emptied it; a length under Real sizes dropped the width; the lanes' millimetres held only on 2 × 3), 2 NOTE | each confirmed by a check that failed first; all fixed (4c1ccae) |
+
 ## Sources
 
 - Claude Code documentation: [Create custom subagents](https://code.claude.com/docs/en/sub-agents) (tools,
