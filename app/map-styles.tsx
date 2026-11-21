@@ -153,7 +153,9 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   }
   const asked = sizesOfFields(fields);
   const out = WAGON_KEYS.filter((key) => { const value = asked[key]; return value !== undefined && !(Number.isFinite(value) && value >= WAGON_RANGES[key][0] && value <= WAGON_RANGES[key][1]); });
-  const problem = out.includes("length") ? "A wagon space is 5 to 60 mm long." : out.includes("width") ? "A wagon space is 2 to 30 mm wide." : out.length ? "A gap is 0 to 30 mm." : "";
+  // What is wrong, and what the map keeps meanwhile, so a number out of range beside the line about the sizes is not read as the size in use.
+  const first = out[0];
+  const problem = !first ? "" : `${first === "length" ? "A wagon space is 5 to 60 mm long" : first === "width" ? "A wagon space is 2 to 30 mm wide" : "A gap is 0 to 30 mm"}; the map keeps ${effective[first]} mm.`;
   const standardNow = atStandardWagonSizes(data);
   const edit = (key: keyof WagonSizes, text: string) => {
     const next = { ...fields, [key]: text };

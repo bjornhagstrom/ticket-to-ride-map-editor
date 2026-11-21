@@ -6734,6 +6734,7 @@ const sectionStart = (n) => {
     await ws.locator("#settings-wagon-width").fill("50"); await ws.locator("#settings-wagon-width").blur(); await settle();
     const said = await ws.locator(".wagon-sizes-problem").textContent().catch(() => "");
     check("a width out of range is said, in words, and changes nothing", /2 to 30/.test(said || "") && JSON.stringify(await stored()) === JSON.stringify(st1), `${said} ${JSON.stringify(await stored())}`);
+    check("and the message says the width the map keeps meanwhile (the visitor test of 1.8.1: 99 in the field beside the line about the standard)", /keeps 6 mm/.test(said || ""), said);
     await ws.locator("#settings-wagon-width").fill("6"); await ws.locator("#settings-wagon-width").blur(); await settle();
     check("and the message goes when the width is right again", (await ws.locator(".wagon-sizes-problem").count()) === 0);
     await ws.keyboard.press("Escape"); await settle();
