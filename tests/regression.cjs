@@ -1605,7 +1605,9 @@ const sectionStart = (n) => {
   check("Shuffle, replace and save-as-new are offered", await page.locator(".suggest-dialog").getByRole("button", { name: "Shuffle" }).isVisible() && await page.locator(".suggest-dialog").getByRole("button", { name: /^Replace/ }).isVisible() && await page.locator(".suggest-dialog").getByRole("button", { name: /Save as a new deck/ }).isVisible());
   check("and shows the official range beside each measure", suggestRows.some((row) => /official/.test(row[3])), suggestRows[2].join(" | "));
   // A suggestion goes either into a deck you name yourself or over the one you are in.
-  check("a new deck can be saved with the name box empty: the box shows, in grey, the map's name, the date and the time", !(await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled()) && (await page.locator("#suggest-name").inputValue()) === "" && /^.+ \d{4}-\d\d-\d\d \d\d:\d\d$/.test((await page.locator("#suggest-name").getAttribute("placeholder")) || ""), (await page.locator("#suggest-name").getAttribute("placeholder")) || "");
+  // The buttons are off while a shuffle is worked out, so the check waits for them (a release run read one mid-shuffle, 2026-11-22).
+  const saveReady = await page.waitForFunction(() => [...document.querySelectorAll(".suggest-dialog button")].some((b) => /Save as a new deck/.test(b.textContent) && !b.disabled), null, { timeout: 15000 }).then(() => true, () => false);
+  check("a new deck can be saved with the name box empty: the box shows, in grey, the map's name, the date and the time", saveReady && (await page.locator("#suggest-name").inputValue()) === "" && /^.+ \d{4}-\d\d-\d\d \d\d:\d\d$/.test((await page.locator("#suggest-name").getAttribute("placeholder")) || ""), (await page.locator("#suggest-name").getAttribute("placeholder")) || "");
   await page.locator("#suggest-name").fill("Trial deck");
   await page.waitForTimeout(300);
   check("and still can once it has one", !(await page.getByRole("button", { name: /Save as a new deck/ }).isDisabled()));
@@ -4262,6 +4264,8 @@ const sectionStart = (n) => {
     const shapeCard = xp.locator(".crossing-card.shape-card");
     const shapeText = (await shapeCard.textContent()).replace(/\s+/g, " ");
     check("a stop reached by one route turns how the network holds together into a warning, naming the route", (await shapeCard.evaluate((el) => el.classList.contains("has-warning"))) && /1 route cuts the map in two/.test(shapeText) && /Fernside–Outpost/.test(shapeText), shapeText);
+    // The pointer leaves the card first: its tip (Aim for zero …) can lie over the button (WebKit under load, 2026-11-22).
+    await xp.mouse.move(5, 5); await xp.waitForFunction(() => !document.querySelector("[data-radix-popper-content-wrapper]"), null, { timeout: 5000 }).catch(() => {});
     await xp.getByRole("button", { name: "Map balance", exact: true }).click();
     await xp.waitForTimeout(800);
     const shapeSection = (await xp.locator(".network-shape").textContent()).replace(/\s+/g, " ");
