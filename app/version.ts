@@ -10,6 +10,7 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "The game's numbers in Settings (players, wagons, tickets dealt and kept) and the numbers of a deck rule of your own take effect when you leave the field or press Enter: typing 10 tickets dealt no longer cut the tickets kept to 1 on the way. A name typed letter by letter is one step of Undo.",
   "Build a full deck of tickets with Keep the tickets this deck already has: the kept tickets stay as they were, with their own points and adjustments, also those shorter than the suggester draws from. Before, some were dropped and the rest got new points.",
   "Ticket points and Map balance: a bonus from a share of reach set in a deck rule of your own is used; two tickets tied for longest no longer both get the bonus for the single longest; a double route of an ordinary and a ferry lane costs the ordinary one, whichever was drawn first.",
   "Smaller fixes in the figures: a deck asked to be of one ticket is one; two tickets between the same stops are named as the two they are; an empty deck leaves every route unused; the median of an even number of lengths is the mean of the middle two; a part of the map apart from the rest is no corner.",

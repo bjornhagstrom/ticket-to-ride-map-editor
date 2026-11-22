@@ -4,6 +4,7 @@
 // Applying a style stays in the Properties panel, where the object is; defining one lives here, so
 // the panel is about the thing you clicked rather than about the map's vocabulary.
 import { useMemo, useState } from "react";
+import { CommitNumberInput } from "./commit-number-input";
 import { boardOf, orientationLabels, orientationOf, type Orientation } from "./board";
 import { BoardPreview } from "./board-preview";
 import type { BoardChoice } from "./map-storage";
@@ -350,11 +351,11 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
             <WagonSpaces data={data} change={change} />
             <div className="settings-pair">
               <div><Label htmlFor="settings-players-min">Players, fewest</Label>
-                <Input id="settings-players-min" type="number" min={1} max={8} value={players.min}
-                  onChange={(event) => change((draft) => { const min = clampCount(event.target.value, DEFAULT_PLAYERS.min); draft.players = { min, max: Math.max(min, players.max) }; return draft; })} /></div>
+                <CommitNumberInput id="settings-players-min" type="number" min={1} max={8} value={players.min}
+                  onCommit={(text) => change((draft) => { const min = clampCount(text, DEFAULT_PLAYERS.min); draft.players = { min, max: Math.max(min, players.max) }; return draft; })} /></div>
               <div><Label htmlFor="settings-players-max">Players, most</Label>
-                <Input id="settings-players-max" type="number" min={1} max={8} value={players.max}
-                  onChange={(event) => change((draft) => { const max = clampCount(event.target.value, DEFAULT_PLAYERS.max); draft.players = { min: Math.min(players.min, max), max }; return draft; })} /></div>
+                <CommitNumberInput id="settings-players-max" type="number" min={1} max={8} value={players.max}
+                  onCommit={(text) => change((draft) => { const max = clampCount(text, DEFAULT_PLAYERS.max); draft.players = { min: Math.min(players.min, max), max }; return draft; })} /></div>
               <div><Label htmlFor="settings-lanes-from">Second lane opens from</Label>
                 <NativeSelect id="settings-lanes-from" value={laneFrom === null ? "own" : String(laneFrom)}
                   onChange={(event) => change((draft) => { const rule = laneRuleOpeningFrom(Number(event.target.value)); if (rule) draft.laneRule = rule; else delete draft.laneRule; return draft; })}>
@@ -365,19 +366,19 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
             <p className="helper">How many players the map is built for. It sets how big a deck has to be to deal from, and whether the second lane of a double route is ever in play: the standard rule opens it only from {LANES_OPEN_FROM} players up. The box beside them sets that for this map{laneFrom === null ? " (it now holds a rule of its own, from a file, which choosing a number replaces)" : ""}{laneFrom !== null && players.max < laneFrom ? "; as it is, a double route is always worth one lane on this map" : ""}.</p>
             <div className="settings-pair">
               <div><Label htmlFor="settings-wagons">Wagons each</Label>
-                <Input id="settings-wagons" type="number" min={1} max={99} value={data.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER}
-                  onChange={(event) => change((draft) => { draft.wagonsPerPlayer = clampCount(event.target.value, DEFAULT_WAGONS_PER_PLAYER); return draft; })} /></div>
+                <CommitNumberInput id="settings-wagons" type="number" min={1} max={99} value={data.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER}
+                  onCommit={(text) => change((draft) => { draft.wagonsPerPlayer = clampCount(text, DEFAULT_WAGONS_PER_PLAYER); return draft; })} /></div>
               <div><Label htmlFor="settings-starting-tickets">Tickets dealt</Label>
-                <Input id="settings-starting-tickets" type="number" min={1} max={20} value={data.startingTickets ?? DEFAULT_STARTING_TICKETS}
-                  onChange={(event) => change((draft) => {
-                    draft.startingTickets = clampCount(event.target.value, DEFAULT_STARTING_TICKETS);
+                <CommitNumberInput id="settings-starting-tickets" type="number" min={1} max={20} value={data.startingTickets ?? DEFAULT_STARTING_TICKETS}
+                  onCommit={(text) => change((draft) => {
+                    draft.startingTickets = clampCount(text, DEFAULT_STARTING_TICKETS);
                     // Nobody can be made to keep more tickets than they were dealt.
                     draft.keptTickets = Math.min(draft.keptTickets ?? DEFAULT_KEPT_TICKETS, draft.startingTickets);
                     return draft;
                   })} /></div>
               <div><Label htmlFor="settings-kept-tickets">Tickets kept</Label>
-                <Input id="settings-kept-tickets" type="number" min={1} max={data.startingTickets ?? DEFAULT_STARTING_TICKETS} value={data.keptTickets ?? DEFAULT_KEPT_TICKETS}
-                  onChange={(event) => change((draft) => { draft.keptTickets = Math.min(clampCount(event.target.value, DEFAULT_KEPT_TICKETS), draft.startingTickets ?? DEFAULT_STARTING_TICKETS); return draft; })} /></div>
+                <CommitNumberInput id="settings-kept-tickets" type="number" min={1} max={data.startingTickets ?? DEFAULT_STARTING_TICKETS} value={data.keptTickets ?? DEFAULT_KEPT_TICKETS}
+                  onCommit={(text) => change((draft) => { draft.keptTickets = Math.min(clampCount(text, DEFAULT_KEPT_TICKETS), draft.startingTickets ?? DEFAULT_STARTING_TICKETS); return draft; })} /></div>
             </div>
             <p className="helper">How a game on this map is set up. The original game gives each player {DEFAULT_WAGONS_PER_PLAYER} wagons and deals {DEFAULT_STARTING_TICKETS} tickets, of which {DEFAULT_KEPT_TICKETS} must be kept; a smaller map usually wants fewer wagons.{hasPanelProfile(data) ? " The small official games give 15 (New York) or 16 (Amsterdam) wagons and seat 2 to 4 players: about 18 % of the board's spaces." : ""} {totalSpaces > 0 ? `This map has ${totalSpaces} wagon spaces in all, so one player's supply could claim about ${Math.round((data.wagonsPerPlayer ?? DEFAULT_WAGONS_PER_PLAYER) / totalSpaces * 100)}% of it.` : ""}</p>
             {/* Last: it belongs to this browser, not to the map. */}

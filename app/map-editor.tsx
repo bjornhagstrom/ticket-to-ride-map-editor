@@ -1480,7 +1480,7 @@ export function MapEditor() {
   return <TooltipProvider delayDuration={700} skipDelayDuration={0} disableHoverableContent><main className="app-shell">
     <header className="topbar">
       <div className="brand"><RouteLogo className="brand-mark" /><div><p>Ticket to Ride</p><h1>Map prototypes – Print and draw</h1></div></div>
-      <div className="map-title"><Label htmlFor="map-name" className="sr-only">Map name</Label><Input id="map-name" value={data.name} onChange={(event) => change((draft) => ({ ...draft, name: event.target.value }))} />{!phone && saveState}{phone && <>
+      <div className="map-title"><Label htmlFor="map-name" className="sr-only">Map name</Label><Input id="map-name" value={data.name} onChange={(event) => change((draft) => ({ ...draft, name: event.target.value }), "map-name")} />{!phone && saveState}{phone && <>
         <Button variant="ghost" size="icon" aria-label="Undo" title="Undo" disabled={!past.length} onClick={undo}><Undo2 /></Button>
         <Button variant="ghost" size="icon" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 /></Button>
         <Button ref={menuButtonRef} id="phone-menu" variant={menuOpen ? "default" : "outline"} size="icon" aria-label="Menu: Help, Import, Print, Export" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><MenuIcon /></Button></>}</div>

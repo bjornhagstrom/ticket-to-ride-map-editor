@@ -6967,6 +6967,57 @@ const sectionStart = (n) => {
     }
   }
 
+  // 89. Fields filled in as a person fills them (the test analysis of 2026-11-21, after the faults of 1.8.1): a number typed a digit at a time, a field
+  // passed through with Tab and left as it was, a name typed letter by letter, and Undo counted. What is half typed never reaches the map; a field
+  // only passed through changes nothing; one edit is one step of Undo.
+  if (wants(89)) {
+  sectionStart(89);
+    const fp = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+    fp.on("pageerror", (e) => errors.push(String(e)));
+    await fp.goto(BASE, { waitUntil: "networkidle" });
+    await fp.getByRole("button", { name: "Load the example map" }).click(); await fp.waitForTimeout(600);
+    const stored = () => fp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    const undo = async () => { await fp.keyboard.press("Escape"); await fp.waitForTimeout(200); await fp.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {}); await fp.keyboard.press("ControlOrMeta+z"); await fp.waitForTimeout(300); };
+    const typeInto = async (selector, text) => { await fp.locator(selector).click(); await fp.locator(selector).press("ControlOrMeta+a"); await fp.keyboard.type(text, { delay: 40 }); };
+    const settings = async () => { await fp.getByRole("button", { name: "Settings" }).click(); await fp.waitForTimeout(300); };
+    // Numbers of the game, digit by digit.
+    await settings();
+    const start = await stored();
+    await typeInto("#settings-wagons", "12");
+    const halfway = await stored();
+    await fp.locator("#settings-wagons").blur(); await fp.waitForTimeout(200);
+    check("wagons each, typed 1 then 2: nothing is written while it is typed, 12 when the field is left", (halfway.wagonsPerPlayer ?? 45) === (start.wagonsPerPlayer ?? 45) && (await stored()).wagonsPerPlayer === 12, `${halfway.wagonsPerPlayer} then ${(await stored()).wagonsPerPlayer}`);
+    await undo();
+    check("and one Undo takes it back to what it was", ((await stored()).wagonsPerPlayer ?? 45) === (start.wagonsPerPlayer ?? 45), String((await stored()).wagonsPerPlayer));
+    await settings();
+    const keptBefore = (await stored()).keptTickets ?? 2;
+    await typeInto("#settings-starting-tickets", "10"); await fp.locator("#settings-starting-tickets").blur(); await fp.waitForTimeout(200);
+    const dealt = await stored();
+    check("tickets dealt typed 1 then 0: 10 dealt, and the tickets kept are not cut to 1 on the way", dealt.startingTickets === 10 && (dealt.keptTickets ?? 2) === keptBefore, JSON.stringify({ dealt: dealt.startingTickets, kept: dealt.keptTickets }));
+    // Passed through with Tab, untouched.
+    const untouched = await stored();
+    await fp.locator("#settings-players-min").focus();
+    for (let i = 0; i < 8; i += 1) await fp.keyboard.press("Tab");
+    await fp.waitForTimeout(200);
+    const after = await stored();
+    check("passing through the game's fields with Tab changes nothing in the map", ["players", "wagonsPerPlayer", "startingTickets", "keptTickets", "laneRule"].every((key) => JSON.stringify(after[key]) === JSON.stringify(untouched[key])), JSON.stringify(["players", "wagonsPerPlayer", "startingTickets", "keptTickets"].map((k) => [untouched[k], after[k]])));
+    await fp.keyboard.press("Escape"); await fp.waitForTimeout(200);
+    // A name, letter by letter.
+    const nameBefore = (await stored()).name;
+    await typeInto("#map-name", "Harbour lines"); await fp.locator("#map-name").blur(); await fp.waitForTimeout(200);
+    check("the map's name typed letter by letter is the name", (await stored()).name === "Harbour lines", (await stored()).name);
+    await undo();
+    check("and one Undo gives the old name back, not the name less its last letter", (await stored()).name === nameBefore, (await stored()).name);
+    const stop = await fp.locator(".map-canvas .stop").first().boundingBox();
+    await fp.mouse.click(stop.x + stop.width / 2, stop.y + stop.height / 2); await fp.waitForTimeout(300);
+    const stopId = await fp.evaluate(() => document.querySelector(".map-canvas .stop.active")?.getAttribute("data-stop-id") || null);
+    const stopNameBefore = (await stored()).stops.find((s) => s.id === stopId)?.name ?? (await fp.locator("#stop-name").inputValue());
+    await typeInto("#stop-name", "Lighthouse"); await fp.locator("#stop-name").blur(); await fp.waitForTimeout(200);
+    await undo();
+    check("a stop's name typed letter by letter is one step of Undo", (await stored()).stops.some((s) => s.name === stopNameBefore) && !(await stored()).stops.some((s) => /^Lighthous/.test(s.name)), stopNameBefore);
+    await fp.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.

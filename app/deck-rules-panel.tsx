@@ -4,13 +4,14 @@
 // be changed; a set of the map's own is made from one of them and can be. The map chooses which one
 // the suggester follows. Shares are kept as fractions and shown as percentages.
 import { Plus, Trash2 } from "lucide-react";
+import { CommitNumberInput } from "./commit-number-input";
 import { officialFor } from "./deck-rule-reference";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { TensionSlider } from "./tension-slider";
-import { deckRuleFor, deckRules, defaultStyle, type DeckRule, TICKET_SUGGESTER } from "./map-analysis";
+import { deckRuleFor, deckRules, defaultStyle, type DeckRule } from "./map-analysis";
 import { tensionOf, type DeckRuleSet, type MapData } from "./map-data";
 
 // Short enough to sit on one line above a field; how far a ticket reaches, as a share of reach.
@@ -109,14 +110,14 @@ function OwnRuleFields({ rule, onChange, onDelete }: { rule: DeckRule; onChange:
   const official = officialFor(rule);
   const number = (id: string, label: string, value: number, apply: (value: number) => void, step = 0.05, hint?: string) => <div key={id}>
     <Label htmlFor={id}>{label}</Label>
-    <Input id={id} type="number" step={step} value={value} onChange={(event) => { const next = Number(event.target.value); if (Number.isFinite(next)) apply(next); }} />
+    <CommitNumberInput id={id} type="number" step={step} value={value} onCommit={(text) => { const next = Number(text); if (text.trim() !== "" && Number.isFinite(next)) apply(next); }} />
     {hint && <small className="deck-rule-hint">{hint}</small>}
   </div>;
   const binTotal = Math.round(rule.bins.reduce((sum, share) => sum + share, 0) * 1000) / 10;
   const setBin = (index: number, percent: number) => onChange({ bins: rule.bins.map((share, i) => i === index ? clamp(percent, 0, 100) / 100 : share) });
   const optionalPct = (id: string, label: string, value: number | null, apply: (value: number | null) => void) => <div key={id}>
     <Label htmlFor={id}>{label}</Label>
-    <Input id={id} type="number" step={1} placeholder="none" value={value === null ? "" : pct(value)} onChange={(event) => apply(event.target.value === "" ? null : clamp(Number(event.target.value) || 0, 0, 100) / 100)} />
+    <CommitNumberInput id={id} type="number" step={1} placeholder="none" value={value === null ? "" : pct(value)} onCommit={(text) => apply(text.trim() === "" ? null : clamp(Number(text) || 0, 0, 100) / 100)} />
   </div>;
   return <>
     <div><Label htmlFor="rule-name">Name</Label><Input id="rule-name" value={rule.label} onChange={(event) => onChange({ label: event.target.value })} /></div>

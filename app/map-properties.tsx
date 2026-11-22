@@ -20,11 +20,12 @@ import { cn } from "@/lib/utils";
 export type StopTicket = { id: string; other: string; points: number };
 export type StopTicketDeck = { id: string; label: string; tickets: StopTicket[] };
 
-export function StopProperties({ stop, change, onDelete, labelState, mapEndGapMm, allLocked, onLockAll, allNamesLocked, onLockAllNames, stopTypeStyles, onEditStyles, tickets, onOpenTicket }: { stop: Stop; stopTypeStyles: StopTypeStyle[]; onEditStyles: (target: StyleTarget) => void; tickets: StopTicketDeck[]; onOpenTicket: (ticketId: string) => void; allLocked: boolean; onLockAll: (locked: boolean) => void; allNamesLocked: boolean; onLockAllNames: (locked: boolean) => void; change: (fn: (draft: MapData) => MapData) => void; onDelete: () => void; mapEndGapMm: number; labelState: { covers: boolean; clear: number[]; best: number } }) {
-  const update = (values: Partial<Stop>) => change((draft) => { const item = stopById(draft, stop.id); if (item) Object.assign(item, values); return draft; });
+export function StopProperties({ stop, change, onDelete, labelState, mapEndGapMm, allLocked, onLockAll, allNamesLocked, onLockAllNames, stopTypeStyles, onEditStyles, tickets, onOpenTicket }: { stop: Stop; stopTypeStyles: StopTypeStyle[]; onEditStyles: (target: StyleTarget) => void; tickets: StopTicketDeck[]; onOpenTicket: (ticketId: string) => void; allLocked: boolean; onLockAll: (locked: boolean) => void; allNamesLocked: boolean; onLockAllNames: (locked: boolean) => void; change: (fn: (draft: MapData) => MapData, key?: string) => void; onDelete: () => void; mapEndGapMm: number; labelState: { covers: boolean; clear: number[]; best: number } }) {
+  // A name typed letter by letter is one step of Undo (section 89): the letters are a run.
+  const update = (values: Partial<Stop>, run?: string) => change((draft) => { const item = stopById(draft, stop.id); if (item) Object.assign(item, values); return draft; }, run);
   const symbol = stop.symbol ?? "none";
   return <div className="property-form">
-    <div><Label htmlFor="stop-name">Name</Label><Input id="stop-name" value={stop.name} onChange={(event) => update({ name: event.target.value })} onBlur={(event) => { if (!event.target.value.trim()) update({ name: "Unnamed stop" }); }} /></div>
+    <div><Label htmlFor="stop-name">Name</Label><Input id="stop-name" value={stop.name} onChange={(event) => update({ name: event.target.value }, `stop-name-${stop.id}`)} onBlur={(event) => { if (!event.target.value.trim()) update({ name: "Unnamed stop" }); }} /></div>
     <div className="grid-two">
       <div><Label>Stop size</Label><NativeSelect value={stop.size ?? "medium"} onChange={(event) => update({ size: event.target.value as StopSize })}>{Object.entries(stopSizeMeta).map(([key, meta]) => <NativeSelectOption key={key} value={key}>{meta.label}</NativeSelectOption>)}</NativeSelect></div>
     </div>
