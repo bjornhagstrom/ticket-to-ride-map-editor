@@ -7297,13 +7297,27 @@ const sectionStart = (n) => {
     check("it opens a guide of its own", (await dialog.count()) === 1);
     await ap.locator("#ai-subject").fill("the railways of Sweden around 1900"); await ap.waitForTimeout(150);
     const prompt = await ap.locator("#ai-prompt").inputValue();
-    check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,Lat,Lon/.test(prompt) && /From,To,Length,Colour/.test(prompt), prompt.slice(0, 120));
+    check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,X,Y/.test(prompt) && /From,To,Length,Colour/.test(prompt) && /X from 0 to 1100 across and Y from 0 to 731 down/.test(prompt) && /length 2: 79 to 113/.test(prompt), prompt.slice(0, 120));
     check("the prompt cannot be changed by mistake in the guide: it is read only", (await ap.locator("#ai-prompt").getAttribute("readonly")) !== null);
     await dialog.getByRole("button", { name: /Copy the prompt/ }).click(); await ap.waitForTimeout(300);
     if (!webkitRun && !firefoxRun) check("Copy the prompt puts it on the clipboard", (await ap.evaluate(() => navigator.clipboard.readText())) === prompt);
     check("and says it did", /copied/i.test(await dialog.textContent()));
+    // The number of stops, typed key by key as a person does: 25 stays 25 (it was held to 8 on the 2 before), and 500 is held to the board's most on leaving.
+    await ap.locator("#ai-stops").click(); await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("25", { delay: 60 }); await ap.waitForTimeout(150);
+    check("the number of stops can be typed key by key: 25 gives about 25 stops", /about 25 stops/.test(await ap.locator("#ai-prompt").inputValue()) && (await ap.locator("#ai-stops").inputValue()) === "25", await ap.locator("#ai-stops").inputValue());
+    await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("500", { delay: 60 }); await ap.keyboard.press("Tab"); await ap.waitForTimeout(150);
+    check("and a number beyond what the board holds is held to its most when the field is left", (await ap.locator("#ai-stops").inputValue()) === "80" && /about 80 stops/.test(await ap.locator("#ai-prompt").inputValue()), await ap.locator("#ai-stops").inputValue());
     await dialog.getByRole("button", { name: /Import the spreadsheets/ }).click(); await ap.waitForTimeout(400);
     check("Import the spreadsheets goes straight to the spreadsheet import", (await ap.getByRole("dialog", { name: "Import spreadsheets" }).count()) === 1);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
+    await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
+    await ap.getByRole("radio", { name: /Extended board 2×4/ }).check(); await ap.waitForTimeout(400);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    const extended = await ap.locator("#ai-prompt").inputValue();
+    check("on the Extended board chosen in Settings, the prompt gives that board's size and its own distances", /1053 × 526 mm, lying/.test(extended) && /length 2: 59 to 84/.test(extended) && !/length 2: 79 to 113/.test(extended), extended.match(/It is for[^.]*/)?.[0]);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     await context.close();
   }

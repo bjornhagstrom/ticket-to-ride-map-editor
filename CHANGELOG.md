@@ -4,6 +4,12 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## Unreleased
+
+Changes since the last release, to go into the next version.
+
+- Help has Build a map with AI: say what the map is of, copy a prompt into the AI assistant you use, and import the two spreadsheets it answers with as a first draft. The prompt gives your board's size and how far apart stops must be for each length. The editor sends nothing anywhere.
+
 ## 1.8.3 · 2026-11-22
 
 **Version 1.8.3: fixes from a review of the whole editor**

@@ -3,20 +3,26 @@
 // Help → Build a map with AI (the owner, 2026-11-22): a prompt to copy into an AI assistant of the person's own choosing, which answers with the two
 // spreadsheets the editor imports. The editor sends nothing anywhere. Kept in this file and app/ai-guide-text.ts, with a menu item and a few lines in
 // map-editor.tsx, so that the whole of it can be taken out again in one step.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Copy, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_EXAMPLE, aiMapPrompt } from "./ai-guide-text";
+import { AI_EXAMPLE, aiMapPrompt, mostStops, type GuideMap } from "./ai-guide-text";
 
-export function AiGuideDialog({ open, onOpenChange, board, onImport }: { open: boolean; onOpenChange: (open: boolean) => void; board: string; onImport: () => void }) {
+export function AiGuideDialog({ open, onOpenChange, map, onImport }: { open: boolean; onOpenChange: (open: boolean) => void; map: GuideMap; onImport: () => void }) {
   const [subject, setSubject] = useState("");
-  const [stops, setStops] = useState(40);
+  // The number is typed freely and held to 8 to the board's most when the field is left (a 25 typed key by key must not turn into 8 on the 2).
+  const [stopsText, setStopsText] = useState("40");
   const [copied, setCopied] = useState(false);
-  const prompt = aiMapPrompt({ subject, stops, board });
+  const { format, orientation, panelMm, wagonMm, laneGapMm } = map;
+  const most = useMemo(() => mostStops({ format, orientation, panelMm, wagonMm, laneGapMm }), [format, orientation, panelMm, wagonMm, laneGapMm]);
+  const held = (text: string) => { const n = Math.round(Number(text)); return Number.isFinite(n) && text.trim() !== "" ? Math.max(8, Math.min(most, n)) : Math.min(40, most); };
+  const stops = held(stopsText);
+  const board = useMemo(() => ({ format, orientation, panelMm, wagonMm, laneGapMm }), [format, orientation, panelMm, wagonMm, laneGapMm]);
+  const prompt = useMemo(() => aiMapPrompt({ subject, stops, map: board }), [subject, stops, board]);
   const copy = async () => {
     try { await navigator.clipboard.writeText(prompt); setCopied(true); }
     catch { setCopied(false); }
@@ -35,7 +41,7 @@ export function AiGuideDialog({ open, onOpenChange, board, onImport }: { open: b
       </ol>
       <div className="ai-guide-fields">
         <div><Label htmlFor="ai-subject">What the map is of</Label><Input id="ai-subject" value={subject} placeholder="the railways of Sweden around 1900" onChange={(event) => { setSubject(event.target.value); setCopied(false); }} /></div>
-        <div><Label htmlFor="ai-stops">Stops, about</Label><Input id="ai-stops" type="number" min={8} max={80} value={stops} onChange={(event) => { const n = Math.round(Number(event.target.value)); if (Number.isFinite(n)) setStops(Math.max(8, Math.min(80, n))); setCopied(false); }} /></div>
+        <div><Label htmlFor="ai-stops">Stops, about</Label><Input id="ai-stops" type="number" min={8} max={most} value={stopsText} onChange={(event) => { setStopsText(event.target.value); setCopied(false); }} onBlur={() => setStopsText(String(stops))} onKeyDown={(event) => { if (event.key === "Enter") setStopsText(String(stops)); }} /><p className="helper">This board holds about {most} at most.</p></div>
       </div>
       <div><Label htmlFor="ai-prompt">The prompt</Label><Textarea id="ai-prompt" readOnly rows={9} value={prompt} className="ai-guide-prompt" /></div>
       <p className="helper" role="status">{copied ? "The prompt is copied: paste it into your AI assistant." : "An answer is a draft: check the names, the lengths and the places before you build on it."}</p>

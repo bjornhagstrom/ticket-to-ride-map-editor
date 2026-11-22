@@ -9,7 +9,9 @@ export type Release = { version: string; date: string; title: string; changes: s
 // Changes made since the last release, written as they are made, in the same plain words. They go at
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
-export const UNRELEASED: string[] = [];
+export const UNRELEASED: string[] = [
+  "Help has Build a map with AI: say what the map is of, copy a prompt into the AI assistant you use, and import the two spreadsheets it answers with as a first draft. The prompt gives your board's size and how far apart stops must be for each length. The editor sends nothing anywhere.",
+];
 
 export const RELEASES: Release[] = [
   {

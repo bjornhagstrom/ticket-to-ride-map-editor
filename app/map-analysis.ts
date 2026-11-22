@@ -6,7 +6,7 @@ import { boardOf, rotateMap, type Orientation } from "./board";
 import { curvedSamples, isCurved, intersects, parallelPoints, pointsFor, polylineLength, stopById } from "./map-geometry";
 
 export type RouteSpacing = { route: Route; drawnMm: number; neededMm: number; ratio: number; verdict: "short" | "long" | "ok" };
-const SPACING_SHORT = .85, SPACING_LONG = 1.35;
+export const SPACING_SHORT = .85, SPACING_LONG = 1.35;
 /** As many real wagons (and the gaps between them, and room at the ends) as a line this long holds on
  *  the board the map is for: what a new route gets unless a number is chosen. 1 to 8. */
 export function fittingLength(lengthUnits: number, scaleWidthMm: number, wagon: { length: number; gap: number; endMargin: number } = wagonOf({})): number {

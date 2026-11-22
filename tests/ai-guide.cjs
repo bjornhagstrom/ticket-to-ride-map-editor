@@ -1,5 +1,5 @@
 // The guide for building a map with an AI assistant (Help → Build a map with AI; the owner, 2026-11-22): the prompt it gives says what the editor
-// reads, and the example it shows is a pair of files the editor imports as they stand.
+// reads, its table of distances is the one Map balance measures by, on every kind of board, and the example it shows imports and fits as it stands.
 //
 //   npm run test:ai-guide
 const { execFileSync } = require("child_process");
@@ -9,24 +9,64 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-ai-guide-"));
-execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/ai-guide-text.ts", "app/csv-import.ts", "app/map-data.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
+execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/ai-guide-text.ts", "app/csv-import.ts", "app/map-data.ts", "app/map-analysis.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
 const guide = require(path.join(out, "ai-guide-text.js"));
 const csv = require(path.join(out, "csv-import.js"));
-const { initialMap } = require(path.join(out, "map-data.js"));
+const analysis = require(path.join(out, "map-analysis.js"));
+const { initialMap, boardDefinition, BOARD_PRESETS } = require(path.join(out, "map-data.js"));
+const { boardOf } = require(path.join(out, "board.js"));
 const ok = [], bad = [];
 const check = (label, pass, detail = "") => { (pass ? ok : bad).push(`${label}${detail ? " — " + detail : ""}`); };
 
-const prompt = guide.aiMapPrompt({ subject: "the railways of Sweden around 1900", stops: 40, board: "board-2x3" });
+const standard = { ...initialMap, format: "board-2x3" };
+const prompt = guide.aiMapPrompt({ subject: "the railways of Sweden around 1900", stops: 40, map: standard });
 check("the prompt names what the map is of", /railways of Sweden around 1900/.test(prompt));
-check("it asks for the two files by the columns the editor reads", /Name,Type,Lat,Lon/.test(prompt) && /From,To,Length,Colour/.test(prompt));
-check("it says the lengths, the colours and how a double route is written", /1 to 6/.test(prompt) && /Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple/.test(prompt) && /double route/i.test(prompt));
-check("it asks for about the number of stops given", /about 40 stops/.test(prompt));
+check("it asks for the two files by the columns the editor reads, places on the board and not latitude and longitude", /Name,Type,X,Y/.test(prompt) && /From,To,Length,Colour/.test(prompt) && !/Lat/.test(prompt));
+check("it gives the board's own size in units and in millimetres", /X from 0 to 1100 across and Y from 0 to 731 down/.test(prompt) && /790 × 525 mm, lying/.test(prompt));
+check("it asks for the geography to be bent to spread the stops over the board", /stretch the crowded parts/.test(prompt));
+check("it says the lengths, the colours, the wagons per colour and how a double route is written", /1 to 6/.test(prompt) && /Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple/.test(prompt) && /count the wagon spaces/.test(prompt) && /double route/i.test(prompt));
+check("it asks for about the number of stops given, and the assistant to name any route that does not fit", /about 40 stops/.test(prompt) && /name any route whose distance does not fit/.test(prompt));
 check("it tells the assistant to answer with the files only, ready to save", /stops\.csv/.test(prompt) && /routes\.csv/.test(prompt));
-const made = guide.aiMapPrompt({ subject: "", stops: 40, board: "board-2x3" });
+const made = guide.aiMapPrompt({ subject: "", stops: 40, map: standard });
 check("with nothing said about the map, it asks the assistant to ask first", /ask me what the map should show/i.test(made));
-const example = csv.readCsvImport([{ name: "stops.csv", text: guide.AI_EXAMPLE.stops }, { name: "routes.csv", text: guide.AI_EXAMPLE.routes }], initialMap);
-check("the example in the guide imports as it stands: its stops and routes, nothing left out", example.stops.length === guide.AI_EXAMPLE.stopCount && example.routes.length === guide.AI_EXAMPLE.routeCount && example.dropped === 0, JSON.stringify({ stops: example.stops.length, routes: example.routes.length, dropped: example.dropped, warnings: example.warnings }));
+
+// The table, on each kind of board: two stops at the least distance given hold a route of that length as Map balance sees it, and at the most; one
+// unit nearer than the least is too short and one further than the most too long, so the table is the measure itself, not one near it.
+const boards = [
+  ["the standard board", standard],
+  ["the extended board", { ...initialMap, format: "board-2x4" }],
+  ["the standard board standing", { ...initialMap, format: "board-2x3", orientation: "portrait" }],
+  ...BOARD_PRESETS.filter((p) => p.profile).map((p) => [p.label, { ...initialMap, format: p.format, orientation: p.orientation, panelMm: p.profile.panelMm, wagonMm: p.profile.wagonMm }]),
+];
+// Measured here on its own: a route alone, and the two lanes of a double route, between two stops `distance` apart.
+const verdictsAt = (map, length, distance, double) => {
+  const routes = [{ id: "r", a: "a", b: "b", length, color: "red" }, ...(double ? [{ id: "r2", a: "a", b: "b", length, color: "blue" }] : [])];
+  const data = { ...map, stops: [{ id: "a", name: "A", x: 100, y: 300, type: "regular" }, { id: "b", name: "B", x: 100 + distance, y: 300, type: "regular" }], routes };
+  return analysis.routeSpacing(data, boardDefinition(map).widthMm).map((s) => s.verdict);
+};
+const allOk = (map, length, distance) => [...verdictsAt(map, length, distance, false), ...verdictsAt(map, length, distance, true)].every((v) => v === "ok");
+for (const [label, map] of boards) {
+  const ranges = guide.lengthDistances(map);
+  const wrong = ranges.filter((r) => !allOk(map, r.length, r.min) || !allOk(map, r.length, r.max) || !allOk(map, r.length, Math.round((r.min + r.max) / 2)) || verdictsAt(map, r.length, r.min - 1, false)[0] !== "short" || !verdictsAt(map, r.length, r.max + 1, true).includes("long"));
+  check(`on ${label}, every distance in the table is one Map balance finds right for its length, alone or doubled, and one step outside it is not`, wrong.length === 0 && ranges.every((r) => r.min < r.max), JSON.stringify(wrong.length ? wrong : ranges));
+  const p = guide.aiMapPrompt({ subject: "x", stops: 30, map });
+  const board = boardOf(map);
+  check(`on ${label}, the prompt gives that board's size and table`, p.includes(`X from 0 to ${board.width} across and Y from 0 to ${board.height} down`) && p.includes(ranges.map((r) => `length ${r.length}: ${r.min} to ${r.max}`).join("; ")));
+}
+check("a double route's lanes are longer than the straight line, so the table's top is below a single route's own", guide.lengthDistances(standard)[1].max < 124 && verdictsAt(standard, 2, 124, false)[0] === "ok", JSON.stringify(guide.lengthDistances(standard)[1]));
+check("a map's own lane gap is taken into account: a wide one lowers the top further", guide.lengthDistances({ ...standard, laneGapMm: 20 })[1].max < guide.lengthDistances(standard)[1].max);
+const fractional = guide.aiMapPrompt({ subject: "x", stops: 30, map: { ...standard, panelMm: { width: 263.3, height: 262.5 } } });
+check("a board with a fractional panel gives its size in millimetres as a person writes it, not as a long float", /a board of 789\.9 × 525 mm/.test(fractional), (fractional.match(/a board of [^,]*/) || [""])[0]);
+check("the most stops a board holds: 80 on the standard board, far fewer on a small one", guide.mostStops(standard) === 80 && guide.mostStops(boards[3][1]) < 40 && guide.mostStops(boards[3][1]) >= 8, `${guide.mostStops(standard)}, ${guide.mostStops(boards[3][1])}`);
+check("on a small board a wagon takes more of the board, so its table is its own", guide.lengthDistances(boards[3][1])[0].min !== guide.lengthDistances(standard)[0].min, `${boards[3][0]}`);
+
+const example = csv.readCsvImport([{ name: "stops.csv", text: guide.AI_EXAMPLE.stops }, { name: "routes.csv", text: guide.AI_EXAMPLE.routes }], standard);
+check("the example in the guide imports as it stands: its stops and routes, nothing left out", example.stops.length === guide.AI_EXAMPLE.stopCount && example.routes.length === guide.AI_EXAMPLE.routeCount && example.dropped === 0 && example.warnings.length === 0, JSON.stringify({ stops: example.stops.length, routes: example.routes.length, dropped: example.dropped, warnings: example.warnings }));
 check("and its double route is two lanes between the same stops", example.routes.filter((r) => r.a === example.routes[0].a && r.b === example.routes[0].b).length === 2);
+const exampleMap = { ...standard, stops: example.stops, routes: example.routes };
+const misfit = analysis.routeSpacing(exampleMap, boardDefinition(standard).widthMm).filter((s) => s.verdict !== "ok");
+check("and on the standard board every route of it fits its length, and none crosses another", misfit.length === 0 && analysis.crossings(exampleMap).length === 0, misfit.map((s) => `${s.route.length} ${s.verdict}`).join(", "));
+check("its stops stand where the file says (the coordinates are the board's own)", example.stops.find((s) => s.name === "Jönköping").x === 440 && example.stops.find((s) => s.name === "Jönköping").y === 380);
 
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
