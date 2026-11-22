@@ -116,6 +116,7 @@ const PATCH_AREAS = [
   { files: /^app\/(closed-notes\.ts|export-reminder\.ts)$/, sections: [37, 57, 83] },
   { files: /^app\/(control-names|plural|logo)\.tsx?$/, sections: [CHAIN, 84, 91] },
   { files: /^app\/built-in-maps\.ts$/, sections: [CHAIN, 57, 71, 82] },
+  { files: /^app\/ai-guide(-text)?\.tsx?$/, sections: [93] },
   { files: /^app\/map-facts\.tsx$/, sections: [CHAIN, 70, 85] },
   { files: /^app\/(layout|page)\.tsx$|^app\/[\w-]+\.(ico|png|svg)$/, sections: [CHAIN, 84] },
   { files: /^components\/|^lib\//, sections: [CHAIN, 33, 84] },
