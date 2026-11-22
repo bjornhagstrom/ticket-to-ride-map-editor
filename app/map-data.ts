@@ -536,8 +536,25 @@ export const colorLabelOf = (color: string): string | undefined => (Object.hasOw
 export function isCssColour(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const v = value.trim();
-  return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) || /^(?:rgba?|hsla?)\([-\d.%\s,/a-z]*\)$/i.test(v) || /^[a-z]{3,30}$/i.test(v);
+  if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return true;
+  // rgb()/hsl() of numbers: digits, signs, points, percentages, the angle units and none, with spaces, commas or a slash between (Codex's look at 1.8.2:
+  // rgb(banana) passed, rgb(+1 2 3) did not).
+  const fn = /^(?:rgba?|hsla?)\((.*)\)$/i.exec(v);
+  if (fn) { const body = fn[1].replace(/deg|grad|rad|turn|none/gi, " "); return /\d/.test(body) && /^[\s\d.,%/+-]*$/.test(body); }
+  return CSS_COLOUR_NAMES.has(v.toLowerCase());
 }
+// The colour names CSS knows, and the keywords for none and the current colour.
+const CSS_COLOUR_NAMES = new Set(("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse " +
+  "chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen " +
+  "darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray " +
+  "dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred " +
+  "indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey " +
+  "lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon " +
+  "mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue " +
+  "mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred " +
+  "papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna " +
+  "silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow " +
+  "yellowgreen transparent currentcolor none").split(" "));
 export const routeColorOf = (color: string): string | undefined => (Object.hasOwn(routeColors, color) ? routeColors[color] : undefined);
 
 /** The playtest box: its size, its place in the top right corner of a lying 2×3 board, and what it
