@@ -16,6 +16,12 @@ Changes since the last release, to go into the next version.
 - A ticket file keeps a ticket's own adjustment, and a ticket naming a stop two stops share is left out and counted rather than attached to one of them. A square board stood up can be laid down again.
 - Opening a map: a background picture whose data is not a picture is left out and said; fields a newer editor wrote inside the picture are kept. A spreadsheet not saved as UTF-8 says which encoding it was read in, and names starting with an apostrophe come back as they were.
 
+## 1.8.2 · 2026-11-22
+
+**Version 1.8.2: nothing fetched from elsewhere**
+
+- A map file could make the browser of whoever opened it ask another server for a picture, through a colour of a route type shown in the rules. Colours a file brings are now only colours, and opening the rules asks nothing of anyone.
+
 ## 1.8.1 · 2026-11-21
 
 **Version 1.8.1: wagon space sizes you can read**
