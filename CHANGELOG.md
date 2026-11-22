@@ -4,9 +4,9 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
-## Unreleased
+## 1.8.3 · 2026-11-22
 
-Changes since the last release, to go into the next version.
+**Version 1.8.3: fixes from a review of the whole editor**
 
 - Zoom and smaller things: on a computer the handles stay near what they belong to at any zoom; the zoom bar's grip takes the focus when pressed, and printing no longer moves the bar; a standing Extended board fits the window; Wagon spaces says every size out of range.
 - Undo is one step for a note's text, a style's name and making a route drawn twice into a parallel lane; Ctrl or Cmd+Z does nothing behind a question; a digit pressed after leaving Draw route no longer changes the route drawn last.

@@ -9,7 +9,14 @@ export type Release = { version: string; date: string; title: string; changes: s
 // Changes made since the last release, written as they are made, in the same plain words. They go at
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
-export const UNRELEASED: string[] = [
+export const UNRELEASED: string[] = [];
+
+export const RELEASES: Release[] = [
+  {
+    version: "1.8.3",
+    date: "2026-11-22",
+    title: "Version 1.8.3: fixes from a review of the whole editor",
+    changes: [
   "Zoom and smaller things: on a computer the handles stay near what they belong to at any zoom; the zoom bar's grip takes the focus when pressed, and printing no longer moves the bar; a standing Extended board fits the window; Wagon spaces says every size out of range.",
   "Undo is one step for a note's text, a style's name and making a route drawn twice into a parallel lane; Ctrl or Cmd+Z does nothing behind a question; a digit pressed after leaving Draw route no longer changes the route drawn last.",
   "Fields that wrote on every keystroke now write when left: the ticket mix and band edges (emptying one no longer made the map's mix its own) and a background shape's line width. In Map balance, Enter on a row picks it for editing and Space marks it.",
@@ -22,9 +29,8 @@ export const UNRELEASED: string[] = [
   "Crossings are found where a lane of a double route is drawn, not only on its centre line; Map balance works out the longest journey faster on a large map; if a deck cannot be worked out, the dialog says so instead of waiting.",
   "A ticket file keeps a ticket's own adjustment, and a ticket naming a stop two stops share is left out and counted rather than attached to one of them. A square board stood up can be laid down again.",
   "Opening a map: a background picture whose data is not a picture is left out and said; fields a newer editor wrote inside the picture are kept. A spreadsheet not saved as UTF-8 says which encoding it was read in, and names starting with an apostrophe come back as they were.",
-];
-
-export const RELEASES: Release[] = [
+    ],
+  },
   {
     version: "1.8.2",
     date: "2026-11-22",
