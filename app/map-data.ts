@@ -530,6 +530,14 @@ export const colorLabels: Record<string, string> = {
 };
 /** The label and the stroke of a route colour, only for a colour the editor has: a name from a file such as toString or constructor is none (a plain object has those too). */
 export const colorLabelOf = (color: string): string | undefined => (Object.hasOwn(colorLabels, color) ? colorLabels[color] : undefined);
+/** A colour and nothing else: a hex value, rgb()/hsl() of numbers, or a name. Never anything a browser would fetch (url(), image-set(), var() that
+ *  could hide one): a colour a map file brings is used in CSS and SVG, and the reader's browser asked the map author's server for one (Codex's full
+ *  review, part 4, 2026-11-22). */
+export function isCssColour(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const v = value.trim();
+  return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) || /^(?:rgba?|hsla?)\([-\d.%\s,/a-z]*\)$/i.test(v) || /^[a-z]{3,30}$/i.test(v);
+}
 export const routeColorOf = (color: string): string | undefined => (Object.hasOwn(routeColors, color) ? routeColors[color] : undefined);
 
 /** The playtest box: its size, its place in the top right corner of a lying 2×3 board, and what it

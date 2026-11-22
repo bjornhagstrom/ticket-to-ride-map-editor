@@ -4,6 +4,12 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## 1.8.2 · 2026-11-22
+
+**Version 1.8.2: nothing fetched from elsewhere**
+
+- A map file could make the browser of whoever opened it ask another server for a picture, through a colour of a route type shown in the rules. Colours a file brings are now only colours, and opening the rules asks nothing of anyone.
+
 ## 1.8.1 · 2026-11-21
 
 **Version 1.8.1: wagon space sizes you can read**

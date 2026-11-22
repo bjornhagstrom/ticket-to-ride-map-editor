@@ -14,6 +14,14 @@ export const UNRELEASED: string[] = [
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.2",
+    date: "2026-11-22",
+    title: "Version 1.8.2: nothing fetched from elsewhere",
+    changes: [
+  "A map file could make the browser of whoever opened it ask another server for a picture, through a colour of a route type shown in the rules. Colours a file brings are now only colours, and opening the rules asks nothing of anyone.",
+    ],
+  },
+  {
     version: "1.8.1",
     date: "2026-11-21",
     title: "Version 1.8.1: wagon space sizes you can read",

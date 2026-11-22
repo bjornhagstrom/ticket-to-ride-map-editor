@@ -1,6 +1,6 @@
 {
   "name": "ticket-to-ride-map-editor",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -15,7 +15,7 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && npm run lint && npm run test:synthetic && npm run test:suggester && npm run test:calibration && npm run test:file-format && npm run test:print-plan && npm run test:markdown && npm run test:releases && npm run test:license && npm run test:csv && npm run test:csv-import && npm run test:csv-ids && npm run test:setup-balance && npm run test:csv-curves && npm run test:ticket-rebind && npm run test:board && npm run test:custom-board && npm run test:lane-rule && npm run test:turn-names && npm run test:tiers && npm run test:codex-findings && npm run test:hostile-maps && npm run test:board-profile && npm run test:wagon-sizes && npm run test:visit-stats && npm run test:small-deck && npm run test:terminology && npm run test:network-shape && npm run test:map-version && npm run test:editor-version && npm run test:csv-editor-version && npm run test:corrupt-files && npm run test:balance-official && npm run test:deck-tension && npm run test:intended && npm run test:problem-example && npm run test:ttr-map-generator && npm run build",
+    "test": "npm run typecheck && npm run lint && npm run test:synthetic && npm run test:suggester && npm run test:calibration && npm run test:file-format && npm run test:print-plan && npm run test:markdown && npm run test:releases && npm run test:license && npm run test:csv && npm run test:csv-import && npm run test:csv-ids && npm run test:setup-balance && npm run test:csv-curves && npm run test:ticket-rebind && npm run test:board && npm run test:custom-board && npm run test:lane-rule && npm run test:turn-names && npm run test:tiers && npm run test:codex-findings && npm run test:hostile-maps && npm run test:board-profile && npm run test:wagon-sizes && npm run test:colour-safety && npm run test:visit-stats && npm run test:small-deck && npm run test:terminology && npm run test:network-shape && npm run test:map-version && npm run test:editor-version && npm run test:csv-editor-version && npm run test:corrupt-files && npm run test:balance-official && npm run test:deck-tension && npm run test:intended && npm run test:problem-example && npm run test:ttr-map-generator && npm run build",
     "lint": "eslint app components lib --ignore-pattern .next --ignore-pattern out",
     "test:regression": "node tests/regression.cjs",
     "test:quick": "node scripts/test-quick.cjs",
@@ -26,6 +26,7 @@
     "test:hostile-maps": "node tests/hostile-maps.cjs",
     "test:board-profile": "node tests/board-profile.cjs",
     "test:wagon-sizes": "node tests/wagon-sizes.cjs",
+    "test:colour-safety": "node tests/colour-safety.cjs",
     "test:visit-stats": "node tests/visit-stats.cjs",
     "test:small-deck": "node tests/small-deck.cjs",
     "test:regression:parallel": "node scripts/test-regression-parallel.cjs",
