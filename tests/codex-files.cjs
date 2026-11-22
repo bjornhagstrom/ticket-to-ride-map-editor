@@ -132,6 +132,19 @@ const attempt = (fn) => { try { return { value: fn() }; } catch (error) { return
   check("a JPEG labelled PNG is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
   map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("\ufeff<svg xmlns='http://www.w3.org/2000/svg'/>");
   check("an SVG that starts with a byte-order mark is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  // Codex, 2026-11-22: an SVG after 50 spaces was dropped from a map that opened in 1.8.2, and the loss saved; a %-sequence cut at the end of
+  // what is read must not count against a picture either; a "BMP" of hello and an XML file with no svg are no pictures.
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10'/></svg>";
+  map.backgroundImage.dataUrl = "data:image/svg+xml;base64," + Buffer.from(" ".repeat(50) + svg).toString("base64");
+  check("an SVG after 50 spaces is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg'><title>" + "å".repeat(3000) + "</title></svg>");
+  check("a long SVG of letters written as %-sequences is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<!-- " + "x".repeat(5000) + " --><svg xmlns='http://www.w3.org/2000/svg'/>");
+  check("an SVG whose element comes after a long comment is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/bmp;base64," + Buffer.from("hello").toString("base64");
+  check("a BMP whose bytes are hello is left out", !storage.repairMap(clone(map)).map.backgroundImage);
+  map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<?xml version="1.0"?><book/>');
+  check("an XML file with no svg in it is left out", !storage.repairMap(clone(map)).map.backgroundImage);
   const file = storage.normalizeBackgroundFile({ background: [], backgroundImage: { dataUrl: "data:image/png;base64,AAAA", naturalWidth: 1, naturalHeight: 1, x: 0, y: 0, width: 1, height: 1 } }, { width: 1000, height: 700 });
   check("a background file whose picture is not one says so to the editor", !file.backgroundImage && file.pictureLeftOut === true);
 }

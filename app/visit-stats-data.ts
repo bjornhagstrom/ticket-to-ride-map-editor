@@ -23,6 +23,26 @@ export const VISIT_STATS_MAX_BYTES = 200_000;
 
 /** The days of the file, oldest first. A file without the header is none (an error page, say), and so is one larger than the limit; a line that is
  * not a date and six counts is left out, and the rest is shown. */
+/** The body of an answer, read no further than `max` bytes: "" when it is longer, whatever its headers said (Codex, 2026-11-22: with no length
+ * given, the whole body was read, and a long file of wide characters passed a check that counted characters). */
+export async function readCappedText(response: Response, max: number = VISIT_STATS_MAX_BYTES): Promise<string> {
+  if (Number(response.headers.get("content-length") ?? 0) > max) return "";
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => undefined); return ""; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) { all.set(chunk, at); at += chunk.byteLength; }
+  return new TextDecoder().decode(all);
+}
 export function parseVisitStats(text: string): DayVisits[] {
   if (text.length > VISIT_STATS_MAX_BYTES) return [];
   const lines = text.replace(/\r/g, "").trim().split("\n");

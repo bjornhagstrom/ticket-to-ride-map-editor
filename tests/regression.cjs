@@ -6986,11 +6986,19 @@ const sectionStart = (n) => {
     check("and one Undo gives the old name back, not the name less its last letter", (await stored()).name === nameBefore, (await stored()).name);
     const stop = await fp.locator(".map-canvas .stop").first().boundingBox();
     await fp.mouse.click(stop.x + stop.width / 2, stop.y + stop.height / 2); await fp.waitForTimeout(300);
-    const stopId = await fp.evaluate(() => document.querySelector(".map-canvas .stop.active")?.getAttribute("data-stop-id") || null);
-    const stopNameBefore = (await stored()).stops.find((s) => s.id === stopId)?.name ?? (await fp.locator("#stop-name").inputValue());
+    // The stop picked, by the name its box shows (the drawing carries no id).
+    const stopNameBefore = await fp.locator("#stop-name").inputValue();
+    const stopId = (await stored()).stops.find((s) => s.name === stopNameBefore)?.id;
     await typeInto("#stop-name", "Lighthouse"); await fp.locator("#stop-name").blur(); await fp.waitForTimeout(200);
+    const typedIn = (await stored()).stops.find((s) => s.id === stopId)?.name;
     await undo();
-    check("a stop's name typed letter by letter is one step of Undo", (await stored()).stops.some((s) => s.name === stopNameBefore) && !(await stored()).stops.some((s) => /^Lighthous/.test(s.name)), stopNameBefore);
+    check("a stop's name typed letter by letter is one step of Undo", typedIn === "Lighthouse" && (await stored()).stops.some((s) => s.name === stopNameBefore) && !(await stored()).stops.some((s) => /^Lighthous/.test(s.name)), `${typedIn}, then back to ${stopNameBefore}`);
+    // Codex, 2026-11-22: emptying the name and leaving it took two steps of Undo, one back to the empty name.
+    await fp.mouse.click(stop.x + stop.width / 2, stop.y + stop.height / 2); await fp.waitForTimeout(300);
+    await fp.locator("#stop-name").click(); await fp.keyboard.press("ControlOrMeta+a"); await fp.keyboard.press("Backspace"); await fp.keyboard.press("Tab"); await fp.waitForTimeout(200);
+    const emptied = (await stored()).stops.find((s) => s.id === stopId)?.name;
+    await undo();
+    check("a stop's name emptied and left is Unnamed stop, and one Undo gives the old name back", emptied === "Unnamed stop" && (await stored()).stops.find((s) => s.id === stopId)?.name === stopNameBefore, `${emptied}, then ${(await stored()).stops.find((s) => s.id === stopId)?.name}`);
     await fp.context().close();
   }
 

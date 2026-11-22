@@ -60,9 +60,18 @@ check("thirty days take them all here", v.lastDays(days, 30).length === 4 && v.l
 // A file far larger than years of days (the server writes one line a day) is not read at all, so nothing is done for every line of it (Codex's review of 1.8.0).
 const huge = "date,page_loads,visitors,from_youtube,from_bgg,from_github\n" + Array.from({ length: 12000 }, (_, i) => `${new Date(Date.UTC(1990, 0, 1 + i)).toISOString().slice(0, 10)},2,1,0,0,0`).join("\n");
 check("a file of more than 200 kB is not read: nothing is shown", huge.length > 200000 && v.parseVisitStats(huge).length === 0, String(huge.length));
+// Codex, 2026-11-22: the size is counted in bytes as they come, also when the answer gives no length.
+const wide = "date,page_loads,visitors,from_youtube,from_bgg,from_github\n2026-11-20,3,2,0,0,0\n# " + "€".repeat(90000) + "\n";
+const pending = [
+  v.readCappedText(new Response(wide), 200000).then((text) => check("an answer of more than 200 kB with no length given is not read, though it has fewer characters", Buffer.byteLength(wide) > 200000 && wide.length < 200000 && text === "", `${Buffer.byteLength(wide)} bytes`)),
+  v.readCappedText(new Response(csv), 200000).then((text) => check("a small answer is read whole", text === csv)),
+  v.readCappedText(new Response(csv, { headers: { "content-length": "999999" } }), 200000).then((text) => check("an answer that says it is larger than the limit is not read", text === "")),
+];
 check("the file is fetched from beside the editor's folder", v.VISIT_STATS_URL === "/ttr-stats/stats.csv");
 
+Promise.all(pending).then(() => {
 console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));
 if (bad.length) { console.log("FAIL:"); bad.forEach((l) => console.log("  ✗ " + l)); }
 console.log(`\n${ok.length} passed, ${bad.length} failed`);
 process.exit(bad.length ? 1 : 0);
+});

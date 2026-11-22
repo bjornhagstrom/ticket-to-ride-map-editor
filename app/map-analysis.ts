@@ -483,7 +483,8 @@ export function mixOf(data: MapData): TicketMix { return data.ticketMix ?? DEFAU
 // out again (Codex, 2026-11-22).
 let diameterFor: { key: string; diameter: number } | null = null;
 export function mapDiameter(data: MapData): number {
-  const key = `${data.stops.map((stop) => stop.id).join("|")}#${data.routes.map((route) => `${route.a}|${route.b}|${route.length}`).join(",")}`;
+  // Ids may hold any character, so the key is JSON, which cannot run one id into the next (Codex, 2026-11-22: a|b and b|c met).
+  const key = JSON.stringify([data.stops.map((stop) => stop.id), data.routes.map((route) => [route.a, route.b, route.length])]);
   if (diameterFor && diameterFor.key === key) return diameterFor.diameter;
   const adjacency = buildAdjacency(data);
   const ids = [...adjacency.keys()];
@@ -644,7 +645,10 @@ export function networkShape(data: MapData): NetworkShape {
     }
     return found;
   };
-  const whole = parts(new Set()).length;
+  const components = parts(new Set());
+  const whole = components.length;
+  const componentSize = new Map<string, number>();
+  for (const component of components) for (const id of component) componentSize.set(id, component.length);
   const bridges = [...lanes.entries()].filter(([key]) => parts(new Set(), ends.get(key)!).length > whole)
     // Named as the route was drawn, from its first lane.
     .map(([, routeIds]) => { const first = data.routes.find((route) => route.id === routeIds[0])!; return { a: byId.get(first.a)!, b: byId.get(first.b)!, lanes: routeIds.length, routeIds }; });
@@ -659,6 +663,8 @@ export function networkShape(data: MapData): NetworkShape {
       // elsewhere (Codex, 2026-11-22).
       const inside = new Set(part);
       if (!gates.every((gate) => [...neighbours.get(gate)!].some((id) => inside.has(id)))) continue;
+      // And taking the gates away cuts it off from some stop of its own part of the map: a separate square is not four corners of itself.
+      if ((componentSize.get(part[0]) ?? 0) <= part.length + gates.length) continue;
       const key = JSON.stringify([...part].sort());
       const known = found.get(key);
       if (!known || known.gates.length > gates.length) found.set(key, { stops: part, gates });

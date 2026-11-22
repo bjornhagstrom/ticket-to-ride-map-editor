@@ -71,7 +71,7 @@ guard('4. A custom bonus threshold is used; only a single longes', () => {
   const ring = maps.ring();
   const { tickets } = S.suggestTickets(ring, { style: "classic", seed: 2 });
   ring.tickets = tickets.map((t) => ({ ...t, set: "main" }));
-  ring.ticketValuation = { longBonus: true, ferryPremium: 0 };
+  // The map's own valuation is left as it is: the audit turns the rule's bonus on as generation does (Codex, 2026-11-22: setting it here hid that).
   const audit = S.evaluateTicketDeck(ring, { style: "classic", pointsAudit: true }).valuation;
   check("a deck the suggester made with the bonus is valued the same by the audit", audit.total > 0 && audit.exact === audit.total, JSON.stringify(audit.off.slice(0, 3)));
   const square = maps.build({ name: "sq", stops: [["a", "A", 100, 100], ["b", "B", 300, 100], ["c", "C", 300, 300], ["d", "D", 100, 300]], routes: [["a", "b", 3], ["b", "c", 3], ["c", "d", 3], ["d", "a", 3]] });
@@ -119,7 +119,17 @@ guard('8. A deck with no tickets uses none of the routes.', () => {
 
 // 9. Custom length shares that do not add up to 100 % are scaled, as the editor says.
 guard('9. Custom length shares that do not add up to 100 % are s', () => {
+  check("and the dialog shows the targets the scorer aims at: 4/4/4 of 12, not 6/6/6", JSON.stringify(lengthsText.binTargets([0.5, 0.5, 0.5, 0, 0], 12)) === JSON.stringify(["4.0", "4.0", "4.0", "0.0", "0.0"]), JSON.stringify(lengthsText.binTargets([0.5, 0.5, 0.5, 0, 0], 12)));
   check("shares of 50, 50 and 50 % are scaled to a third each", JSON.stringify(S.scaledBins([0.5, 0.5, 0.5, 0, 0]).map((v) => Math.round(v * 1000) / 1000)) === JSON.stringify([0.333, 0.333, 0.333, 0, 0]) && S.scaledBins([0, 0, 0, 0, 0]).every((v) => v === 0));
+});
+
+// The longest journey is remembered by a key that ids holding the separator cannot make the same for two maps (Codex, 2026-11-22).
+guard('9b. The remembered longest journey of one map is not given', () => {
+  const stops = [["a", "A", 0, 0], ["b|c", "BC", 100, 0], ["a|b", "AB", 200, 0], ["c", "C", 300, 0], ["d", "D", 400, 0]];
+  const first = maps.build({ name: "one", stops, routes: [["a", "b|c", 3], ["c", "d", 4]] });
+  const second = maps.build({ name: "two", stops, routes: [["a|b", "c", 3], ["c", "d", 4]] });
+  const d1 = A.mapDiameter(first), d2 = A.mapDiameter(second);
+  check("two maps whose routes joined with | read the same get each its own longest journey (4, then 7)", d1 === 4 && d2 === 7, `${d1}, ${d2}`);
 });
 
 // 10. The median of an even number of lengths is the mean of the middle two.
@@ -136,6 +146,7 @@ guard('11. A part of the map that was never joined to a stop is ', () => {
   const routes = [["a", "b", 1], ["b", "c", 1], ["c", "d", 1], ["d", "a", 1], ["a", "c", 1], ...Array.from({ length: 12 }, (_, i) => [`z${i}`, `z${(i + 1) % 12}`, 1])];
   const shape = A.networkShape(maps.build({ name: "apart", stops, routes }));
   check("a separate part is not a corner gated by a stop of another part", shape.corners.every((corner) => corner.routeIds.length > 0), JSON.stringify(shape.corners.map((c) => [c.stops.map((s) => s.id), c.gates.map((s) => s.id)])));
+  check("and a separate square is no corner of itself: taking one of its stops away cuts the others off from nothing", shape.corners.length === 0, JSON.stringify(shape.corners.map((c) => [c.stops.map((s) => s.id), c.gates.map((s) => s.id)])));
 });
 
 // 12. A route that crosses the lane of a double route as it is drawn is a crossing.

@@ -31,6 +31,14 @@ in the same commit as the work (AGENTS.md).
   Undo does (section 5). Left: the zoom bar moves on the screen when the zoom changes (the area grows), so a second click on the same spot can land on the
   map; the orientation stays when the board changes from New York (standing) to a standard one (the owner to say whether it should); on a phone the box
   with − and + grows large at a high zoom and the route tip covers a third of the map; the welcome box's choices sit below the fold at 1400 x 900.
+- **From Codex's review of 1.8.3** (2026-11-22, at e67f721). Done before the release: an SVG after leading spaces, or with %-sequences cut where
+  its head is read, was dropped from a stored map (now read generously; a BMP of text and XML with no svg are left out); the longest-journey cache
+  key; a separate part of the map seen as corners of itself; the audit valuing without the rule's bonus; the dialog's length targets; the visits
+  file read past its limit; an emptied stop name two steps of Undo. Left: kept tickets outside the suggester's range are added after the deck is
+  sized and are not in its report (also fable's); the length box can sit on the middle wagon when clamped at the board's edge; mixed lists under a
+  parent; the stop layout of a CSV with no coordinates is quadratic (2,000 stops); weak checks in sections 91 (PNG text runs, the printed head)
+  and 92 (a lost shape width passes); whether a width typed and not left is kept when another shape is picked. Accepted: a stop name starting with
+  apostrophes before a formula character reads with one apostrophe more or less between 1.8.2 and 1.8.3 CSVs.
 - **From the visitor test of 1.8.3 in Claude desktop** (2026-11-22). Done: Start over and then Undo keeps the version number (section 94);
   What's new in plainer words. Left: Escape on the open Add a deck menu closes the whole Tickets panel, and the next keys go to the map; Enter on a
   row of Map balance closes the panel and nothing is left selected (also in the opus review's uncertain list); the zoom bar's buttons move after

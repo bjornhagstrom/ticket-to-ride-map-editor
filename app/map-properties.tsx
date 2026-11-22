@@ -29,7 +29,7 @@ export function StopProperties({ stop, change, onDelete, labelState, mapEndGapMm
   const symbol = typeof stop.symbol === "string" && Object.hasOwn(stopSymbolMeta, stop.symbol) ? stop.symbol : "none";
   const size = typeof stop.size === "string" && Object.hasOwn(stopSizeMeta, stop.size) ? stop.size : "medium";
   return <div className="property-form">
-    <div><Label htmlFor="stop-name">Name</Label><Input id="stop-name" value={stop.name} onChange={(event) => update({ name: event.target.value }, `stop-name-${stop.id}`)} onBlur={(event) => { if (!event.target.value.trim()) update({ name: "Unnamed stop" }); }} /></div>
+    <div><Label htmlFor="stop-name">Name</Label><Input id="stop-name" value={stop.name} onChange={(event) => update({ name: event.target.value }, `stop-name-${stop.id}`)} onBlur={(event) => { if (!event.target.value.trim()) update({ name: "Unnamed stop" }, `stop-name-${stop.id}`); }} /></div>
     <div className="grid-two">
       <div><Label>Stop size</Label><NativeSelect value={size} onChange={(event) => update({ size: event.target.value as StopSize })}>{Object.entries(stopSizeMeta).map(([key, meta]) => <NativeSelectOption key={key} value={key}>{meta.label}</NativeSelectOption>)}</NativeSelect></div>
     </div>

@@ -74,15 +74,20 @@ function migrateLegacyFormat(value: Partial<MapData>): Partial<MapData> {
   };
 }
 const clamp01 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-// The first bytes of a picture of each type its data URL can name. A type not listed (bmp, avif, an icon) is taken as it says.
-const PICTURE_STARTS: Record<string, (bytes: string) => boolean> = {
+// The first bytes of a picture of each type its data URL can name. A type not listed (avif, an icon) is taken as it says.
+const PICTURE_STARTS: Record<string, (bytes: string, whole: boolean) => boolean> = {
   png: (b) => b.startsWith("\x89PNG"),
   jpeg: (b) => b.startsWith("\xff\xd8\xff"), jpg: (b) => b.startsWith("\xff\xd8\xff"),
   gif: (b) => b.startsWith("GIF8"),
   webp: (b) => b.startsWith("RIFF") && b.slice(8, 12) === "WEBP",
-  "svg+xml": (b) => /^\s*(<\?xml|<svg|<!--|<!DOCTYPE)/i.test(b),
+  bmp: (b) => b.startsWith("BM"),
+  // Markup that names an svg element, or so long that the element may come after what is read here.
+  "svg+xml": (b, whole) => b.startsWith("<") && (/<svg[\s>/]/i.test(b) || !whole),
 };
-/** Whether the bytes of a data URL are a picture (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). */
+const HEAD_CHARS = 4096;
+/** Whether the bytes of a data URL are a picture (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). The browser picks
+ * the decoder from the bytes, not from the type a file name gave, so a JPEG saved as .png is a picture (fable, 2026-11-22). Read generously: what
+ * cannot be told from its head is kept, since leaving a picture out is saved over the map (Codex: an SVG after 50 spaces was dropped). */
 function pictureBytesFit(dataUrl: string): boolean {
   const head = /^data:image\/([\w.+-]+)(;[^,]*)?,/i.exec(dataUrl);
   if (!head) return false;
@@ -90,11 +95,16 @@ function pictureBytesFit(dataUrl: string): boolean {
   if (!PICTURE_STARTS[kind]) return true;
   const rest = dataUrl.slice(head[0].length);
   let bytes: string;
-  try { bytes = base64 ? atob(rest.slice(0, 64).replace(/[^A-Za-z0-9+/]/g, "").slice(0, 60)) : decodeURIComponent(rest.slice(0, 200)); } catch { return false; }
-  // The browser picks the decoder from the bytes, not from the type a file name gave: a JPEG saved as .png is drawn, so it is kept
-  // (fable, 2026-11-22). A byte-order mark before an SVG is allowed.
-  bytes = bytes.replace(/^(\xef\xbb\xbf|\ufeff)/, "");
-  return Object.values(PICTURE_STARTS).some((test) => test(bytes));
+  if (base64) {
+    const clean = rest.slice(0, HEAD_CHARS * 2).replace(/[^A-Za-z0-9+/]/g, "").slice(0, HEAD_CHARS);
+    try { bytes = atob(clean.slice(0, clean.length - (clean.length % 4))); } catch { return true; }
+  } else {
+    // Byte by byte, so a %-sequence cut at the end of what is read cannot throw.
+    bytes = rest.slice(0, HEAD_CHARS).replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  }
+  const whole = base64 ? rest.replace(/[^A-Za-z0-9+/]/g, "").length <= HEAD_CHARS : rest.length <= HEAD_CHARS;
+  bytes = bytes.replace(/^(\xef\xbb\xbf|\ufeff)/, "").replace(/^\s+/, "");
+  return Object.values(PICTURE_STARTS).some((test) => test(bytes, whole));
 }
 const normalizeBackgroundImage = (value: unknown): BackgroundImage | undefined => {
   if (!value || typeof value !== "object") return undefined;

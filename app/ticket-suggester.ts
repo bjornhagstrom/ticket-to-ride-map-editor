@@ -1010,7 +1010,8 @@ export function evaluateTicketDeck(data: MapData, options: Partial<TicketSuggest
       const candidate = model.candidate(ticket.a, ticket.b);
       if (!candidate) continue;
       audit.total += 1;
-      const value = valueTicket(pathOf(candidate, deckLongest), data, { bonusFrom: style.bonusFrom });
+      // The bonus on as generation turns it on, not left to the map (Codex, 2026-11-22: a Classic deck disputed its own 13).
+      const value = valueTicket(pathOf(candidate, deckLongest), data, style.bonusFrom !== null ? { longBonus: true, bonusFrom: style.bonusFrom } : {});
       if (value.points === ticket.points) audit.exact += 1;
       else audit.off.push({ a: ticket.a, b: ticket.b, printed: ticket.points, path: value.points });
     }

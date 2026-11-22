@@ -2,6 +2,7 @@
 
 // The modal surfaces: the first-visit guide, the balance report and the route suggestions.
 import { useEffect, useState } from "react";
+import { binTargets } from "./ticket-lengths-text";
 import { AlertTriangle, Play, ChevronDown, Copy, FileSpreadsheet, Download, FileStack, Sparkles, Layers3, Pencil, Plus, Printer, Save, ScrollText, Ticket as TicketIcon, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -483,7 +484,7 @@ export function SuggestTicketsDialog({ tension, onTension, open, onOpenChange, d
       </table></div>
 
       {current.skipped > 0 && <p className="helper">{current.skipped} of the {currentCounts.tickets} tickets in {currentDeck} are left out of the figures under Now, apart from the count: they are longer than a player can build ({current.reach} wagon spaces at {wagons} wagons) or go to a stop nothing reaches.</p>}
-      {report && report.bins.some((count) => count > 0) && <p className="helper">Lengths, shortest to longest: {report.bins.join(" · ")} against a target of {rule.bins.map((share) => (share * report.regular).toFixed(1)).join(" · ")}.</p>}
+      {report && report.bins.some((count) => count > 0) && <p className="helper">Lengths, shortest to longest: {report.bins.join(" · ")} against a target of {binTargets(rule.bins, report.regular).join(" · ")}.</p>}
       {report && report.ambiguous.length > 0 && <p className="helper">{report.ambiguous.length} ticket{report.ambiguous.length === 1 ? " has" : "s have"} a way round that costs one space more but is built from one route fewer, so it takes a turn less. Several official cards are priced at that higher figure. These are left at the shortest path — raise them by hand if you want to follow suit.</p>}
       {report && report.hard.length > 0 && <p className="helper">{report.hard.length} ticket{report.hard.length === 1 ? "" : "s"} cross a tunnel or need ferry locomotives. They are worth their wagon count all the same — the difficulty is yours to judge.</p>}
       </div>
