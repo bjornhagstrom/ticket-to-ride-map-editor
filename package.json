@@ -30,6 +30,7 @@
     "test:board-profile": "node tests/board-profile.cjs",
     "test:wagon-sizes": "node tests/wagon-sizes.cjs",
     "test:colour-safety": "node tests/colour-safety.cjs",
+    "test:ai-guide": "node tests/ai-guide.cjs",
     "test:visit-stats": "node tests/visit-stats.cjs",
     "test:small-deck": "node tests/small-deck.cjs",
     "test:regression:parallel": "node scripts/test-regression-parallel.cjs",
