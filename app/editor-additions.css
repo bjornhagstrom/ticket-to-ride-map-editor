@@ -648,12 +648,3 @@ body [data-sonner-toast][data-styled="true"] [data-button] { margin-left: auto; 
 .settings-pair.wagon-sizes-fields{grid-template-columns:repeat(4,1fr)}
 .wagon-sizes-standard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 @media (max-width:640px){.settings-pair.wagon-sizes-fields{grid-template-columns:repeat(2,1fr)}}
-
-/* Help → Build a map with AI (app/ai-guide.tsx). */
-.ai-guide-dialog{max-width:640px}
-.ai-guide-steps{margin:0;padding-left:1.3em;display:grid;gap:3px;font-size:14px;list-style:decimal}
-.ai-guide-fields{display:grid;grid-template-columns:1fr 120px;gap:10px}
-.ai-guide-prompt{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:220px}
-.ai-guide-example summary{cursor:pointer;font-size:14px}
-.ai-guide-example pre{margin:6px 0 0;padding:8px;background:#f4eee3;border-radius:6px;font-size:12px;overflow-x:auto}
-@media (max-width:640px){.ai-guide-fields{grid-template-columns:1fr}}

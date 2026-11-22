@@ -21,8 +21,8 @@ in the same commit as the work (AGENTS.md).
   other service, so it can run as a remote service and nobody installs anything. (2) a link that opens a map in the editor,
   `…/ttr/#map=<compressed map>`: the part after `#` never reaches the server; the editor asks before it replaces the open map (a new way in, the
   owner's OK; a map with a background picture will not fit). Editing the map open in the browser live waits for a need: it would take a local
-  server or a relay, against the editor never talking to other servers. The first step is built (2026-11-22): Help → Build a map with AI, a prompt to copy and the
-  spreadsheet import, in app/ai-guide.tsx and app/ai-guide-text.ts, merged as one commit so that it can be taken out with one revert.
+  server or a relay, against the editor never talking to other servers. A cheaper first step: a "Build a map with AI" guide in Help with a prompt
+  that points at the file format and the CSV templates.
 - **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
   tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
 - **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21). Done 2026-11-22 (section 92): a standing Extended board fits the height of the area,
