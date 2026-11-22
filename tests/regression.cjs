@@ -1876,7 +1876,7 @@ const sectionStart = (n) => {
   await page.getByRole("button", { name: /Help/ }).click();
   await page.waitForTimeout(300);
   const helpItems = await page.locator('[role="menuitem"]').allTextContents();
-  check("Help offers the guide, About, What's new and the source code, and nothing clutters the header", helpItems.length === 4 && helpItems.some((t) => /About/.test(t)) && helpItems.some((t) => /What.s new/.test(t)) && helpItems.some((t) => /Source code/.test(t)), helpItems.join(" | "));
+  check("Help offers the guide, Build a map with AI, About, What's new and the source code, and nothing clutters the header", helpItems.length === 5 && helpItems.some((t) => /Build a map with AI/.test(t)) && helpItems.some((t) => /About/.test(t)) && helpItems.some((t) => /What.s new/.test(t)) && helpItems.some((t) => /Source code/.test(t)), helpItems.join(" | "));
   await page.getByRole("menuitem", { name: /About/ }).click();
   await page.waitForTimeout(1200);
   check("About is a page of its own", page.url().includes("/about"), page.url());
@@ -7277,6 +7277,35 @@ const sectionStart = (n) => {
     const w1 = await np.locator(".map-canvas").evaluate((c) => c.getBoundingClientRect().width);
     check("in a window 800 px wide one step of zoom makes the map 1.4 times as large, as the bar says", Math.abs(w1 / w0 - 1.4) < 0.05, `${w0} then ${w1}`);
     await np.context().close();
+  }
+
+  // 93. Help → Build a map with AI (the owner, 2026-11-22): a prompt to copy into an AI assistant, which answers with the two spreadsheets the editor
+  // imports. The editor sends nothing anywhere: the person carries the prompt there and the files back.
+  if (wants(93)) {
+  sectionStart(93);
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    if (!webkitRun && !firefoxRun) await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+    const ap = await context.newPage();
+    ap.on("pageerror", (e) => errors.push(String(e)));
+    await ap.goto(BASE, { waitUntil: "networkidle" });
+    await loadExample(ap);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    const item = ap.getByRole("menuitem", { name: /Build a map with AI/ });
+    check("Help offers Build a map with AI", (await item.count()) === 1);
+    await item.click(); await ap.waitForTimeout(300);
+    const dialog = ap.getByRole("dialog", { name: /Build a map with AI/ });
+    check("it opens a guide of its own", (await dialog.count()) === 1);
+    await ap.locator("#ai-subject").fill("the railways of Sweden around 1900"); await ap.waitForTimeout(150);
+    const prompt = await ap.locator("#ai-prompt").inputValue();
+    check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,Lat,Lon/.test(prompt) && /From,To,Length,Colour/.test(prompt), prompt.slice(0, 120));
+    check("the prompt cannot be changed by mistake in the guide: it is read only", (await ap.locator("#ai-prompt").getAttribute("readonly")) !== null);
+    await dialog.getByRole("button", { name: /Copy the prompt/ }).click(); await ap.waitForTimeout(300);
+    if (!webkitRun && !firefoxRun) check("Copy the prompt puts it on the clipboard", (await ap.evaluate(() => navigator.clipboard.readText())) === prompt);
+    check("and says it did", /copied/i.test(await dialog.textContent()));
+    await dialog.getByRole("button", { name: /Import the spreadsheets/ }).click(); await ap.waitForTimeout(400);
+    check("Import the spreadsheets goes straight to the spreadsheet import", (await ap.getByRole("dialog", { name: "Import spreadsheets" }).count()) === 1);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await context.close();
   }
 
   // 94. What fable's review of 1.8.3 found (2026-11-22), as a person meets it: a deck built keeping its tickets and saved as a new deck keeps them

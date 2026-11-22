@@ -10,7 +10,7 @@ const FAST = ["synthetic", "suggester", "file-format", "closed-notes", "geometry
   "markdown", "releases", "editor-version", "custom-board", "lane-rule", "turn-names", "tiers", "codex-findings", "small-deck", "hostile-maps",
   "board-profile", "wagon-sizes", "visit-stats", "csv-editor-version", "license", "csv", "csv-import", "csv-ids", "setup-balance", "csv-curves",
   "ticket-rebind", "board", "terminology", "network-shape", "map-version", "corrupt-files", "intended", "problem-example", "ttr-map-generator",
-  "codex-files", "codex-analysis", "colour-safety"];
+  "codex-files", "codex-analysis", "colour-safety", "ai-guide"];
 const SLOW = ["calibration", "balance-official", "deck-tension"];
 // Run alone, after the others: a suite with a check of how fast something is, which a busy machine fails (2026-11-22: the suggester's "a Europe-sized
 // map in well under a second" took 1.2 s with three suites beside it).
