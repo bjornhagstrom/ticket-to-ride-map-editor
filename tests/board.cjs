@@ -49,7 +49,7 @@ const turned = board.rotateMap(clone(map), "portrait");
 const back = board.rotateMap(clone(turned), "landscape");
 const size = board.boardOf(turned);
 check("turned, the map stands", turned.orientation === "portrait" && size.width < size.height);
-check("turned back, it lies again and says nothing about standing", back.orientation === undefined || back.orientation === "landscape");
+check("turned back, it lies again and says nothing about standing", back.orientation === undefined || back.orientation === "landscape"); // weak-ok: lying is stored either way, as no orientation or as landscape
 const inside = (p, b, pad = 0) => p.x >= -pad && p.x <= b.width + pad && p.y >= -pad && p.y <= b.height + pad;
 check("every stop is on the standing board", turned.stops.every((s) => inside(s, size)));
 check("a quarter turn clockwise: a stop at (x, y) stands at (731 − y, x)", map.stops.every((s, i) => near(turned.stops[i].x, mapFormats["board-2x3"].height - s.y) && near(turned.stops[i].y, s.x)), JSON.stringify([map.stops[0], turned.stops[0]].map((s) => [s.x, s.y])));

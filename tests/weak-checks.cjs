@@ -1,4 +1,4 @@
-// The command that looks for checks that cannot fail (scripts/check-weak-tests.cjs) must itself catch the three kinds the review of 1.7.1 found, and let a sound check be.
+// The command that looks for checks that cannot fail (scripts/check-weak-tests.cjs) must itself catch the kinds the review of 1.7.1 and the test analysis of 2026-11-21 found, and let a sound check be.
 //
 //   npm run test:weak-checks-self
 const { spawnSync } = require("child_process");
@@ -22,7 +22,11 @@ const optionalGroup = 'check("the tickets are deleted too", /(\\d+ routes? that 
 const swallowed = 'check("named, and not Custom", /Small board/.test(body) && !/Custom board/.test(await facts.first().textContent().catch(() => "")));\n';
 const sound = 'check("a sound one", /Small board, New York/.test(body) && !/Custom board 2×2/.test(body));\ncheck("a variant of a sentence", /print(ed)? (them )?apart/.test(text)); // weak-ok: spelling variants\n';
 
-for (const [label, source, letter] of [["an `a || !b` way out", orNot, "A"], ["an optional group of words in a regex", optionalGroup, "B"], ["a swallowed lookup beside a negative regex", swallowed, "C"]]) {
+// The test analysis of 2026-11-21 found two kinds more: a check passed a literal true, and one whose first test is a way out (the thing missing,
+// nothing to compare, too few to tell) that makes the rest of it never asked.
+const literalTrue = 'check("per-stop spacing control exists", true, "moved to Properties");\n';
+const wayOutFirst = 'check("the curve default is shown", curveDefault === null || curveDefault.checked, "");\ncheck("names the decks", decks < 2 || /two decks/.test(text));\ncheck("the field is read", !got || got.value === 5);\n';
+for (const [label, source, letter] of [["an `a || !b` way out", orNot, "A"], ["an optional group of words in a regex", optionalGroup, "B"], ["a swallowed lookup beside a negative regex", swallowed, "C"], ["a check passed a literal true", literalTrue, "D"], ["a check whose first test is a way out", wayOutFirst, "E"]]) {
   const result = run(source);
   check(`${label} is found and fails the run`, result.code === 1 && new RegExp(`  ${letter}  `).test(result.out), result.out.split("\n").slice(0, 3).join(" | "));
 }

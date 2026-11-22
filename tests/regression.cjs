@@ -413,10 +413,14 @@ const sectionStart = (n) => {
   check("wagon is 20 mm on the standard board", Math.abs(slotWidth * 790 / 1100 - 20) < 0.2, `${(slotWidth * 790 / 1100).toFixed(1)} mm`);
   const stopR = await page.evaluate(() => +document.querySelector(".map-canvas .stop circle:nth-of-type(2)").getAttribute("r"));
   check("stop circle is about 9 mm across", Math.abs(2 * stopR * 790 / 1100 - 9) < 0.6, `${(2 * stopR * 790 / 1100).toFixed(1)} mm`);
-  const curveDefault = await page.evaluate(() => { const l = Array.from(document.querySelectorAll(".tool-options .checkbox-row")).find((x) => x.textContent.includes("smooth curve")); return l ? l.querySelector("input").checked : null; });
-  check("new routes curve by default", curveDefault === null || curveDefault === true, String(curveDefault));
+  // The default lives in Settings → Default object style now (it was in the tool's options; the check passed on finding nothing, 2026-11-22).
+  await page.getByRole("button", { name: "Settings" }).click(); await page.waitForTimeout(300);
+  await page.getByRole("button", { name: /Default object style/ }).click(); await page.waitForTimeout(250);
+  const curveDefault = await page.getByLabel("Draw new routes as smooth curves").isChecked().catch(() => null);
+  await page.keyboard.press("Escape"); await page.waitForTimeout(250);
+  check("new routes curve by default: the tick box is there, and ticked", curveDefault === true, String(curveDefault));
   const perStop = await page.locator("label[for=stop-end-gap]").count();
-  check("per-stop spacing control exists", true, `${perStop} shown for the current selection`);
+  check("per-stop spacing control exists for a selected stop", perStop >= 1 || (await (async () => { const stop = await page.locator(".map-canvas .stop").first().boundingBox(); await page.mouse.click(stop.x + stop.width / 2, stop.y + stop.height / 2); await page.waitForTimeout(250); const n = await page.locator("label[for=stop-end-gap]").count(); await page.keyboard.press("Escape"); return n; })()) >= 1, `${perStop} before a stop was selected`);
 
   // 6b. the shared hint box serves stops too
   await page.evaluate(() => { const g = Array.from(document.querySelectorAll(".map-canvas .stop")).find((x) => Array.from(x.querySelectorAll("text")).some((t) => t.textContent === "Pine Hill")); g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
@@ -1783,7 +1787,7 @@ const sectionStart = (n) => {
     const badgeText = (await deckBadge.textContent()) ?? "";
     const fits = await page.evaluate(() => { const row = document.querySelector(".map-status"); const badge = row.querySelector(".ticket-count"); return { row: row.scrollWidth <= row.clientWidth + 1, badge: badge.scrollWidth > badge.clientWidth || badge.getBoundingClientRect().width < 320 }; });
     const decks = (await ticketsNow()).decks.length;
-    check("with several decks, the ticket figure names the deck it counts", decks < 2 || badgeText.includes(longName.slice(0, 10)), `${decks} decks: ${badgeText}`);
+    check("with several decks, the ticket figure names the deck it counts", decks >= 2 && badgeText.includes(longName.slice(0, 10)), `${decks} decks: ${badgeText}`);
     check("and a long deck name does not widen the row of figures", fits.row && fits.badge, JSON.stringify(fits));
     check("the whole deck name is there to hover on the figure", ((await deckBadge.getAttribute("title")) ?? "").includes(longName));
   }
@@ -3286,8 +3290,10 @@ const sectionStart = (n) => {
     const on = await state();
     check("pointing at the card marks the crossing routes, the long one among them, and the rest step back", on.marked >= 2 && on.acrossMarked && on.dimmed, JSON.stringify(on));
     check("and rings every crossing, one ring each, on the map", on.rings === count && on.ringsOnCanvas, JSON.stringify(on));
+    // Help on hover waits a moment (section 42): wait for it rather than read the page before it opens (the check passed on finding none, 2026-11-22).
+    await cp.locator('[data-slot="tooltip-content"]').first().waitFor({ timeout: 4000 }).catch(() => {});
     const tip = await cp.evaluate(() => { const t = document.querySelector('[data-slot="tooltip-content"]'); const c = document.querySelector(".map-canvas").getBoundingClientRect(); if (!t) return null; const r = t.getBoundingClientRect(); return { right: r.right, canvasLeft: c.left }; });
-    check("and its explanation opens beside the column, not over the crossings on the map", !tip || tip.right <= tip.canvasLeft + 1, JSON.stringify(tip));
+    check("and its explanation opens beside the column, not over the crossings on the map", Boolean(tip) && tip.right <= tip.canvasLeft + 1, JSON.stringify(tip));
     await cp.mouse.move(5, 995);
     await cp.waitForTimeout(300);
     const off = await state();
@@ -3642,7 +3648,7 @@ const sectionStart = (n) => {
     await op.goto(BASE, { waitUntil: "networkidle" });
     await op.waitForTimeout(600);
     const keys = await op.evaluate(() => ({ now: localStorage.getItem("ttr-map"), old: localStorage.getItem("orebro-map-editor-public-v2"), guide: localStorage.getItem("ttr-guide-seen") }));
-    check("a map kept under the old name opens as it was", (await op.locator(".map-title-input, input[aria-label='Map name']").first().inputValue().catch(() => "")) === "Kept under the old name" || (keys.now && JSON.parse(keys.now).name === "Kept under the old name"), keys.now && JSON.parse(keys.now).name);
+    check("a map kept under the old name opens as it was", (await op.locator("#map-name").inputValue()) === "Kept under the old name" && Boolean(keys.now) && JSON.parse(keys.now).name === "Kept under the old name", keys.now && JSON.parse(keys.now).name);
     check("and is kept from now on under ttr-map", keys.now !== null && JSON.parse(keys.now).stops.length === 2);
     check("the old copy is left where it was, for an older build", keys.old !== null && JSON.parse(keys.old).name === "Kept under the old name");
     check("the settings kept beside it come along: the welcome is not shown again", keys.guide === "1" && (await op.getByRole("button", { name: "Load the example map" }).count()) === 0);
@@ -4242,7 +4248,7 @@ const sectionStart = (n) => {
     check("the four choices (a file of one's own, the example, a map with problems, a blank map) all fit inside the welcome box", fit.length === 4 && fit.every((b) => b.inside), JSON.stringify(fit));
     await guide.getByRole("button", { name: "Load a map with problems" }).click();
     await xp.waitForTimeout(800);
-    check("it loads the example map with problems", (await xp.locator(".map-name input, input[aria-label='Map name']").first().inputValue().catch(() => "")) === "Example map with problems" || /Example map with problems/.test(await xp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).name)));
+    check("it loads the example map with problems", (await xp.locator("#map-name").inputValue()) === "Example map with problems" && /Example map with problems/.test(await xp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).name)));
     const crossingCard = xp.locator(".crossing-card").filter({ hasText: /crossing/i }).first();
     const crossingText = (await crossingCard.textContent()).replace(/\s+/g, " ");
     check("a route that crosses another turns the Crossings card into a warning", (await crossingCard.evaluate((el) => el.classList.contains("has-warning"))) && /1 crossing/.test(crossingText), crossingText);
@@ -4400,6 +4406,10 @@ const sectionStart = (n) => {
     await np.getByRole("button", { name: "Load the example map" }).click();
     await np.waitForTimeout(600);
     const mapNow = () => np.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    // A ticket from Westport to Millbrook, both of which have a place in the new network, so one ticket of Westport's is meant to stay and can be
+    // followed (the example has none: the check that follows it found nothing to follow and passed, 2026-11-22).
+    await np.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); const w = m.stops.find((s) => s.name === "Westport"), mb = m.stops.find((s) => s.name === "Millbrook"); m.tickets.push({ id: "t-westport-millbrook", a: w.id, b: mb.id, points: 6, set: m.ticketSets[0].id }); localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await np.reload({ waitUntil: "networkidle" }); await np.waitForTimeout(500);
     const before = await mapNow();
     const stopNamed = (m, name) => m.stops.find((s) => s.name === name);
     const westport = stopNamed(before, "Westport"), millbrook = stopNamed(before, "Millbrook"), fernside = stopNamed(before, "Fernside");
@@ -4447,7 +4457,9 @@ const sectionStart = (n) => {
     const expected = before.tickets.filter((t) => sendTo(t.a) && sendTo(t.b) && sendTo(t.a) !== sendTo(t.b));
     check("Apply moves what was chosen and removes what was not, and every ticket names a stop that is there", after.tickets.length === expected.length && after.tickets.every((t) => after.stops.some((s) => s.id === t.a) && after.stops.some((s) => s.id === t.b)), `${after.tickets.length} tickets, ${expected.length} expected`);
     check("each ticket ends where its old stop was sent, end for end", expected.every((e) => { const got = after.tickets.find((t) => t.id === e.id); return got && got.a === sendTo(e.a) && got.b === sendTo(e.b) && got.points === e.points; }), JSON.stringify(after.tickets.map((t) => [t.id, t.a, t.b])));
-    check("a ticket that named Westport follows it to its new stop, not to the stop that took its old id", before.tickets.filter((t) => t.a === westport.id || t.b === westport.id).every((t) => { const got = after.tickets.find((x) => x.id === t.id); return !got || (t.a === westport.id ? got.a : got.b) === "n-westport"; }));
+    // Those of its tickets that stay (the others went with a stop sent nowhere): there are some, and each is there, at the new Westport.
+    const westportKept = expected.filter((t) => t.a === westport.id || t.b === westport.id);
+    check("a ticket that named Westport follows it to its new stop, not to the stop that took its old id", westportKept.length > 0 && westportKept.every((t) => { const got = after.tickets.find((x) => x.id === t.id); return Boolean(got) && (t.a === westport.id ? got.a : got.b) === "n-westport"; }), `${westportKept.length} kept`);
     check("the dialog has closed and says what was done", (await dialog.count()) === 0 && /moved to other stops/.test((await np.locator("[data-sonner-toast]").allTextContents()).join(" ")));
     await np.reload({ waitUntil: "networkidle" });
     await np.waitForTimeout(800);
@@ -6252,7 +6264,7 @@ const sectionStart = (n) => {
     await rt.locator('[aria-label="More wagon spaces"]').click(); await rt.waitForTimeout(300);
     check("+ gives the route one more wagon space, and the box follows", Number(await chipText()) === Number(before3) + 1, `${before3} then ${await chipText()}`);
     await rt.locator('[aria-label="Fewer wagon spaces"]').click(); await rt.locator('[aria-label="Fewer wagon spaces"]').click(); await rt.waitForTimeout(300);
-    check("− takes one away, down to 1 at the least", Number(await chipText()) === Number(before3) - 1 || Number(before3) === 1, await chipText());
+    check("− takes one away", Number(before3) >= 2 && Number(await chipText()) === Number(before3) - 1, `${before3} then ${await chipText()}`);
     const corner = await rt.evaluate(() => { const r = document.querySelector(".map-canvas").getBoundingClientRect(); return { x: r.right - 12, y: r.bottom - 12 }; });
     await rt.mouse.click(corner.x, corner.y); await rt.waitForTimeout(300);
     check("when the route is let go of (a click on the empty board) the box goes", (await rt.locator(".length-chip").count()) === 0);
@@ -6807,7 +6819,7 @@ const sectionStart = (n) => {
     const midTyping = await stored();
     await ws.locator("#settings-wagon-width").blur(); await settle();
     const typed25 = await stored();
-    check("a width typed a digit at a time is written only when the field is left, not its first digit on the way", (!midTyping.wagonMm || midTyping.wagonMm.width === undefined) && typed25.wagonMm && typed25.wagonMm.width === 25, `${JSON.stringify(midTyping)} then ${JSON.stringify(typed25)}`);
+    check("a width typed a digit at a time is written only when the field is left, not its first digit on the way", (!midTyping.wagonMm || midTyping.wagonMm.width === undefined) && typed25.wagonMm && typed25.wagonMm.width === 25, `${JSON.stringify(midTyping)} then ${JSON.stringify(typed25)}`); // weak-ok: before it is left, no wagon at all and a wagon with no width both mean nothing was written
     await ws.keyboard.press("Escape"); await settle();
     await ws.keyboard.press("ControlOrMeta+z"); await settle();
     check("and one Undo takes the whole of it back", !(await stored()).wagonMm || (await stored()).wagonMm.width === undefined, JSON.stringify(await stored()));

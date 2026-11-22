@@ -8,6 +8,8 @@
 //   A. an "or not" way out:      `/a/.test(x) || !/b/.test(x)`   the check passes when the page says nothing about b
 //   B. an optional group of words in a regex:  `(a word)?`   the old wording passes as well as the new
 //   C. a swallowed lookup beside a negative regex:  `.catch(() => "")` with `!/.../.test(`   a missing element reads as "" and nothing is found in "" 
+//   D. a literal true:  `check("…", true)`   it cannot fail at all (the test analysis of 2026-11-21)
+//   E. a way out first:  `check("…", x === null || …)`, `!x || …`, `n < 2 || …`   when the thing is missing the rest is never asked
 // A check that has a good reason says so on the same line, `// weak-ok: why`, and is let through. Also counted, not failed: a click whose failure
 // is swallowed (`.click().catch(() => {})`), which hides a button that has gone.
 const fs = require("fs");
@@ -30,6 +32,9 @@ for (const name of files) {
     const at = `${name}:${i + 1}`;
     if (/\.test\([^)]*\)\s*\|\|\s*!\s*\/[^/\n]+\/[a-z]*\.test/.test(statement)) findings.push(`${at}  A  an "or not" way out: it passes when the page says nothing about it — ${statement.trim().slice(0, 110)}`);
     if (/\/[^/\n]*\((?:\?:)?[^()\n]*[A-Za-z]{3,}[^()\n]*\)\?[^/\n]*\/[a-z]*\.test\(/.test(statement)) findings.push(`${at}  B  an optional group of words in a regex: the old wording passes too — ${statement.trim().slice(0, 110)}`);
+    const pass = (/^\s*check\(\s*(?:`[^`]*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*([\s\S]*)$/.exec(statement) || [])[1] || "";
+    if (/^true\s*[,)]/.test(pass)) findings.push(`${at}  D  a literal true: it cannot fail — ${statement.trim().slice(0, 140)}`);
+    if (/^\(?\s*(?:[\w.$]+(?:\(\))?\s*===?\s*(?:null|undefined)|!\s*[\w.$]+|[\w.$]+\s*<=?\s*\d+)\s*\|\|/.test(pass)) findings.push(`${at}  E  a way out first: when the thing is missing the rest is never asked — ${statement.trim().slice(0, 140)}`);
     if (/\.catch\(\(\) => ""\)/.test(statement) && /!\s*\/[^/\n]+\/[a-z]*\.test\(/.test(statement)) findings.push(`${at}  C  a swallowed lookup beside a negative regex: a missing element reads as "" — ${statement.trim().slice(0, 110)}`);
   }
 }
