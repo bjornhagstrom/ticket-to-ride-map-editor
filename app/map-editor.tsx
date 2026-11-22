@@ -878,8 +878,9 @@ export function MapEditor() {
     if (next !== "select") clearSelection();
   };
   const selectTool = (next: Tool) => enterTool(next === tool ? "select" : next);
-  // A version number, once handed out, is on paper or in a file: undo and redo never take it back.
-  const keepVersion = (snapshot: MapData): MapData => ({ ...snapshot, mapVersion: data.mapVersion });
+  // A version number, once handed out, is on paper or in a file: undo and redo never take it back. Of the two records the one further on is kept,
+  // so Undo after Start over or an import brings the map back with its own number (the visitor test of 1.8.3: it came back with none).
+  const keepVersion = (snapshot: MapData): MapData => ({ ...snapshot, mapVersion: (snapshot.mapVersion?.number ?? 0) > (data.mapVersion?.number ?? 0) ? snapshot.mapVersion : data.mapVersion });
   const undoIfUnchanged = (expected: number) => { if (changeSerialRef.current === expected) undoRef.current(); else toast.info("The map has changed since: use Undo in the toolbar, which undoes the last change first."); };
   const undo = () => { const previous = past.at(-1); if (!previous) return; lastKeyRef.current = null; changeSerialRef.current += 1; setFuture((items) => [cloneForHistory(data), ...items]); setData(keepVersion(previous)); setPast((items) => items.slice(0, -1)); clearSelection(); reselectDrawing(); };
   const redo = () => { const next = future[0]; if (!next) return; lastKeyRef.current = null; changeSerialRef.current += 1; setPast((items) => [...items, cloneForHistory(data)]); setData(keepVersion(next)); setFuture((items) => items.slice(1)); clearSelection(); reselectDrawing(); };

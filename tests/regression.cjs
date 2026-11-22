@@ -7323,6 +7323,15 @@ const sectionStart = (n) => {
     await (await chooser2).setFiles(bgFile); await kp.waitForTimeout(900);
     const toasts = (await kp.locator("[data-sonner-toast]").allTextContents()).join(" | ");
     check("a background file whose picture is not a picture says that it was left out", /background file/i.test(toasts) && /picture/i.test(toasts) && /left out/i.test(toasts), toasts);
+    // The visitor test of 1.8.3: Start over and then Undo brought the map back without its version, so its next print could be a number already on paper.
+    await kp.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.mapVersion = { number: 2, fingerprint: "x", issued: [{ number: 1, date: "2026-11-01T10:00:00.000Z", by: "print" }, { number: 2, date: "2026-11-02T10:00:00.000Z", by: "print" }] }; localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await kp.reload({ waitUntil: "load" }); await kp.waitForSelector(".map-canvas g", { timeout: 20000 }); await kp.waitForTimeout(500);
+    await kp.getByRole("button", { name: "Settings" }).click(); await kp.waitForTimeout(300); await kp.locator(".settings-nav-item", { hasText: /^Map/ }).click();
+    await kp.getByRole("button", { name: "Start over…" }).click(); await kp.waitForTimeout(300); await kp.getByRole("alertdialog").getByRole("button", { name: "Start over", exact: true }).click(); await kp.waitForTimeout(400);
+    const emptied = await stored();
+    await kp.getByRole("button", { name: "Undo", exact: true }).click(); await kp.waitForTimeout(500);
+    const back = await stored();
+    check("Start over and then Undo brings the map back with its version, 2, not none", emptied.stops.length === 0 && back.stops.length > 0 && back.mapVersion && back.mapVersion.number === 2, `${emptied.stops.length} stops, then ${back.stops.length} stops at version ${back.mapVersion ? back.mapVersion.number : "none"}`);
     await kp.context().close();
   }
 

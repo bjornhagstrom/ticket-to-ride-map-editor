@@ -31,6 +31,11 @@ in the same commit as the work (AGENTS.md).
   Undo does (section 5). Left: the zoom bar moves on the screen when the zoom changes (the area grows), so a second click on the same spot can land on the
   map; the orientation stays when the board changes from New York (standing) to a standard one (the owner to say whether it should); on a phone the box
   with − and + grows large at a high zoom and the route tip covers a third of the map; the welcome box's choices sit below the fold at 1400 x 900.
+- **From the visitor test of 1.8.3 in Claude desktop** (2026-11-22). Done: Start over and then Undo keeps the version number (section 94);
+  What's new in plainer words. Left: Escape on the open Add a deck menu closes the whole Tickets panel, and the next keys go to the map; Enter on a
+  row of Map balance closes the panel and nothing is left selected (also in the opus review's uncertain list); the zoom bar's buttons move after
+  the first click (above). Not faults: the Undo button behind a modal dialog closes the dialog; a route made parallel by the button takes two
+  steps of Undo (the conversion, then the route).
 - **Test upkeep after the analysis of 2026-11-21** (`docs/user-test-2026-11-21/TEST-ANALYS.md`, local). Done: console errors on every page, section
   times, one list of unit suites, the patch tier (2026-11-21); on 2026-11-22 the scanner's patterns D and E and the checks they found (three tested
   nothing), a fixed language and time zone, a rule that no request leaves the host but the film asked for, check counts per section, section 89
