@@ -8,6 +8,7 @@ This file is written from `app/version.ts` by `npm run changelog`; edit the note
 
 Changes since the last release, to go into the next version.
 
+- Zoom and smaller things: on a computer the handles stay near what they belong to at any zoom; the zoom bar's grip takes the focus when pressed, and printing no longer moves the bar; a standing Extended board fits the window; Wagon spaces says every size out of range.
 - Undo is one step for a note's text, a style's name and making a route drawn twice into a parallel lane; Ctrl or Cmd+Z does nothing behind a question; a digit pressed after leaving Draw route no longer changes the route drawn last.
 - Fields that wrote on every keystroke now write when left: the ticket mix and band edges (emptying one no longer made the map's mix its own) and a background shape's line width. In Map balance, Enter on a row picks it for editing and Space marks it.
 - Print and export: the map's name and version head every page of the rules; the PNG keeps the words of the playtest box; a list in the rules keeps a first item indented deeper, and a numbered list followed by bullets stays two lists.

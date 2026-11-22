@@ -35,6 +35,7 @@ const CHROMIUM_ONLY = [
   [/upright page box that fits A4 less its margins/, "Safari's page box is smaller by its own margins"],
   [/with the browser's own margins is still 9 sheets/, "a PDF count"],
   [/^and per panel it is still 6$/, "a PDF count"],
+  [/^a visits file sent on elsewhere is not followed/, "Playwright's WebKit cannot answer a request with a redirect"],
   [/^and the keys move the box once it has the focus$/, "the browser's own scrolling of a focused box, which WebKit under Playwright does not do"],
   [/these rules take one page, and the cards at least one/, "a PDF count"],
   [/^saved as a PDF it is a single page$/, "reads the PDF"],
@@ -6596,7 +6597,9 @@ const sectionStart = (n) => {
     const grip = await zm.locator(".zoom-bar-grip").boundingBox();
     await zm.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await zm.mouse.down(); await zm.mouse.move(grip.x - 300, grip.y - 200, { steps: 6 }); await zm.mouse.up(); await settleZ();
     const bar1 = await zm.locator(".zoom-bar").boundingBox();
-    check("the zoom bar can be dragged out of the way by its grip", bar0.x - bar1.x > 250 && bar0.y - bar1.y > 150, `${bar0.x},${bar0.y} then ${bar1.x},${bar1.y}`);
+    // As far as the drag went or the area's edge allows, whichever is less (it asked 150 px up where the area once had 118 under load, 2026-11-21).
+    const roomUp = await zm.evaluate((top) => top - document.querySelector(".map-wrap").getBoundingClientRect().top - 8, bar0.y);
+    check("the zoom bar can be dragged out of the way by its grip", bar0.x - bar1.x > 250 && bar0.y - bar1.y >= Math.min(190, roomUp) - 4, `${bar0.x},${bar0.y} then ${bar1.x},${bar1.y}, room above ${Math.round(roomUp)}`);
     await zm.locator("#zoom-in").click(); await settleZ();
     await zm.reload({ waitUntil: "networkidle" }); await zm.waitForTimeout(600);
     const bar2 = await zm.locator(".zoom-bar").boundingBox();
@@ -7103,10 +7106,70 @@ const sectionStart = (n) => {
     const vp = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
     const away = [];
     vp.on("request", (request) => { if (/127\.0\.0\.2/.test(request.url())) away.push(request.url()); });
-    await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 302, headers: { location: "http://127.0.0.2:9/stats.csv" }, body: "" }));
-    await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await vp.waitForTimeout(400);
+    // WebKit under Playwright cannot answer with a redirect; there the request is refused and the check is Chromium's (CHROMIUM_ONLY).
+    await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 302, headers: { location: "http://127.0.0.2:9/stats.csv" }, body: "" }).catch(() => route.abort().catch(() => {})));
+    await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "load" }); await vp.waitForTimeout(900);
     check("a visits file sent on elsewhere is not followed, and the section is not there", away.length === 0 && (await vp.locator("section.about-visits").count()) === 0, away.join(" "));
     await vp.context().close();
+  }
+
+  // 92. Small things from the visitor test and the zoom review of 1.8.0 (BACKLOG, 2026-11-21), as a person meets them.
+  if (wants(92)) {
+  sectionStart(92);
+    const zp = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    zp.on("pageerror", (e) => errors.push(String(e)));
+    await zp.goto(BASE, { waitUntil: "networkidle" });
+    await loadExample(zp);
+    const settle = () => zp.waitForTimeout(250);
+    // The zoom bar's grip takes the focus when it is pressed, so the arrow keys move the bar and not the map.
+    const grip = zp.locator(".zoom-bar-grip");
+    const gb = await grip.boundingBox();
+    await zp.mouse.click(gb.x + gb.width / 2, gb.y + gb.height / 2); await settle();
+    const barBefore = await zp.locator(".zoom-bar").boundingBox();
+    const focused = await zp.evaluate(() => document.activeElement?.classList.contains("zoom-bar-grip"));
+    await zp.keyboard.press("ArrowLeft"); await settle();
+    const barAfter = await zp.locator(".zoom-bar").boundingBox();
+    check("a click on the zoom bar's grip gives it the focus, and the arrow keys then move the bar", focused && barBefore.x - barAfter.x > 10, `${focused} ${barBefore.x} then ${barAfter.x}`);
+    // The zoom bar does not wander when the area is hidden (printing) and shown again.
+    const shown = await zp.locator(".zoom-bar").boundingBox();
+    await zp.emulateMedia({ media: "print" }); await zp.waitForTimeout(400); await zp.emulateMedia({ media: "screen" }); await zp.waitForTimeout(400);
+    const back = await zp.locator(".zoom-bar").boundingBox();
+    check("the zoom bar is where it was after the page has been printed", Math.abs(back.x - shown.x) < 2 && Math.abs(back.y - shown.y) < 2, `${shown.x},${shown.y} then ${back.x},${back.y}`);
+    // A + that bends a route stays near its line at any zoom.
+    const hit = await zp.locator(".route-hit").first().boundingBox();
+    await zp.locator(".route-hit").first().click({ force: true, position: { x: hit.width / 2, y: hit.height / 2 } }); await settle();
+    // On the screen, from the middle of the first + to the nearest point of the selected route's line, sampled along it.
+    const gap = () => zp.evaluate(() => { const h = document.querySelector(".bend-insert-handle"); const line = document.querySelector(".route-group.selected .route-hit"); if (!h || !line || !line.getTotalLength) return null; const a = h.getBoundingClientRect(); const cx = a.left + a.width / 2, cy = a.top + a.height / 2; const m = line.getScreenCTM(); const total = line.getTotalLength(); let best = Infinity; for (let i = 0; i <= 200; i += 1) { const p = line.getPointAtLength(total * i / 200); const x = m.a * p.x + m.c * p.y + m.e, y = m.b * p.x + m.d * p.y + m.f; best = Math.min(best, Math.hypot(x - cx, y - cy)); } return Math.round(best); });
+    const near1 = await gap();
+    for (let i = 0; i < 6; i += 1) await zp.locator("#zoom-in").click();
+    await settle();
+    const near6 = await gap();
+    check("the + that bends a route is as near its line at a high zoom as at the whole map", near1 !== null && near6 !== null && near6 <= Math.max(near1 * 1.6, near1 + 12), `${near1} then ${near6} px`);
+    await zp.locator("#zoom-fit").click(); await settle();
+    // Wagon spaces says every value that is out of range, not only the first.
+    await zp.getByRole("button", { name: "Settings" }).click(); await settle();
+    await zp.locator("#settings-wagon-width").fill("99"); await zp.locator("#settings-wagon-width").blur();
+    await zp.locator("#settings-wagon-gap").fill("99"); await zp.locator("#settings-wagon-gap").blur(); await settle();
+    const said = await zp.locator(".wagon-sizes-problem").allTextContents();
+    check("two sizes out of range are both said", /wide/.test(said.join(" ")) && /gap/i.test(said.join(" ")), said.join(" | "));
+    await zp.keyboard.press("Escape"); await settle();
+    // A standing Extended board fits the height of the window when the whole map is shown.
+    await zp.getByRole("button", { name: "Settings" }).click(); await settle();
+    await zp.locator('input[name="settings-format"][value="board-2x4"]').check().catch(() => {}); await settle();
+    await zp.locator('input[name="settings-orientation"][value="portrait"]').check().catch(() => {}); await settle();
+    await zp.keyboard.press("Escape"); await zp.waitForTimeout(500);
+    const fits = await zp.evaluate(() => { const c = document.querySelector(".map-canvas").getBoundingClientRect(), w = document.querySelector(".map-wrap").getBoundingClientRect(); return { canvas: Math.round(c.height), wrap: Math.round(w.height), standing: document.querySelector(".map-canvas").classList.contains("standing") }; });
+    check("a standing Extended board fits the height of its area at the whole map", fits.standing && fits.canvas <= fits.wrap + 2, JSON.stringify(fits));
+    await zp.context().close();
+    // At 800 px wide, one step of zoom is the 1.4 the bar says.
+    const np = await (await browser.newContext({ viewport: { width: 800, height: 900 } })).newPage();
+    await np.goto(BASE, { waitUntil: "networkidle" });
+    await loadExample(np);
+    const w0 = await np.locator(".map-canvas").evaluate((c) => c.getBoundingClientRect().width);
+    await np.locator("#zoom-in").click(); await np.waitForTimeout(300);
+    const w1 = await np.locator(".map-canvas").evaluate((c) => c.getBoundingClientRect().width);
+    check("in a window 800 px wide one step of zoom makes the map 1.4 times as large, as the bar says", Math.abs(w1 / w0 - 1.4) < 0.05, `${w0} then ${w1}`);
+    await np.context().close();
   }
 
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }

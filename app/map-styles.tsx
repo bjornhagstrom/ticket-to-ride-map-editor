@@ -161,8 +161,8 @@ function WagonSpaces({ data, change }: { data: MapData; change: (fn: (draft: Map
   // A size is said to be wrong once its field is left, not while it is being typed.
   const out = WAGON_KEYS.filter((key) => left.includes(key) && outOfRange(key));
   // What is wrong, and what the map keeps meanwhile, so a number out of range beside the line about the sizes is not read as the size in use.
-  const first = out[0];
-  const problem = !first ? "" : `${first === "length" ? "A wagon space is 5 to 60 mm long" : first === "width" ? "A wagon space is 2 to 30 mm wide" : "A gap is 0 to 30 mm"}; the map keeps ${effective[first]} mm.`;
+  // Every size out of range is said, not only the first (the visitor test of 1.8.0).
+  const problem = out.map((key) => `${key === "length" ? "A wagon space is 5 to 60 mm long" : key === "width" ? "A wagon space is 2 to 30 mm wide" : key === "gap" ? "A gap between spaces is 0 to 30 mm" : "A gap between lanes is 0 to 30 mm"}; the map keeps ${effective[key]} mm.`).join(" ");
   const standardNow = atStandardWagonSizes(data);
   const edit = (key: keyof WagonSizes, text: string) => { setFields({ ...fields, [key]: text }); setLeft(left.filter((k) => k !== key)); if (!edited.includes(key)) setEdited([...edited, key]); };
   // A size is written when its field is left or Enter is pressed (Codex's review of 1.8.1): one step of Undo, and nothing half typed reaches the map. Only
