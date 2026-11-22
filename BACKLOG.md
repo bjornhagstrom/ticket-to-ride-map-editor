@@ -32,13 +32,13 @@ in the same commit as the work (AGENTS.md).
   the orientation stays when the board changes from New York (standing) to a standard one; on a phone the box with − and + grows large at a high
   zoom and the route tip covers a third of the map; the welcome box's choices sit below the fold at 1400 x 900; Undo after dragging a bend point
   unselects the route. Seen in the test, not yet checked against the code.
-- **Test upkeep after the analysis of 2026-11-21** (`docs/user-test-2026-11-21/TEST-ANALYS.md`, local; done: console errors on every page, section
-  times, one list of unit suites, the patch tier). Left, in order: field-mechanics checks for Settings numbers and names (type key by key, leave a field
-  untouched, odd stored values, count the Undo steps) and a rule for them in docs/REVIEW.md; scanner patterns for checks that cannot fail (a literal
-  `true`, `=== null ||`, `!x ||`, `n < 2 ||`) and the seven it names (regression.cjs 409, 411, 1778, 3638, 4238, 4255, 4443); a check count per
-  section, compared run to run; a fixed locale and time zone in one context helper; `networkidle` (153) and four wait helpers (example loaded, panel
-  open, closed, after reload: about 420 fixed waits), sections 33, 82, 83, 12 and 37 first; the golden drawing in Node with wagon-size and small-board
-  cases; a check that no request leaves the host; a mutation script.
+- **Test upkeep after the analysis of 2026-11-21** (`docs/user-test-2026-11-21/TEST-ANALYS.md`, local). Done: console errors on every page, section
+  times, one list of unit suites, the patch tier (2026-11-21); on 2026-11-22 the scanner's patterns D and E and the checks they found (three tested
+  nothing), a fixed language and time zone, a rule that no request leaves the host but the film asked for, check counts per section, section 89
+  (fields typed as a person types: it found the game's numbers written on every keystroke, a deal of 10 cutting the tickets kept to 1, and a name a
+  step of Undo per letter, all fixed), and the example map waited for instead of a fixed wait (74 places). Left: `networkidle` (153) and the other
+  wait helpers (panel open, closed, after reload), sections 33, 82, 83, 12 and 37 first; the golden drawing in Node with wagon-size and small-board
+  cases; a mutation script.
 - **A check that gave way once under load** (2026-11-21, the 1.8.1 release tier, Chromium, while other browser runs shared the machine): section 86, "the zoom bar
   can be dragged out of the way by its grip", moved 118 px up where it asks 150; green alone three times of three. Measure the room above the bar first.
 - **From Codex's review of 1.8.0, for later:** the trial history in docs/REVIEW.md tells a reviewer reading it the answers of the seeded trial (move it

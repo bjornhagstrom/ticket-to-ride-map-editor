@@ -124,6 +124,15 @@ const sectionStart = (n) => {
 
   await page.goto(BASE, { waitUntil: "networkidle" });
 
+  // The example map, waited for rather than slept on (the test analysis of 2026-11-21: a fixed wait after it, 76 times): its stops are drawn, and the
+  // welcome box has gone. A short settle after, for what draws on the next frame.
+  // When a map is open the editor asks first; then the question is what is waited for, and the caller answers it.
+  const loadExample = async (p) => {
+    await p.getByRole("button", { name: "Load the example map" }).click();
+    const asked = await Promise.race([p.locator(".map-canvas .stop").nth(9).waitFor().then(() => false), p.getByRole("alertdialog").waitFor().then(() => true)]);
+    if (!asked) await p.getByRole("button", { name: "Load the example map" }).waitFor({ state: "detached" }).catch(() => {});
+    await p.waitForTimeout(80);
+  };
   // Millimetres to CSS pixels, for the sections that measure a print; sections of their own use it too.
   const mm = (value) => value / 25.4 * 96;
   // Spreadsheets come in through a dialog of their own: Import → Spreadsheet (CSV) → Import spreadsheets…, then Choose files….
@@ -164,8 +173,7 @@ const sectionStart = (n) => {
     check("the step on keeping the map says it is saved in the browser and can be downloaded to the computer", steps.some((s) => s.title === "Saved in your browser and download to your computer"), steps.map((s) => s.title).join(" | "));
     check("every step is short, and the whole guide is", steps.every((s) => s.text.length <= 190) && all.length <= 1000, `${Math.max(...steps.map((s) => s.text.length))} characters at most in a step, ${all.length} in all`);
   }
-  await page.getByRole("button", { name: "Load the example map" }).click();
-  await page.waitForTimeout(600);
+  await loadExample(page);
 
   const badges = async () => (await page.locator(".map-status span").allTextContents());
   // Starting over is in Settings, under Map, behind a confirmation (block 48).
@@ -187,8 +195,7 @@ const sectionStart = (n) => {
     const safariUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
     const safariPage = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, userAgent: safariUA })).newPage();
     await safariPage.goto(BASE, { waitUntil: "networkidle" });
-    await safariPage.getByRole("button", { name: "Load the example map" }).click();
-    await safariPage.waitForTimeout(600);
+    await loadExample(safariPage);
     await safariPage.getByRole("button", { name: "Print map" }).click();
     await safariPage.waitForTimeout(400);
     const safariCell = await safariPage.locator('.print-table tbody tr[data-paper="a4"] td:nth-of-type(3) button').getAttribute("data-pages");
@@ -2019,8 +2026,7 @@ const sectionStart = (n) => {
   await page.getByRole("button", { name: "Help" }).click();
   await page.getByRole("menuitem", { name: "Getting started" }).click();
   await page.waitForTimeout(300);
-  await page.getByRole("button", { name: "Load the example map" }).click();
-  await page.waitForTimeout(600);
+  await loadExample(page);
   await tool("Select & move").click();
   await clickStop("Quarry");
   await page.waitForTimeout(300);
@@ -2464,8 +2470,7 @@ const sectionStart = (n) => {
   await page.getByRole("button", { name: "Help" }).click();
   await page.getByRole("menuitem", { name: "Getting started" }).click();
   await page.waitForTimeout(300);
-  await page.getByRole("button", { name: "Load the example map" }).click();
-  await page.waitForTimeout(300);
+  await loadExample(page);
   // The map from the previous section has stops, so the editor asks before replacing it.
   await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
   await page.waitForTimeout(700);
@@ -3174,8 +3179,7 @@ const sectionStart = (n) => {
     const sp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     sp.on("pageerror", (e) => errors.push(String(e)));
     await sp.goto(BASE, { waitUntil: "networkidle" });
-    await sp.getByRole("button", { name: "Load the example map" }).click();
-    await sp.waitForTimeout(600);
+    await loadExample(sp);
     const KEY = "ttr-map";
     const storedMap = () => sp.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
     const lying = await storedMap();
@@ -3284,8 +3288,7 @@ const sectionStart = (n) => {
     const cp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     cp.on("pageerror", (e) => errors.push(String(e)));
     await cp.goto(BASE, { waitUntil: "networkidle" });
-    await cp.getByRole("button", { name: "Load the example map" }).click();
-    await cp.waitForTimeout(600);
+    await loadExample(cp);
     await cp.evaluate(() => { const key = "ttr-map"; const m = JSON.parse(localStorage.getItem(key)); m.routes.push({ id: "r-across", a: "example-westport", b: "example-quarry", length: 6, type: m.routes[0].type, color: "neutral", curved: false }); localStorage.setItem(key, JSON.stringify(m)); });
     await cp.reload({ waitUntil: "networkidle" });
     await cp.waitForTimeout(700);
@@ -3329,8 +3332,7 @@ const sectionStart = (n) => {
     const rp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
     rp.on("pageerror", (e) => errors.push(String(e)));
     await rp.goto(BASE, { waitUntil: "networkidle" });
-    await rp.getByRole("button", { name: "Load the example map" }).click();
-    await rp.waitForTimeout(600);
+    await loadExample(rp);
     const RKEY = "ttr-export-reminder";
     const state = () => rp.evaluate((k) => JSON.parse(localStorage.getItem(k) || "null"), RKEY);
     const seed = async (patch) => { await rp.evaluate(([k, p]) => localStorage.setItem(k, JSON.stringify({ ...(JSON.parse(localStorage.getItem(k) || "{}")), ...p })), [RKEY, patch]); await rp.reload({ waitUntil: "networkidle" }); await rp.waitForTimeout(600); };
@@ -3417,8 +3419,7 @@ const sectionStart = (n) => {
     const np = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     np.on("pageerror", (e) => errors.push(String(e)));
     await np.goto(BASE, { waitUntil: "networkidle" });
-    await np.getByRole("button", { name: "Load the example map" }).click();
-    await np.waitForTimeout(600);
+    await loadExample(np);
     const KEY = "ttr-map";
     const edit = async (fn) => { await np.evaluate(([key, src]) => { const m = JSON.parse(localStorage.getItem(key)); (new Function("m", src))(m); localStorage.setItem(key, JSON.stringify(m)); }, [KEY, fn]); await np.reload({ waitUntil: "networkidle" }); await np.waitForTimeout(700); };
     const shapeCard = np.locator(".crossing-card.shape-card");
@@ -3465,8 +3466,7 @@ const sectionStart = (n) => {
     const vp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
     vp.on("pageerror", (e) => errors.push(String(e)));
     await vp.goto(BASE, { waitUntil: "networkidle" });
-    await vp.getByRole("button", { name: "Load the example map" }).click();
-    await vp.waitForTimeout(600);
+    await loadExample(vp);
     const KEY = "ttr-map";
     const stored = () => vp.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
     const versionBadge = () => vp.locator(".map-status .map-version");
@@ -3560,8 +3560,7 @@ const sectionStart = (n) => {
     const rp2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     rp2.on("pageerror", (e) => errors.push(String(e)));
     await rp2.goto(BASE, { waitUntil: "networkidle" });
-    await rp2.getByRole("button", { name: "Load the example map" }).click();
-    await rp2.waitForTimeout(600);
+    await loadExample(rp2);
     const KEY = "ttr-map";
     const stored = () => rp2.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
     const tap = async (name) => { await rp2.evaluate((n) => { const s = Array.from(document.querySelectorAll(".map-canvas .stop")).find((g) => Array.from(g.querySelectorAll("text, title")).some((t) => t.textContent === n)); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); }, name); await rp2.waitForTimeout(250); };
@@ -3612,8 +3611,7 @@ const sectionStart = (n) => {
     const up = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     up.on("pageerror", (e) => errors.push(String(e)));
     await up.goto(BASE, { waitUntil: "networkidle" });
-    await up.getByRole("button", { name: "Load the example map" }).click();
-    await up.waitForTimeout(600);
+    await loadExample(up);
     await up.locator('.tool-row .tool-button[aria-label="Draw route"]').click();
     await up.waitForTimeout(200);
     const tick = await up.evaluate(() => { const el = document.querySelector(".tool-options .checkbox-row"); const cs = getComputedStyle(el); return { tt: cs.textTransform, ls: cs.letterSpacing }; });
@@ -3635,8 +3633,7 @@ const sectionStart = (n) => {
     const tp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     tp.on("pageerror", (e) => errors.push(String(e)));
     await tp.goto(BASE, { waitUntil: "networkidle" });
-    await tp.getByRole("button", { name: "Load the example map" }).click();
-    await tp.waitForTimeout(600);
+    await loadExample(tp);
     const card = tp.locator(".crossing-card.shape-card");
     const box = await card.boundingBox();
     await tp.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -3680,8 +3677,7 @@ const sectionStart = (n) => {
     const dp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     dp.on("pageerror", (e) => errors.push(String(e)));
     await dp.goto(BASE, { waitUntil: "networkidle" });
-    await dp.getByRole("button", { name: "Load the example map" }).click();
-    await dp.waitForTimeout(600);
+    await loadExample(dp);
     const KEY = "ttr-map";
     const stored = () => dp.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
     const tap = async (name) => { await dp.evaluate((n) => { const s = Array.from(document.querySelectorAll(".map-canvas .stop")).find((g) => Array.from(g.querySelectorAll("text, title")).some((t) => t.textContent === n)); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); }, name); await dp.waitForTimeout(250); };
@@ -3726,8 +3722,7 @@ const sectionStart = (n) => {
     const bp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     bp.on("pageerror", (e) => errors.push(String(e)));
     await bp.goto(BASE, { waitUntil: "networkidle" });
-    await bp.getByRole("button", { name: "Load the example map" }).click();
-    await bp.waitForTimeout(600);
+    await loadExample(bp);
     const KEY = "ttr-map";
     const stored = () => bp.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
     const edit = async (src) => { await bp.evaluate(([key, code]) => { const m = JSON.parse(localStorage.getItem(key)); (new Function("m", code))(m); localStorage.setItem(key, JSON.stringify(m)); }, [KEY, src]); await bp.reload({ waitUntil: "networkidle" }); await bp.waitForTimeout(500); };
@@ -3797,8 +3792,7 @@ const sectionStart = (n) => {
     const pageErrors = [];
     cp2.on("pageerror", (e) => { pageErrors.push(String(e)); errors.push(String(e)); });
     await cp2.goto(BASE, { waitUntil: "networkidle" });
-    await cp2.getByRole("button", { name: "Load the example map" }).click();
-    await cp2.waitForTimeout(600);
+    await loadExample(cp2);
     const KEY = "ttr-map";
     const stored = () => cp2.evaluate((key) => localStorage.getItem(key), KEY);
     const before = await stored();
@@ -3855,8 +3849,7 @@ const sectionStart = (n) => {
     const sp2 = await (await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile })).newPage();
     sp2.on("pageerror", (e) => errors.push(String(e)));
     await sp2.goto(BASE, { waitUntil: "networkidle" });
-    await sp2.getByRole("button", { name: "Load the example map" }).click();
-    await sp2.waitForTimeout(700);
+    await loadExample(sp2);
     const m = await sp2.evaluate(() => { const box = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect() : null; }; const canvas = box(".map-canvas"), wrap = box(".map-wrap"), props = box("aside.properties"); return { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth, canvasRight: canvas.right, wrapRight: wrap.right, propsLeft: props.left, propsTop: props.top, wrapBottom: wrap.bottom }; });
     check(`${w} × ${h}: the page does not scroll sideways`, m.scroll <= m.client + 1, `${m.scroll} wide in ${m.client}`);
     if (w >= 1051) check(`${w} × ${h}: the map stays clear of the Properties column`, m.canvasRight <= m.propsLeft + 1, `map ends at ${Math.round(m.canvasRight)}, Properties begins at ${Math.round(m.propsLeft)}`);
@@ -3874,8 +3867,7 @@ const sectionStart = (n) => {
     const op2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
     op2.on("pageerror", (e) => errors.push(String(e)));
     await op2.goto(BASE, { waitUntil: "networkidle" });
-    await op2.getByRole("button", { name: "Load the example map" }).click();
-    await op2.waitForTimeout(600);
+    await loadExample(op2);
     // A map that has been changed: an unchanged example of the editor's own is replaced without a question.
     await op2.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.name = "My own map"; localStorage.setItem("ttr-map", JSON.stringify(m)); }); await op2.reload({ waitUntil: "networkidle" }); await op2.waitForTimeout(600);
     const stored = () => op2.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
@@ -3921,8 +3913,7 @@ const sectionStart = (n) => {
     const pp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     pp.on("pageerror", (e) => errors.push(String(e)));
     await pp.goto(BASE, { waitUntil: "networkidle" });
-    await pp.getByRole("button", { name: "Load the example map" }).click();
-    await pp.waitForTimeout(600);
+    await loadExample(pp);
     const stub = () => pp.evaluate(() => { window.__run = null; window.print = () => { const root = document.querySelector(".print-pages"); window.__run = { title: document.title, boards: root.querySelectorAll(".print-page").length, cards: root.querySelectorAll(".ticket-card").length, rules: root.querySelectorAll(".print-rules").length, balance: (root.querySelector(".print-balance") || { textContent: "" }).textContent.replace(/\s+/g, " ") }; }; });
     const run = async () => { await pp.waitForFunction(() => window.__run !== null, null, { timeout: 5000 }); await pp.waitForTimeout(300); return pp.evaluate(() => window.__run); };
     const today = await pp.evaluate(() => { const d = new Date(); const z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; });
@@ -3986,8 +3977,7 @@ const sectionStart = (n) => {
     const ob = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     ob.on("pageerror", (e) => errors.push(String(e)));
     await ob.goto(BASE, { waitUntil: "networkidle" });
-    await ob.getByRole("button", { name: "Load the example map" }).click();
-    await ob.waitForTimeout(600);
+    await loadExample(ob);
     await ob.getByRole("button", { name: "Map balance", exact: true }).click();
     await ob.waitForTimeout(800);
     const section = ob.locator(".analysis-section.against-official");
@@ -4018,8 +4008,7 @@ const sectionStart = (n) => {
     const tp2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     tp2.on("pageerror", (e) => errors.push(String(e)));
     await tp2.goto(BASE, { waitUntil: "networkidle" });
-    await tp2.getByRole("button", { name: "Load the example map" }).click();
-    await tp2.waitForTimeout(600);
+    await loadExample(tp2);
     const openBuild = async () => { await tp2.getByRole("button", { name: "Tickets", exact: true }).click(); await tp2.waitForTimeout(400); await tp2.getByRole("button", { name: /Add a deck/ }).click(); await tp2.waitForTimeout(250); await tp2.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click(); await tp2.waitForSelector(".suggest-dialog", { timeout: 20000 }); await tp2.waitForTimeout(400); };
     await openBuild();
     const slider = tp2.locator(".suggest-dialog").getByRole("slider", { name: /Tension/ });
@@ -4108,8 +4097,7 @@ const sectionStart = (n) => {
     const ip = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     ip.on("pageerror", (e) => errors.push(String(e)));
     await ip.goto(BASE, { waitUntil: "networkidle" });
-    await ip.getByRole("button", { name: "Load the example map" }).click();
-    await ip.waitForTimeout(600);
+    await loadExample(ip);
     const stored = () => ip.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     // A stop: select Central, mark it a hub.
     await ip.evaluate(() => { const s = Array.from(document.querySelectorAll(".map-canvas .stop")).find((g) => Array.from(g.querySelectorAll("text, title")).some((t) => t.textContent === "Central")); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
@@ -4148,8 +4136,7 @@ const sectionStart = (n) => {
     const il = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     il.on("pageerror", (e) => errors.push(String(e)));
     await il.goto(BASE, { waitUntil: "networkidle" });
-    await il.getByRole("button", { name: "Load the example map" }).click();
-    await il.waitForTimeout(600);
+    await loadExample(il);
     await il.getByRole("button", { name: "Settings" }).click();
     await il.waitForTimeout(400);
     await il.locator(".settings-nav-item", { hasText: /Stop types/ }).click();
@@ -4237,8 +4224,7 @@ const sectionStart = (n) => {
     const cs = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage();
     cs.on("pageerror", (e) => errors.push(String(e)));
     await cs.goto(BASE, { waitUntil: "networkidle" });
-    await cs.getByRole("button", { name: "Load the example map" }).click();
-    await cs.waitForTimeout(600);
+    await loadExample(cs);
     await cs.evaluate(() => { const s = Array.from(document.querySelectorAll(".map-canvas .stop")).find((g) => Array.from(g.querySelectorAll("text, title")).some((t) => t.textContent === "Central")); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
     await cs.waitForTimeout(400);
     await cs.getByRole("button", { name: "Delete stop" }).scrollIntoViewIfNeeded();
@@ -4304,8 +4290,7 @@ const sectionStart = (n) => {
     const gp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
     gp.on("pageerror", (e) => errors.push(String(e)));
     await gp.goto(BASE, { waitUntil: "networkidle" });
-    await gp.getByRole("button", { name: "Load the example map" }).click();
-    await gp.waitForTimeout(600);
+    await loadExample(gp);
     await gp.getByRole("button", { name: "Export", exact: true }).click();
     const item = gp.getByRole("menuitem", { name: /ttr-map-generator/ });
     check("Export has a choice for ttr-map-generator, saved as a zip", (await item.count()) === 1 && /zip/i.test(await item.textContent()));
@@ -4329,8 +4314,7 @@ const sectionStart = (n) => {
     const dp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     dp.on("pageerror", (e) => errors.push(String(e)));
     await dp.goto(BASE, { waitUntil: "networkidle" });
-    await dp.getByRole("button", { name: "Load the example map" }).click();
-    await dp.waitForTimeout(600);
+    await loadExample(dp);
     const mapNow = () => dp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const before = await mapNow();
     const westport = before.stops.find((s) => s.name === "Westport");
@@ -4419,8 +4403,7 @@ const sectionStart = (n) => {
     const np = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     np.on("pageerror", (e) => errors.push(String(e)));
     await np.goto(BASE, { waitUntil: "networkidle" });
-    await np.getByRole("button", { name: "Load the example map" }).click();
-    await np.waitForTimeout(600);
+    await loadExample(np);
     const mapNow = () => np.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     // A ticket from Westport to Millbrook, both of which have a place in the new network, so one ticket of Westport's is meant to stay and can be
     // followed (the example has none: the check that follows it found nothing to follow and passed, 2026-11-22).
@@ -4550,8 +4533,7 @@ const sectionStart = (n) => {
     const to = await (await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
     to.on("pageerror", (e) => errors.push(String(e)));
     await to.goto(BASE, { waitUntil: "networkidle" });
-    await to.getByRole("button", { name: "Load the example map" }).click();
-    await to.waitForTimeout(600);
+    await loadExample(to);
     const mapNow = () => to.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const before = await mapNow();
     const [a, b] = before.stops;
@@ -4608,8 +4590,7 @@ const sectionStart = (n) => {
     const nv = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     nv.on("pageerror", (e) => errors.push(String(e)));
     await nv.goto(BASE, { waitUntil: "networkidle" });
-    await nv.getByRole("button", { name: "Load the example map" }).click();
-    await nv.waitForTimeout(600);
+    await loadExample(nv);
     const mapIs = () => nv.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const base = await mapIs();
     const withApp = (name, app) => { const f = path.join(os.tmpdir(), `ttr-${Date.now()}-${name}`); const body = { format: "ticket-to-ride-map", version: 3, kind: "map", payload: { ...base, name: `From ${name}` } }; if (app !== undefined) body.app = app; fs.writeFileSync(f, JSON.stringify(body)); return f; };
@@ -4643,8 +4624,7 @@ const sectionStart = (n) => {
     const cb = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     cb.on("pageerror", (e) => errors.push(String(e)));
     await cb.goto(BASE, { waitUntil: "networkidle" });
-    await cb.getByRole("button", { name: "Load the example map" }).click();
-    await cb.waitForTimeout(600);
+    await loadExample(cb);
     const stored = () => cb.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const before = await stored();
     await cb.getByRole("button", { name: "Settings" }).click(); await cb.waitForTimeout(400);
@@ -4697,8 +4677,7 @@ const sectionStart = (n) => {
     const lr = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     lr.on("pageerror", (e) => errors.push(String(e)));
     await lr.goto(BASE, { waitUntil: "networkidle" });
-    await lr.getByRole("button", { name: "Load the example map" }).click();
-    await lr.waitForTimeout(600);
+    await loadExample(lr);
     const stored = () => lr.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const openBalance = async () => { await lr.getByRole("button", { name: "Map balance", exact: true }).click(); await lr.waitForTimeout(600); };
     await lr.getByRole("button", { name: "Settings" }).click(); await lr.waitForTimeout(400);
@@ -4742,8 +4721,7 @@ const sectionStart = (n) => {
     const tn = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     tn.on("pageerror", (e) => errors.push(String(e)));
     await tn.goto(BASE, { waitUntil: "networkidle" });
-    await tn.getByRole("button", { name: "Load the example map" }).click();
-    await tn.waitForTimeout(600);
+    await loadExample(tn);
     const stored = () => tn.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const onRoute = () => tn.getByText(/stop names? on a route/).count();
     // Start from names that are clear, as after pressing the button, so a name on a route afterwards is the turn's doing.
@@ -4774,8 +4752,7 @@ const sectionStart = (n) => {
     const ph = await phoneCtx.newPage();
     ph.on("pageerror", (e) => errors.push(String(e)));
     await ph.goto(BASE, { waitUntil: "networkidle" });
-    await ph.getByRole("button", { name: "Load the example map" }).click();
-    await ph.waitForTimeout(600);
+    await loadExample(ph);
     const visibleHeight = (selector) => ph.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)); }, selector);
     const shown = async (selector) => (await ph.locator(selector).count()) > 0 && (await ph.locator(selector).first().isVisible());
     check("the map is in view without scrolling: at least 40 % of the screen's height", (await visibleHeight(".map-wrap")) >= 0.4 * 844, `${Math.round(await visibleHeight(".map-wrap"))} px of 844`);
@@ -4831,7 +4808,7 @@ const sectionStart = (n) => {
     // A wide screen has none of it.
     const wide = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     await wide.goto(BASE, { waitUntil: "networkidle" });
-    await wide.getByRole("button", { name: "Load the example map" }).click(); await wide.waitForTimeout(500);
+    await loadExample(wide);
     check("a wide screen has no phone bar, and its tools are on the page as ever", !(await wide.locator(".phone-bar").isVisible()) && (await wide.locator(".tools-panel").isVisible()) && (await wide.locator(".properties").isVisible()));
     await wide.getByRole("button", { name: "Map balance", exact: true }).focus();
     await wide.keyboard.press("Enter"); await wide.waitForTimeout(600);
@@ -4848,8 +4825,7 @@ const sectionStart = (n) => {
     const pz = await ctx67.newPage();
     pz.on("pageerror", (e) => errors.push(String(e)));
     await pz.goto(BASE, { waitUntil: "networkidle" });
-    await pz.getByRole("button", { name: "Load the example map" }).click();
-    await pz.waitForTimeout(700);
+    await loadExample(pz);
     const canvasWidth = () => pz.evaluate(() => Math.round(document.querySelector(".map-canvas").getBoundingClientRect().width));
     const wrapInner = () => pz.evaluate(() => { const w = document.querySelector(".map-wrap"); const cs = getComputedStyle(w); return Math.round(w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); });
     const sideways = () => pz.evaluate(() => document.documentElement.scrollWidth);
@@ -5020,8 +4996,7 @@ const sectionStart = (n) => {
     const px = await cx.newPage();
     px.on("pageerror", (e) => errors.push(String(e)));
     await px.goto(BASE, { waitUntil: "networkidle" });
-    await px.getByRole("button", { name: "Load the example map" }).click();
-    await px.waitForTimeout(600);
+    await loadExample(px);
     const corner = (sheet) => px.evaluate((sel) => { const s = document.querySelector(sel).getBoundingClientRect(), b = document.querySelector(`${sel} .phone-sheet-close`).getBoundingClientRect(); return { fromTop: Math.round(b.top - s.top), fromRight: Math.round(s.right - b.right), size: Math.round(Math.min(b.width, b.height)) }; }, sheet);
     await px.locator("#phone-tools").tap(); await px.waitForTimeout(300);
     const t = await corner(".tools-panel");
@@ -5087,7 +5062,7 @@ const sectionStart = (n) => {
     // Not on a wide screen.
     const wide2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     await wide2.goto(BASE, { waitUntil: "networkidle" });
-    await wide2.getByRole("button", { name: "Load the example map" }).click(); await wide2.waitForTimeout(500);
+    await loadExample(wide2);
     check("a wide screen has no such cross: its panels are in the column as ever", (await wide2.locator(".phone-sheet-close").count()) === 2 && !(await wide2.locator(".phone-sheet-close").first().isVisible()) && !(await wide2.locator(".phone-sheet-close").last().isVisible()));
     await wide2.context().close();
   }
@@ -5101,8 +5076,7 @@ const sectionStart = (n) => {
     const ph70 = await c70.newPage();
     ph70.on("pageerror", (e) => errors.push(String(e)));
     await ph70.goto(BASE, { waitUntil: "networkidle" });
-    await ph70.getByRole("button", { name: "Load the example map" }).click();
-    await ph70.waitForTimeout(700);
+    await loadExample(ph70);
     const box70 = (sel) => ph70.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), height: Math.round(r.height) }; }, sel);
     const header = await box70(".topbar");
     check("the header is two rows: at most 120 px tall at 390 px wide", header.height <= 120, `${header.height} px`);
@@ -5143,7 +5117,7 @@ const sectionStart = (n) => {
     await c70.close();
     const wide70 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     await wide70.goto(BASE, { waitUntil: "networkidle" });
-    await wide70.getByRole("button", { name: "Load the example map" }).click(); await wide70.waitForTimeout(500);
+    await loadExample(wide70);
     check("a wide screen has none of it: no menu button, no row of facts, the controls and the chips where they were", !(await wide70.locator("#phone-menu").isVisible().catch(() => false)) && (await wide70.locator(".phone-status").count()) === 0 && (await wide70.getByRole("button", { name: "Export", exact: true }).isVisible()) && (await wide70.locator(".map-wrap .map-status").count()) === 1 && (await wide70.locator(".topbar .save-state").count()) === 1);
     await wide70.context().close();
   }
@@ -5156,8 +5130,7 @@ const sectionStart = (n) => {
     const gp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     gp.on("pageerror", (e) => errors.push(String(e)));
     await gp.goto(BASE, { waitUntil: "networkidle" });
-    await gp.getByRole("button", { name: "Load the example map" }).click();
-    await gp.waitForTimeout(600);
+    await loadExample(gp);
     const example = await gp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     await gp.evaluate(() => localStorage.clear()); await gp.reload({ waitUntil: "networkidle" }); await gp.waitForTimeout(500);
     await gp.getByRole("button", { name: "Load a map with problems" }).click(); await gp.waitForTimeout(600);
@@ -5196,8 +5169,7 @@ const sectionStart = (n) => {
     const sc = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     sc.on("pageerror", (e) => errors.push(String(e)));
     await sc.goto(BASE, { waitUntil: "networkidle" });
-    await sc.getByRole("button", { name: "Load the example map" }).click();
-    await sc.waitForTimeout(600);
+    await loadExample(sc);
     const base72 = await sc.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const measure = async (map, longSideMm) => {
       await sc.evaluate((m) => localStorage.setItem("ttr-map", JSON.stringify(m)), map);
@@ -5227,8 +5199,7 @@ const sectionStart = (n) => {
     const sb = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     sb.on("pageerror", (e) => errors.push(String(e)));
     await sb.goto(BASE, { waitUntil: "networkidle" });
-    await sb.getByRole("button", { name: "Load the example map" }).click();
-    await sb.waitForTimeout(600);
+    await loadExample(sb);
     const stored73 = () => sb.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     await sb.getByRole("button", { name: "Settings" }).click(); await sb.waitForTimeout(400);
     const values = await sb.locator('#settings-format input[type="radio"]').evaluateAll((els) => els.map((el) => el.value));
@@ -5291,8 +5262,7 @@ const sectionStart = (n) => {
     const pp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     pp.on("pageerror", (e) => errors.push(String(e)));
     await pp.goto(BASE, { waitUntil: "networkidle" });
-    await pp.getByRole("button", { name: "Load the example map" }).click();
-    await pp.waitForTimeout(600);
+    await loadExample(pp);
     const cardWidth = () => pp.evaluate(() => { const c = document.querySelector(".ticket-card"); return c ? c.style.width : null; });
     const openPrint = async () => { await pp.getByRole("button", { name: "Print map", exact: true }).click(); await pp.waitForTimeout(500); };
     const tickets = pp.getByRole("checkbox", { name: "Print the tickets" });
@@ -5341,8 +5311,7 @@ const sectionStart = (n) => {
     const gp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     gp.on("pageerror", (e) => errors.push(String(e)));
     await gp.goto(BASE, { waitUntil: "networkidle" });
-    await gp.getByRole("button", { name: "Load the example map" }).click();
-    await gp.waitForTimeout(600);
+    await loadExample(gp);
     const openSettings = async () => { await gp.getByRole("button", { name: "Settings" }).click(); await gp.waitForTimeout(300); };
     const setNumber = async (id, value) => { await gp.locator(id).fill(String(value)); await gp.locator(id).blur(); };
     const game = async () => [await gp.locator("#settings-wagons").inputValue(), await gp.locator("#settings-players-max").inputValue()].join("/");
@@ -5385,8 +5354,7 @@ const sectionStart = (n) => {
     const dp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     dp.on("pageerror", (e) => errors.push(String(e)));
     await dp.goto(BASE, { waitUntil: "networkidle" });
-    await dp.getByRole("button", { name: "Load the example map" }).click();
-    await dp.waitForTimeout(600);
+    await loadExample(dp);
     const openBuild76 = async () => { await dp.getByRole("button", { name: "Tickets", exact: true }).click(); await dp.waitForTimeout(400); await dp.getByRole("button", { name: /Add a deck/ }).click(); await dp.waitForTimeout(250); await dp.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click(); await dp.waitForSelector(".suggest-dialog", { timeout: 20000 }); await dp.waitForTimeout(400); };
     await openBuild76();
     check("on the standard board the dialog has no note about small boards", (await dp.locator(".suggest-small-note").count()) === 0 && /Generic/.test(await dp.locator(".style-card.chosen").textContent()));
@@ -5725,7 +5693,7 @@ const sectionStart = (n) => {
     const kp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     kp.on("pageerror", (e) => errors.push(String(e)));
     await kp.goto(BASE, { waitUntil: "networkidle" });
-    await kp.getByRole("button", { name: "Load the example map" }).click(); await kp.waitForTimeout(700);
+    await loadExample(kp);
     const counts = () => kp.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); return { stops: m.stops.length, routes: m.routes.length, background: m.background.length, notes: m.notes.length }; });
     const settleK = () => kp.waitForTimeout(350);
     const start = await counts();
@@ -5772,7 +5740,7 @@ const sectionStart = (n) => {
     const rp = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     rp.on("pageerror", (e) => errors.push(String(e)));
     await rp.goto(BASE, { waitUntil: "networkidle" });
-    await rp.getByRole("button", { name: "Load the example map" }).click(); await rp.waitForTimeout(700);
+    await loadExample(rp);
     const store = () => rp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const settleR = () => rp.waitForTimeout(350);
     const toClientR = (x, y) => rp.evaluate(([x, y]) => { const svg = document.querySelector(".map-canvas"); const pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const m = pt.matrixTransform(svg.getScreenCTM()); return { x: m.x, y: m.y }; }, [x, y]);
@@ -5888,7 +5856,7 @@ const sectionStart = (n) => {
     const up2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     up2.on("pageerror", (e) => errors.push(String(e)));
     await up2.goto(BASE, { waitUntil: "networkidle" });
-    await up2.getByRole("button", { name: "Load the example map" }).click(); await up2.waitForTimeout(500);
+    await loadExample(up2);
     await up2.getByRole("button", { name: "Settings" }).click(); await up2.waitForTimeout(400);
     await up2.locator('#settings-format input[value="small-new-york"]').check(); await up2.waitForTimeout(600);
     await up2.keyboard.press("Escape"); await up2.waitForTimeout(400);
@@ -5900,7 +5868,7 @@ const sectionStart = (n) => {
     const up3 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     up3.on("pageerror", (e) => errors.push(String(e)));
     await up3.goto(BASE, { waitUntil: "networkidle" });
-    await up3.getByRole("button", { name: "Load the example map" }).click(); await up3.waitForTimeout(500);
+    await loadExample(up3);
     const storedName = () => up3.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).name);
     await up3.locator('input[type="file"][accept="application/json"]').setInputFiles(fileU); await up3.waitForTimeout(700);
     check("the example map, unchanged, is replaced by a file without a question", (await up3.locator('[role="alertdialog"]').count()) === 0 && (await storedName()) === "From a file", await storedName());
@@ -5925,7 +5893,7 @@ const sectionStart = (n) => {
     const up5 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     up5.on("pageerror", (e) => errors.push(String(e)));
     await up5.goto(BASE, { waitUntil: "networkidle" });
-    await up5.getByRole("button", { name: "Load the example map" }).click(); await up5.waitForTimeout(500);
+    await loadExample(up5);
     await up5.getByRole("button", { name: "Add ticket" }).click(); await up5.waitForTimeout(400);
     const farCount = up5.locator(".coverage-table tbody tr td:nth-child(4) .coverage-count").first();
     await farCount.click(); await up5.waitForTimeout(450);
@@ -5965,7 +5933,7 @@ const sectionStart = (n) => {
       const bp2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
       bp2.on("pageerror", (e) => errors.push(String(e)));
       await bp2.goto(BASE, { waitUntil: "networkidle" });
-      await bp2.getByRole("button", { name: "Load the example map" }).click(); await bp2.waitForTimeout(500);
+      await loadExample(bp2);
       const sb = await bp2.locator("g.stop").first().boundingBox();
       await bp2.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2); await bp2.waitForTimeout(300);
       await bp2.getByRole("button", { name: "Tickets", exact: true }).click(); await bp2.waitForTimeout(400);
@@ -5983,7 +5951,7 @@ const sectionStart = (n) => {
       const g3 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
       g3.on("pageerror", (e) => errors.push(String(e)));
       await g3.goto(BASE, { waitUntil: "networkidle" });
-      await g3.getByRole("button", { name: "Load the example map" }).click(); await g3.waitForTimeout(600);
+      await loadExample(g3);
       await g3.getByRole("button", { name: "Map balance", exact: true }).click(); await g3.waitForTimeout(500);
       const balText = ((await g3.locator(".balance-panel").textContent()) || "").replace(/\s+/g, " ");
       check("Map balance counts connections and says that a double route is one", /as a share of all connections \(a double route counts as one\)/.test(balText) && /\d+ of \d+ connections/.test(balText), balText.slice(0, 120));
@@ -6018,7 +5986,7 @@ const sectionStart = (n) => {
       await g4.goto(BASE, { waitUntil: "networkidle" });
       const welcomeText = ((await g4.locator('[role="dialog"]').textContent()) || "").replace(/\s+/g, " ");
       check("the welcome box names the small boards among the boards", /the extended 2×4, a small board or a size of your own/.test(welcomeText));
-      await g4.getByRole("button", { name: "Load the example map" }).click(); await g4.waitForTimeout(500);
+      await loadExample(g4);
       const aboutText = await (await g4.context().newPage()).goto(BASE.replace(/\/$/, "") + "/about/").then(async (r) => r && (await r.text()));
       check("the About page names them too", /a small board \(New York or Amsterdam\)/.test((aboutText || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ")));
       const sb4 = await g4.locator("g.stop").first().boundingBox();
@@ -6037,7 +6005,7 @@ const sectionStart = (n) => {
       const gw = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
       gw.on("pageerror", (e) => errors.push(String(e)));
       await gw.goto(BASE, { waitUntil: "networkidle" });
-      await gw.getByRole("button", { name: "Load the example map" }).click(); await gw.waitForTimeout(500);
+      await loadExample(gw);
       if (await gw.locator('[role="dialog"]').count()) { await gw.keyboard.press("Escape"); await gw.waitForTimeout(300); }
       await gw.getByRole("button", { name: "Settings" }).click(); await gw.waitForTimeout(400);
       await gw.locator('#settings-format input[value="small-new-york"]').check(); await gw.waitForTimeout(500);
@@ -6159,7 +6127,7 @@ const sectionStart = (n) => {
         const dk = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
         dk.on("pageerror", (e) => errors.push(String(e)));
         await dk.goto(BASE, { waitUntil: "networkidle" });
-        await dk.getByRole("button", { name: "Load the example map" }).click(); await dk.waitForTimeout(600);
+        await loadExample(dk);
         await dk.getByRole("button", { name: "Tickets", exact: true }).click(); await dk.waitForTimeout(400);
         await dk.getByRole("button", { name: /Add a deck/ }).click(); await dk.waitForTimeout(250);
         await dk.getByRole("menuitem", { name: /Duplicate this one/ }).click(); await dk.waitForTimeout(500);
@@ -6174,7 +6142,7 @@ const sectionStart = (n) => {
         const g8 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
         g8.on("pageerror", (e) => errors.push(String(e)));
         await g8.goto(BASE, { waitUntil: "networkidle" });
-        await g8.getByRole("button", { name: "Load the example map" }).click(); await g8.waitForTimeout(600);
+        await loadExample(g8);
         const unnamedNow = () => g8.evaluate(() => [...document.querySelectorAll("input:not([type=hidden]):not([type=file]), select, textarea")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).filter((e) => { const ids = (e.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || "").join("").trim(); const labels = e.labels ? [...e.labels].map((l) => l.textContent).join("").trim() : ""; return !(e.getAttribute("aria-label") || ids || labels || e.getAttribute("title")); }).length);
         const sb8 = await g8.locator("g.stop").first().boundingBox(); await g8.mouse.click(sb8.x + sb8.width / 2, sb8.y + sb8.height / 2); await g8.waitForTimeout(400);
         check("a stop's Properties: every field has a name", (await unnamedNow()) === 0, String(await unnamedNow()));
@@ -6195,7 +6163,7 @@ const sectionStart = (n) => {
       const ph = await (await browser.newContext({ viewport: { width: 400, height: 820 }, hasTouch: true, isMobile: true })).newPage();
       ph.on("pageerror", (e) => errors.push(String(e)));
       await ph.goto(BASE, { waitUntil: "networkidle" });
-      await ph.getByRole("button", { name: "Load the example map" }).click(); await ph.waitForTimeout(600);
+      await loadExample(ph);
       await ph.locator("#phone-properties").click(); await ph.waitForTimeout(400);
       await ph.locator("#phone-menu").click(); await ph.waitForTimeout(400);
       const menuOnTop = await ph.evaluate(() => { const item = document.querySelector(".header-actions.open button"); if (!item) return "no menu"; const r = item.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return item.contains(top) || (top && top.closest(".header-actions")) ? "on top" : (top ? top.className : "nothing"); });
@@ -6216,7 +6184,7 @@ const sectionStart = (n) => {
     const sm = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     sm.on("pageerror", (e) => errors.push(String(e)));
     await sm.goto(BASE, { waitUntil: "networkidle" });
-    await sm.getByRole("button", { name: "Load the example map" }).click(); await sm.waitForTimeout(500);
+    await loadExample(sm);
     // 1. A deck from Build a full deck of tickets needs no name.
     await sm.getByRole("button", { name: "Tickets", exact: true }).click(); await sm.waitForTimeout(400);
     await sm.getByRole("button", { name: /Add a deck/ }).click(); await sm.waitForTimeout(250);
@@ -6266,7 +6234,7 @@ const sectionStart = (n) => {
     const rt = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     rt.on("pageerror", (e) => errors.push(String(e)));
     await rt.goto(BASE, { waitUntil: "networkidle" });
-    await rt.getByRole("button", { name: "Load the example map" }).click(); await rt.waitForTimeout(500);
+    await loadExample(rt);
     check("with no route selected there is no box for wagon spaces", (await rt.locator(".length-chip").count()) === 0);
     const lengthOfFirst = () => rt.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).routes[0].length);
     const hitBox = await rt.locator(".route-hit").first().boundingBox();
@@ -6291,29 +6259,29 @@ const sectionStart = (n) => {
     await cn.goto(BASE, { waitUntil: "networkidle" });
     const folded = () => cn.locator(".map-canvas .note-box-text.one-line").count();
     const freshWelcome = async () => { await cn.evaluate(() => { const keep = localStorage.getItem("ttr-closed-notes"); localStorage.clear(); if (keep !== null) localStorage.setItem("ttr-closed-notes", keep); }); await cn.reload({ waitUntil: "networkidle" }); await cn.waitForTimeout(400); };
-    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    await loadExample(cn);
     check("the example map's note arrives open the first time", (await folded()) === 0);
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
     check("folded, it is folded", (await folded()) === 1);
     await freshWelcome();
-    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    await loadExample(cn);
     check("the example map loaded again has its note folded, as the person left it", (await folded()) === 1 && (await cn.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).notes.some((n) => n.collapsed === true))));
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
     check("opened again by the person, it is open", (await folded()) === 0);
     await freshWelcome();
-    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    await loadExample(cn);
     check("and then it starts open again: what was opened is no longer remembered as closed", (await folded()) === 0);
     // A fold taken back with Undo is not remembered either (found by the review of 1.7.2).
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
     await cn.keyboard.press("Control+z"); await cn.waitForTimeout(400);
     await freshWelcome();
-    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    await loadExample(cn);
     check("a fold taken back with Undo is forgotten: the example comes up with its note open", (await folded()) === 0);
     // The text changed since it was closed (as an upgrade of the editor does): it is seen again.
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
     await cn.evaluate(() => { const pairs = JSON.parse(localStorage.getItem("ttr-closed-notes")); localStorage.setItem("ttr-closed-notes", JSON.stringify(pairs.map(([id]) => [id, "text-from-an-older-editor"]))); });
     await freshWelcome();
-    await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(500);
+    await loadExample(cn);
     check("a note whose text is not the one that was closed comes up open", (await folded()) === 0);
     // The playtest box of a new map, and Start over.
     await cn.locator(".note-fold").first().dispatchEvent("pointerdown"); await cn.waitForTimeout(300);
@@ -6330,7 +6298,7 @@ const sectionStart = (n) => {
     for (const junk of ["not json", "{\"__proto__\":\"x\"}", "[1,2,[\"example-note\"]]", "null"]) {
       await cn.evaluate((value) => { localStorage.clear(); localStorage.setItem("ttr-closed-notes", value); }, junk);
       await cn.reload({ waitUntil: "networkidle" }); await cn.waitForTimeout(300);
-      await cn.getByRole("button", { name: "Load the example map" }).click(); await cn.waitForTimeout(400);
+      await loadExample(cn);
       check(`a closed-notes store holding ${junk.slice(0, 12)} does no harm: the note is open`, (await cn.locator(".note-box").count()) >= 1 && (await folded()) === 0);
     }
     await cn.context().close();
@@ -6338,7 +6306,7 @@ const sectionStart = (n) => {
     const fo = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     fo.on("pageerror", (e) => errors.push(String(e)));
     await fo.goto(BASE, { waitUntil: "networkidle" });
-    await fo.getByRole("button", { name: "Load the example map" }).click(); await fo.waitForTimeout(500);
+    await loadExample(fo);
     await fo.locator(".note-fold").first().dispatchEvent("pointerdown"); await fo.waitForTimeout(300);
     await fo.getByRole("button", { name: "Settings" }).click(); await fo.waitForTimeout(300);
     await fo.locator(".settings-nav-item", { hasText: /^Map/ }).click(); await fo.getByRole("button", { name: "Start over…" }).click(); await fo.waitForTimeout(400);
@@ -6348,7 +6316,7 @@ const sectionStart = (n) => {
     const nv = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     nv.on("pageerror", (e) => errors.push(String(e)));
     await nv.goto(BASE, { waitUntil: "networkidle" });
-    await nv.getByRole("button", { name: "Load the example map" }).click(); await nv.waitForTimeout(500);
+    await loadExample(nv);
     const noteFile = (writtenBy) => { const file = path.join(os.tmpdir(), `ttr-notes83-${writtenBy || "none"}-${Date.now()}.json`); const envelope = { format: "ticket-to-ride-map", version: 4, kind: "map", payload: { name: "Notes", format: "board-2x3", stops: [{ id: "a", name: "Alpha", type: "city", x: 200, y: 200 }, { id: "b", name: "Beta", type: "city", x: 600, y: 300 }], routes: [{ id: "r1", a: "a", b: "b", length: 3, type: "city", color: "red" }], notes: [{ id: "example-note", x: 40, y: 24, width: 300, height: 134, text: "Print this map for a quick playtest.", collapsed: true }, { id: "note-1", x: 400, y: 24, width: 200, height: 100, text: "Mine.", collapsed: true }] } }; if (writtenBy) envelope.app = { name: "Ticket to Ride map editor", version: writtenBy }; fs.writeFileSync(file, JSON.stringify(envelope)); return file; };
     const openFile = async (writtenBy) => { const file = noteFile(writtenBy); await nv.locator('input[type="file"][accept="application/json"]').setInputFiles(file); await nv.waitForTimeout(700); if (await nv.locator('[role="alertdialog"]').count()) { await nv.getByRole("alertdialog").getByRole("button", { name: /Replace|Continue/ }).first().click(); await nv.waitForTimeout(500); } fs.unlinkSync(file); return nv.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem("ttr-map")).notes.map((n) => [n.id, n.collapsed === true]))); };
     const fromOld = await openFile("0.5.0");
@@ -6375,12 +6343,12 @@ const sectionStart = (n) => {
     const nv2 = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     nv2.on("pageerror", (e) => errors.push(String(e)));
     await nv2.goto(BASE, { waitUntil: "networkidle" });
-    await nv2.getByRole("button", { name: "Load the example map" }).click(); await nv2.waitForTimeout(500);
+    await loadExample(nv2);
     await nv2.locator(".note-box").first().click({ position: { x: 20, y: 10 }, force: true }); await nv2.waitForTimeout(400);
     await nv2.getByRole("button", { name: "Collapse note" }).click(); await nv2.waitForTimeout(300);
     await nv2.evaluate(() => { const keep = localStorage.getItem("ttr-closed-notes"); localStorage.clear(); localStorage.setItem("ttr-closed-notes", keep); });
     await nv2.reload({ waitUntil: "networkidle" }); await nv2.waitForTimeout(400);
-    await nv2.getByRole("button", { name: "Load the example map" }).click(); await nv2.waitForTimeout(500);
+    await loadExample(nv2);
     check("a note folded with the button in Properties is folded the next time the example is loaded", (await nv2.locator(".map-canvas .note-box-text.one-line").count()) === 1);
     await nv2.context().close();
     await nv.context().close();
@@ -6404,7 +6372,7 @@ const sectionStart = (n) => {
     };
     await ax.goto(BASE, { waitUntil: "networkidle" });
     await scan("the welcome box");
-    await ax.getByRole("button", { name: "Load the example map" }).click(); await ax.waitForTimeout(600);
+    await loadExample(ax);
     await scan("the example map");
     const stopBox = await ax.locator("g.stop").first().boundingBox(); await ax.mouse.click(stopBox.x + stopBox.width / 2, stopBox.y + stopBox.height / 2); await ax.waitForTimeout(300);
     await scan("a stop selected, with its Properties");
@@ -6431,7 +6399,7 @@ const sectionStart = (n) => {
     const axp = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
     axp.on("pageerror", (e) => errors.push(String(e)));
     await axp.goto(BASE, { waitUntil: "networkidle" });
-    await axp.getByRole("button", { name: "Load the example map" }).click(); await axp.waitForTimeout(600);
+    await loadExample(axp);
     await scan("the phone, the map", axp);
     await axp.locator("#phone-menu").click().catch(() => {}); await axp.waitForTimeout(300); await scan("the phone, the menu", axp);
     await axp.keyboard.press("Escape"); await axp.waitForTimeout(200);
@@ -6486,7 +6454,7 @@ const sectionStart = (n) => {
     const zm = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     zm.on("pageerror", (e) => errors.push(String(e)));
     await zm.goto(BASE, { waitUntil: "networkidle" });
-    await zm.getByRole("button", { name: "Load the example map" }).click(); await zm.waitForTimeout(600);
+    await loadExample(zm);
     const settleZ = () => zm.waitForTimeout(300);
     const geo = () => zm.evaluate(() => { const w = document.querySelector(".map-wrap"), c = document.querySelector(".map-canvas"), cs = getComputedStyle(w); const r = c.getBoundingClientRect(), b = w.getBoundingClientRect(); return { width: r.width, left: r.left, top: r.top, inner: w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), wrap: { left: b.left, top: b.top, right: b.right, bottom: b.bottom }, scrollLeft: w.scrollLeft, scrollTop: w.scrollTop }; });
     const mapNow = () => zm.evaluate(() => localStorage.getItem("ttr-map"));
@@ -6712,7 +6680,7 @@ const sectionStart = (n) => {
       const zn = await (await browser.newContext({ viewport: { width: 1000, height: 800 } })).newPage();
       zn.on("pageerror", (e) => errors.push(String(e)));
       await zn.goto(BASE, { waitUntil: "networkidle" });
-      await zn.getByRole("button", { name: "Load the example map" }).click(); await zn.waitForTimeout(500);
+      await loadExample(zn);
       await zn.getByRole("button", { name: "Map balance", exact: true }).click(); await zn.waitForTimeout(600);
       const narrow = await zn.evaluate(() => { const w = document.querySelector(".map-wrap"), cs = getComputedStyle(w), c = document.querySelector(".map-canvas").getBoundingClientRect(); return { canvas: c.width, inner: w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) }; });
       check("at 1000 px wide, with Map balance open, the map is no wider than its area", narrow.canvas <= narrow.inner + 2, JSON.stringify(narrow));
@@ -6729,7 +6697,7 @@ const sectionStart = (n) => {
     const ws = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
     ws.on("pageerror", (e) => errors.push(String(e)));
     await ws.goto(BASE, { waitUntil: "networkidle" });
-    await ws.getByRole("button", { name: "Load the example map" }).click(); await ws.waitForTimeout(600);
+    await loadExample(ws);
     const settle = () => ws.waitForTimeout(250);
     const mmPerUnit = 790 / 1100;
     const slot = () => ws.evaluate(() => { const r = document.querySelector(".map-canvas .wagon-slot rect:nth-of-type(2)"); return { length: +r.getAttribute("width"), width: +r.getAttribute("height") }; });
@@ -6975,7 +6943,7 @@ const sectionStart = (n) => {
     const fp = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
     fp.on("pageerror", (e) => errors.push(String(e)));
     await fp.goto(BASE, { waitUntil: "networkidle" });
-    await fp.getByRole("button", { name: "Load the example map" }).click(); await fp.waitForTimeout(600);
+    await loadExample(fp);
     const stored = () => fp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
     const undo = async () => { await fp.keyboard.press("Escape"); await fp.waitForTimeout(200); await fp.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {}); await fp.keyboard.press("ControlOrMeta+z"); await fp.waitForTimeout(300); };
     const typeInto = async (selector, text) => { await fp.locator(selector).click(); await fp.locator(selector).press("ControlOrMeta+a"); await fp.keyboard.type(text, { delay: 40 }); };
