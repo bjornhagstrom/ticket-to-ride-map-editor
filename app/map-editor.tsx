@@ -572,6 +572,9 @@ export function MapEditor() {
       const key = event.key.toLowerCase();
       if (key !== "z" && key !== "y") return;
       const target = event.target as HTMLElement | null;
+      // Not behind a question or a menu: the map would change under it, and Cancel would not take that back (Codex, 2026-11-22). Nor the browser's own
+      // undo, which in Chromium takes back the last typing in a field behind the question, the map's name say, unless a field of the question has the focus.
+      if (document.querySelector('[role="alertdialog"], [role="menu"]')) { if (!(target && (target.isContentEditable || ["INPUT", "TEXTAREA"].includes(target.tagName)))) event.preventDefault(); return; }
       // Leave the browser's own text undo alone while typing in a field of text. A colour, a slider, a box to tick or a list has no text to undo, so Ctrl+Z there is the map's.
       if (target && (target.isContentEditable || target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && TEXT_INPUT_TYPES.has((target as HTMLInputElement).type)))) return;
       event.preventDefault();
@@ -866,8 +869,11 @@ export function MapEditor() {
   // Wagon spaces of one route, with any locomotive spaces beyond the new end let go.
   const setLengthOf = (routeId: string, length: number) => change((draft) => { const route = draft.routes.find((item) => item.id === routeId); if (route) { route.length = Math.max(1, length); route.locomotiveSlots = route.locomotiveSlots?.filter((index) => index < route.length); if (!route.locomotiveSlots?.length) route.locomotiveSlots = undefined; } return draft; });
   useEffect(() => { lengthKeyRef.current = (event: KeyboardEvent) => {
-    if (!justDrawn) return false;
+    // Only while the box for the route just drawn is shown (Draw route), and not behind a box that is open (Codex, 2026-11-22: a digit after leaving
+    // the tool, or on a dialog's button, changed the last route).
+    if (!justDrawn || tool !== "route") return false;
     if (event.key === "Escape") { setJustDrawn(null); return false; }
+    if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
     const target = event.target as HTMLElement | null;
     if (!/^[1-9]$/.test(event.key) || event.metaKey || event.ctrlKey || event.altKey || (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))) return false;
     event.preventDefault(); setLengthOf(justDrawn, Number(event.key)); return true;
@@ -953,9 +959,11 @@ export function MapEditor() {
     applyGuideChoice(kind === "blank" ? emptyMap : kind === "problems" ? problemMap : initialMap);
   };
 
-  const addParallelRoute = (routeId: string) => {
+  // `replacing`: a route drawn between the same stops that becomes this lane instead, in the same step of Undo (Codex, 2026-11-22: it took two).
+  const addParallelRoute = (routeId: string, replacing?: string) => {
     const id = `r-${Date.now()}`;
     change((draft) => {
+      if (replacing) draft.routes = draft.routes.filter((route) => route.id !== replacing);
       const source = draft.routes.find((item) => item.id === routeId);
       if (!source) return draft;
       const siblings = draft.routes.filter((item) => samePair(item, source));
@@ -981,7 +989,7 @@ export function MapEditor() {
       setJustDrawn(routeId);
       if (existing) toast.warning(`${from?.name ?? "These stops"} and ${to?.name ?? "this stop"} already have a route between them. For a double route, select it and choose Add parallel route under Properties: the new lane follows its shape and length, in a colour of its own.`, {
         duration: 15000,
-        action: { label: "Make it a parallel route instead", onClick: () => { change((draft) => { draft.routes = draft.routes.filter((route) => route.id !== routeId); return draft; }); setJustDrawn(null); addParallelRoute(existing.id); } },
+        action: { label: "Make it a parallel route instead", onClick: () => { setJustDrawn(null); addParallelRoute(existing.id, routeId); } },
       });
       return;
     }

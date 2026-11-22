@@ -7011,6 +7011,104 @@ const sectionStart = (n) => {
     await xp.context().close();
   }
 
+  // 91. What Codex's full review found in the editor and its pages (parts 3 and 4, 2026-11-22), each as a person meets it.
+  if (wants(91)) {
+  sectionStart(91);
+    const cx = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
+    cx.on("pageerror", (e) => errors.push(String(e)));
+    await cx.goto(BASE, { waitUntil: "networkidle" });
+    await loadExample(cx);
+    const stored = () => cx.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    const tap = async (name) => { await cx.evaluate((n) => { const s = Array.from(document.querySelectorAll(".map-canvas .stop")).find((g) => Array.from(g.querySelectorAll("text, title")).some((t) => t.textContent === n)); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); s.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); }, name); await cx.waitForTimeout(250); };
+    const undoKey = async () => { await cx.keyboard.press("ControlOrMeta+z"); await cx.waitForTimeout(300); };
+    // A digit after Draw route is left does not change the route drawn last.
+    await cx.locator('.tool-row .tool-button[aria-label="Draw route"]').click();
+    await tap("Millbrook"); await tap("Fernside");
+    const drawn = (await stored()).routes.at(-1);
+    await cx.locator('.tool-row .tool-button[aria-label="Select & move"]').click(); await cx.waitForTimeout(200);
+    await cx.locator('.tool-row .tool-button[aria-label="Select & move"]').focus();
+    await cx.keyboard.press(String(drawn.length === 7 ? 6 : 7)); await cx.waitForTimeout(250);
+    check("a digit pressed after leaving Draw route leaves the route drawn last as it was", (await stored()).routes.find((r) => r.id === drawn.id).length === drawn.length, `${drawn.length} then ${(await stored()).routes.find((r) => r.id === drawn.id).length}`);
+    await undoKey();
+    // Make it a parallel route instead: one step of Undo.
+    const pair = (m) => { const a = m.stops.find((s) => s.name === "Central").id, b = m.stops.find((s) => s.name === "Deepcut").id; return m.routes.filter((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a)); };
+    const lanes0 = pair(await stored()).map((r) => r.id).sort().join();
+    await cx.locator('.tool-row .tool-button[aria-label="Draw route"]').click();
+    await tap("Central"); await tap("Deepcut");
+    const drawnTwice = pair(await stored()).map((r) => r.id).sort().join();
+    await cx.getByRole("button", { name: "Make it a parallel route instead" }).click(); await cx.waitForTimeout(400);
+    await cx.locator('.tool-row .tool-button[aria-label="Select & move"]').click(); await cx.waitForTimeout(150);
+    await cx.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {});
+    await undoKey();
+    check("making a route drawn twice into a parallel lane is one step of Undo: Undo gives the route as it was drawn", pair(await stored()).map((r) => r.id).sort().join() === drawnTwice && drawnTwice !== lanes0, `${lanes0} / ${drawnTwice} / ${pair(await stored()).map((r) => r.id).sort().join()}`);
+    await undoKey();
+    // Undo behind a question does nothing to the map.
+    // A change first, so the editor asks before the blank map replaces it.
+    await cx.locator("#map-name").click(); await cx.keyboard.type(" edited"); await cx.locator("#map-name").blur(); await cx.waitForTimeout(200);
+    const before = JSON.stringify((await stored()).stops);
+    const nameBefore = (await stored()).name;
+    await cx.getByRole("button", { name: "Help" }).click(); await cx.getByRole("menuitem", { name: "Getting started" }).click(); await cx.waitForTimeout(300);
+    await cx.getByRole("button", { name: "Start with a blank map" }).click();
+    await cx.getByRole("alertdialog").waitFor();
+    await cx.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).focus();
+    await undoKey();
+    await cx.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await cx.waitForTimeout(300);
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(300);
+    check("Ctrl or Cmd+Z behind a question changes nothing in the map", JSON.stringify((await stored()).stops) === before && (await stored()).name === nameBefore, `${nameBefore} / ${(await stored()).name}`);
+    // A note typed is one step of Undo.
+    await cx.locator('.tool-row .tool-button[aria-label="Add note"]').click(); await cx.waitForTimeout(150);
+    const area = await cx.locator(".map-canvas").boundingBox();
+    await cx.mouse.click(area.x + area.width * 0.5, area.y + area.height * 0.85); await cx.waitForTimeout(400);
+    const noteText = cx.locator("#note-text");
+    const hasNote = (await noteText.count()) === 1;
+    if (hasNote) { await noteText.click(); await noteText.press("ControlOrMeta+a"); await cx.keyboard.type("ABC", { delay: 60 }); await noteText.blur(); await cx.waitForTimeout(200); }
+    const typed = (await stored()).notes.at(-1)?.text;
+    await cx.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {});
+    await undoKey();
+    check("a note's text typed letter by letter is one step of Undo", hasNote && typed === "ABC" && (await stored()).notes.at(-1)?.text !== "AB", `${typed} then ${(await stored()).notes.at(-1)?.text}`);
+    // A mix field emptied writes nothing; typed and left, one value.
+    await cx.getByRole("button", { name: "Settings" }).click(); await cx.waitForTimeout(300);
+    await cx.locator(".settings-nav-item", { hasText: /^Deck rules/ }).click(); await cx.waitForTimeout(300);
+    const mixBefore = (await stored()).ticketMix;
+    const short = cx.locator("#mix-short");
+    await short.click(); await short.press("ControlOrMeta+a"); await cx.keyboard.press("Backspace"); await cx.waitForTimeout(150);
+    const emptied = (await stored()).ticketMix;
+    await cx.keyboard.type("25", { delay: 40 }); await short.blur(); await cx.waitForTimeout(200);
+    check("emptying a ticket-mix field writes nothing; 25 typed and left is 25", JSON.stringify(emptied) === JSON.stringify(mixBefore) && (await stored()).ticketMix && (await stored()).ticketMix.short === 25, `${JSON.stringify(emptied)} then ${JSON.stringify((await stored()).ticketMix)}`);
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(300);
+    // Map balance: Enter on a stop's row picks it for editing.
+    await cx.getByRole("button", { name: "Map balance", exact: true }).click(); await cx.waitForTimeout(500);
+    const row = cx.locator(".balance-panel tr[role=button], tr.analysis-row-link").first();
+    const rowName = ((await row.locator("td").first().textContent()) || "").trim();
+    await row.focus(); await cx.keyboard.press("Enter"); await cx.waitForTimeout(400);
+    check("Enter on a row of Map balance picks that stop for editing, as a double-click does", (await cx.locator("#stop-name").count()) === 1 && rowName.startsWith(await cx.locator("#stop-name").inputValue()), `${rowName} / ${await cx.locator("#stop-name").inputValue().catch(() => "")}`);
+    // The red of a button that deletes is 7:1 with its white text.
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
+    const ratio = await cx.evaluate(() => { const probe = document.createElement("button"); probe.className = "bg-destructive text-white"; document.body.append(probe); const bg = getComputedStyle(probe).backgroundColor; probe.remove(); const rgb = (bg.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number); const lum = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]); return 1.05 / (L + 0.05); });
+    check("the red of a delete button is at least 7:1 with white", ratio >= 7, ratio.toFixed(2));
+    // A name a field is given from its caption follows the caption.
+    const named = await cx.evaluate(async () => { const box = document.createElement("div"); box.innerHTML = '<label>Line colour</label><input type="color">'; document.body.append(box); const field = box.querySelector("input"); const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await frame(); const first = field.getAttribute("aria-label"); box.querySelector("label").textContent = "Text colour"; await frame(); const second = field.getAttribute("aria-label"); box.remove(); return [first, second]; });
+    check("a field named from its caption is named anew when the caption changes", named[0] === "Line colour" && named[1] === "Text colour", JSON.stringify(named));
+    // The PNG has the playtest box's words (the box a print puts on the map; given to it here).
+    await cx.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.notes.push({ id: "playtest-test", kind: "playtest", x: 820, y: 20, width: 230, height: 96, text: "" }); localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await cx.reload({ waitUntil: "networkidle" }); await cx.waitForTimeout(600);
+    await cx.evaluate(() => { const real = URL.createObjectURL.bind(URL); window.__svgs = []; URL.createObjectURL = (blob) => { if (blob && /svg/.test(blob.type)) blob.text().then((t) => window.__svgs.push(t)); return real(blob); }; });
+    await cx.getByRole("button", { name: "Export", exact: true }).click(); await cx.waitForTimeout(250);
+    const download = cx.waitForEvent("download", { timeout: 15000 });
+    await cx.getByRole("menuitem", { name: /Map as image/ }).click(); await download; await cx.waitForTimeout(300);
+    const svgText = await cx.evaluate(() => (window.__svgs || []).join(""));
+    check("the PNG keeps the words of the playtest box (its version line and what follows), not an empty box", /Version \d+|Not printed yet/.test(svgText) && /player/i.test(svgText), `${svgText.length} characters`);
+    await cx.context().close();
+    // The visits file is not followed to another place.
+    const vp = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+    const away = [];
+    vp.on("request", (request) => { if (/127\.0\.0\.2/.test(request.url())) away.push(request.url()); });
+    await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 302, headers: { location: "http://127.0.0.2:9/stats.csv" }, body: "" }));
+    await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "networkidle" }); await vp.waitForTimeout(400);
+    check("a visits file sent on elsewhere is not followed, and the section is not there", away.length === 0 && (await vp.locator("section.about-visits").count()) === 0, away.join(" "));
+    await vp.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.

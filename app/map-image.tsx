@@ -22,29 +22,38 @@ function notesAsText(source: SVGSVGElement, copy: SVGSVGElement) {
   Array.from(copy.querySelectorAll("foreignObject")).forEach((object, index) => {
     const box = live[index]?.firstElementChild as HTMLElement | undefined;
     const group = document.createElementNS(SVG_NS, "g");
-    const node = box?.firstChild;
-    if (box && node && node.nodeType === Node.TEXT_NODE) {
-      const area = box.getBoundingClientRect(), computed = getComputedStyle(box);
-      const lines = new Map<number, { left: number; text: string }>();
-      const range = document.createRange();
-      const text = node.textContent ?? "";
+    if (box) {
+      // Every piece of text in the note, each in its own style: the playtest box is a bold version, then a date and the players, and only a note of
+      // plain text was drawn before (Codex, 2026-11-22: the box came out empty in the PNG).
+      const area = box.getBoundingClientRect();
+      const runs: { top: number; left: number; text: string; style: CSSStyleDeclaration }[] = [];
       let clipped = false;
-      for (let i = 0; i < text.length; i += 1) {
-        range.setStart(node, i); range.setEnd(node, i + 1);
-        const rect = range.getClientRects()[0];
-        if (!rect || rect.width === 0) continue;
-        if (rect.right > area.right + 1 || rect.bottom > area.bottom + 1) { clipped = true; continue; }
-        const top = Math.round(rect.top);
-        const line = lines.get(top) ?? { left: rect.left, text: "" };
-        line.text += text[i]; lines.set(top, line);
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        const style = getComputedStyle(node.parentElement ?? box);
+        let run: (typeof runs)[number] | null = null;
+        for (let i = 0; i < text.length; i += 1) {
+          range.setStart(node, i); range.setEnd(node, i + 1);
+          const rect = range.getClientRects()[0];
+          if (!rect || rect.width === 0) continue;
+          if (rect.right > area.right + 1 || rect.bottom > area.bottom + 1) { clipped = true; continue; }
+          const top = Math.round(rect.top);
+          if (!run || run.top !== top) { run = { top, left: rect.left, text: "", style }; runs.push(run); }
+          run.text += text[i];
+        }
       }
-      [...lines.entries()].sort((a, b) => a[0] - b[0]).forEach(([top, line], row, all) => {
+      const lastTop = Math.max(...runs.map((run) => run.top));
+      runs.forEach((run, at) => {
         const label = document.createElementNS(SVG_NS, "text");
-        label.setAttribute("x", String(line.left - area.left));
-        label.setAttribute("y", String(top - area.top));
+        label.setAttribute("x", String(run.left - area.left));
+        label.setAttribute("y", String(run.top - area.top));
         label.setAttribute("xml:space", "preserve");
-        label.setAttribute("style", `dominant-baseline:text-before-edge;fill:${computed.color};font-family:${computed.fontFamily};font-size:${computed.fontSize};font-weight:${computed.fontWeight};font-style:${computed.fontStyle}`);
-        label.textContent = clipped && row === all.length - 1 ? `${line.text.trimEnd()}…` : line.text;
+        const c = run.style;
+        label.setAttribute("style", `dominant-baseline:text-before-edge;fill:${c.color};font-family:${c.fontFamily};font-size:${c.fontSize};font-weight:${c.fontWeight};font-style:${c.fontStyle}`);
+        const lastOfAll = clipped && run.top === lastTop && runs.slice(at + 1).every((other) => other.top !== lastTop);
+        label.textContent = lastOfAll ? `${run.text.trimEnd()}…` : run.text;
         group.append(label);
       });
     }
@@ -79,7 +88,7 @@ export function rasteriseBoard(source: SVGSVGElement, width: number, height: num
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml;charset=utf-8" }));
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => {
+    image.onload = () => { try {
       const canvas = document.createElement("canvas");
       canvas.width = width * PIXELS_PER_UNIT; canvas.height = height * PIXELS_PER_UNIT;
       const context = canvas.getContext("2d");
@@ -88,7 +97,7 @@ export function rasteriseBoard(source: SVGSVGElement, width: number, height: num
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png");
-    };
+    } catch (error) { URL.revokeObjectURL(url); reject(error instanceof Error ? error : new Error("The board could not be drawn")); } };
     image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("The board could not be drawn")); };
     image.src = url;
   });

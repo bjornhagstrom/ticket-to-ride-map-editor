@@ -35,11 +35,16 @@ function nameFor(element: HTMLInputElement): string {
   return element.getAttribute("placeholder")?.trim() ?? "";
 }
 
+// A name given here is marked, and worked out again on every pass, so a field that stays while its caption changes (Line colour, then Text colour) is
+// not left with the old one (Codex, 2026-11-22).
 function nameControls(root: ParentNode) {
   root.querySelectorAll<HTMLInputElement>(CONTROLS).forEach((element) => {
-    if (hasName(element)) return;
+    const ours = element.hasAttribute("data-named-here");
+    if (ours) element.removeAttribute("aria-label");
+    if (hasName(element)) { if (ours) element.removeAttribute("data-named-here"); return; }
     const name = nameFor(element);
-    if (name) element.setAttribute("aria-label", name);
+    if (name) { element.setAttribute("aria-label", name); element.setAttribute("data-named-here", ""); }
+    else if (ours) element.removeAttribute("data-named-here");
   });
 }
 
@@ -50,7 +55,7 @@ export function ControlNames() {
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(run); };
     schedule();
     const observer = new MutationObserver(schedule);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     return () => { observer.disconnect(); if (frame) window.cancelAnimationFrame(frame); };
   }, []);
   return null;

@@ -161,9 +161,10 @@ export function PrintPages({ data, plan, parts, setId, smallCards = false }: { d
         flowing in the same page box as the board's pages. */}
     {parts.tickets && <TicketCards data={data} setId={setId} small={smallCards} perRow={cardsPerRow(plan.pageMm, cardSize(data, format.orientation, smallCards))} />}
     {parts.balance && <PrintBalance data={data} setId={setId} />}
+    {/* The name and version head every page of the rules: a table's head is repeated on each printed page (Codex, 2026-11-22: only the first had it). */}
     {parts.rules && data.rules?.trim() && <section className="print-rules">
-      <p className="print-rules-name">{data.name} · rules{data.mapVersion ? ` · version ${data.mapVersion.number}` : ""}</p>
-      <RulesText source={data.rules} data={data} print />
+      <table className="print-rules-pages"><thead><tr><td><p className="print-rules-name">{data.name} · rules{data.mapVersion ? ` · version ${data.mapVersion.number}` : ""}</p></td></tr></thead>
+        <tbody><tr><td><RulesText source={data.rules} data={data} print /></td></tr></tbody></table>
     </section>}
   </div>;
 }

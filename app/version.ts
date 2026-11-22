@@ -10,6 +10,10 @@ export type Release = { version: string; date: string; title: string; changes: s
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
 export const UNRELEASED: string[] = [
+  "Undo is one step for a note's text, a style's name and making a route drawn twice into a parallel lane; Ctrl or Cmd+Z does nothing behind a question; a digit pressed after leaving Draw route no longer changes the route drawn last.",
+  "Fields that wrote on every keystroke now write when left: the ticket mix and band edges (emptying one no longer made the map's mix its own) and a background shape's line width. In Map balance, Enter on a row picks it for editing and Space marks it.",
+  "Print and export: the map's name and version head every page of the rules; the PNG keeps the words of the playtest box; a list in the rules keeps a first item indented deeper, and a numbered list followed by bullets stays two lists.",
+  "The red of delete buttons is darker, for 7:1 with its white text; the About page does not follow its visits file to another place; a field named from its caption is named anew when the caption changes.",
   "The game's numbers in Settings (players, wagons, tickets dealt and kept) and the numbers of a deck rule of your own take effect when you leave the field or press Enter: typing 10 tickets dealt no longer cut the tickets kept to 1 on the way. A name typed letter by letter is one step of Undo.",
   "Build a full deck of tickets with Keep the tickets this deck already has: the kept tickets stay as they were, with their own points and adjustments, also those shorter than the suggester draws from. Before, some were dropped and the rest got new points.",
   "Ticket points and Map balance: a bonus from a share of reach set in a deck rule of your own is used; two tickets tied for longest no longer both get the bonus for the single longest; a double route of an ordinary and a ferry lane costs the ordinary one, whichever was drawn first.",

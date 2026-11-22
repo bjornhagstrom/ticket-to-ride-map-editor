@@ -4,7 +4,7 @@
 // until the file is read, and nothing at all when it cannot be: on this machine, or with an error page in its place, the section is simply not there.
 import { useEffect, useRef, useState } from "react";
 import { plural } from "./plural";
-import { VISIT_STATS_URL, lastDays, parseVisitStats, visitWeeks, type DayVisits, type WeekVisits } from "./visit-stats-data";
+import { VISIT_STATS_URL, VISIT_STATS_MAX_BYTES, lastDays, parseVisitStats, visitWeeks, type DayVisits, type WeekVisits } from "./visit-stats-data";
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const sources = (counts: { bgg: number; youtube: number; github: number }) =>
@@ -33,8 +33,10 @@ export function VisitStats() {
   }, [days]);
   useEffect(() => {
     let live = true;
-    fetch(VISIT_STATS_URL, { cache: "no-store" })
-      .then((response) => (response.ok ? response.text() : ""))
+    // Never sent on to another place, and not read at all when it says it is larger than the file can be (Codex, 2026-11-22: a redirect was followed,
+    // and the size was checked only after the whole answer was read).
+    fetch(VISIT_STATS_URL, { cache: "no-store", redirect: "error" })
+      .then((response) => (response.ok && Number(response.headers.get("content-length") ?? 0) <= VISIT_STATS_MAX_BYTES ? response.text() : ""))
       .then((text) => { if (live) setDays(parseVisitStats(text)); })
       .catch(() => { if (live) setDays([]); });
     return () => { live = false; };

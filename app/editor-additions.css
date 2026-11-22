@@ -147,6 +147,7 @@
   .print-pages>.print-tickets,.print-pages>.print-rules{break-before:page;page-break-before:always}
   .print-pages>style+.print-tickets,.print-pages>style+.print-rules{break-before:auto;page-break-before:auto}
   .print-rules{font:10.5pt/1.5 Georgia,serif;color:#24211d}
+  .print-rules-pages{width:100%;border-collapse:collapse}.print-rules-pages>thead{display:table-header-group}.print-rules-pages td{padding:0;vertical-align:top}
   .print-rules-name{margin:0 0 6mm;font:7.5pt "Segoe UI",Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#4f493f}
   .print-rules h1{font:700 18pt/1.2 Georgia,serif;margin:0 0 4mm;break-after:avoid}
   .print-rules h2{font:700 14pt/1.25 Georgia,serif;margin:6mm 0 2mm;break-after:avoid}

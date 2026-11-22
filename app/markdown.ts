@@ -116,7 +116,10 @@ function buildList(flat: Flat[], from: number, indent: number): { list: ListBloc
   const list: ListBlock = { t: flat[from].ordered ? "ol" : "ul", items: [] };
   let i = from;
   while (i < flat.length && flat[i].indent >= indent) {
-    if (flat[i].indent > indent) {
+    // A numbered item after bullets, or a bullet after numbers, at the same depth starts a list of its own (Codex, 2026-11-22: they ran together).
+    if (flat[i].indent === indent && flat[i].ordered !== (list.t === "ol")) break;
+    // A deeper item nests under the one before it; with none before it, it is an item of this list (it was lost).
+    if (flat[i].indent > indent && list.items.length) {
       const last = list.items[list.items.length - 1];
       const nested = buildList(flat, i, flat[i].indent);
       if (last && !last.sub) last.sub = nested.list; else if (last?.sub) last.sub.items.push(...nested.list.items);

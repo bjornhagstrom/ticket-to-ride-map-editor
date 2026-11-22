@@ -12,12 +12,19 @@ const FAST = ["synthetic", "suggester", "file-format", "closed-notes", "geometry
   "ticket-rebind", "board", "terminology", "network-shape", "map-version", "corrupt-files", "intended", "problem-example", "ttr-map-generator",
   "codex-files", "codex-analysis", "colour-safety"];
 const SLOW = ["calibration", "balance-official", "deck-tension"];
+// Run alone, after the others: a suite with a check of how fast something is, which a busy machine fails (2026-11-22: the suggester's "a Europe-sized
+// map in well under a second" took 1.2 s with three suites beside it).
+const ALONE = ["suggester"];
 // Files in tests/ that are not unit suites: the browser suite, and the data the suites read.
 const NOT_SUITES = ["regression"];
 
 // Runs `npm run test:<name>` for each, `width` at a time (each suite compiles and runs on its own, in its own temporary folder), and reports each as
 // it ends: { name, seconds, ok, out }.
 function runSuites(names, { root = path.join(__dirname, ".."), width = 4, onDone = () => {} } = {}) {
+  const together = names.filter((name) => !ALONE.includes(name)), alone = names.filter((name) => ALONE.includes(name));
+  return runSome(together, { root, width, onDone }).then((first) => runSome(alone, { root, width: 1, onDone }).then((second) => [...first, ...second]));
+}
+function runSome(names, { root, width, onDone }) {
   return new Promise((resolve) => {
     const queue = [...names];
     const results = [];
@@ -45,4 +52,4 @@ function runSuites(names, { root = path.join(__dirname, ".."), width = 4, onDone
   });
 }
 
-module.exports = { FAST, SLOW, NOT_SUITES, runSuites };
+module.exports = { FAST, SLOW, ALONE, NOT_SUITES, runSuites };

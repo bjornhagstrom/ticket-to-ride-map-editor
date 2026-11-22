@@ -27,6 +27,13 @@ blocks = md.parseMarkdown("First line\ncontinues here.\n\nSecond paragraph.");
 check("a blank line makes a new paragraph, a line break does not", blocks.length === 2 && text(blocks[0].c) === "First line continues here.", JSON.stringify(blocks));
 blocks = md.parseMarkdown("- apples\n- pears\n  - green\n  - yellow\n- plums");
 check("a list has its items, and a deeper indent nests", blocks.length === 1 && blocks[0].t === "ul" && blocks[0].items.length === 3 && blocks[0].items[1].sub && blocks[0].items[1].sub.items.length === 2, JSON.stringify(blocks));
+// Codex's full review, part 4 (2026-11-22): a first item indented deeper than the next was lost, and a numbered list followed by bullets became one list.
+blocks = md.parseMarkdown("  - Deal tickets\n- Choose a colour");
+check("a list whose first item is indented deeper keeps it", blocks.length >= 1 && blocks.flatMap((b) => b.items || []).map((item) => text(item.c)).join("|").includes("Deal tickets"), JSON.stringify(blocks));
+blocks = md.parseMarkdown("1. Draw cards\n2. Claim a route\n\n- Spare wagons");
+check("a numbered list and the bullets after it are two lists", blocks.length === 2 && blocks[0].t === "ol" && blocks[0].items.length === 2 && blocks[1].t === "ul", JSON.stringify(blocks.map((b) => [b.t, b.items && b.items.length])));
+blocks = md.parseMarkdown("- a\n1. b");
+check("and so are bullets followed straight by a number", blocks.length === 2 && blocks[0].t === "ul" && blocks[1].t === "ol", JSON.stringify(blocks.map((b) => b.t)));
 blocks = md.parseMarkdown("1. draw\n2. claim\n3. score");
 check("a numbered list is ordered", blocks[0].t === "ol" && blocks[0].items.length === 3);
 blocks = md.parseMarkdown("* star\n+ plus\n- dash");

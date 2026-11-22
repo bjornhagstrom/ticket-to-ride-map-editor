@@ -202,7 +202,7 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
   target: StyleTarget;
   onTarget: (target: StyleTarget) => void;
   data: MapData;
-  change: (fn: (draft: MapData) => MapData) => void;
+  change: (fn: (draft: MapData) => MapData, key?: string) => void;
   defaults: EditorDefaults;
   onChoosePreset: (id: string) => void;
   onApplyBoard: (choice: BoardChoice) => void;
@@ -230,11 +230,12 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
     : kind === "route" ? data.routes.filter((route) => route.type === styleId).length
     : data.routes.filter((route) => route.lineStyle === styleId).length;
 
+  // A name typed is one step of Undo (Codex, 2026-11-22): changes to one style's name are a run.
   const update = (values: Record<string, unknown>) => change((draft) => {
     const found = (draft[listKey(kind)] as { id: string }[]).find((style) => style.id === selected.id);
     if (found) Object.assign(found, values);
     return draft;
-  });
+  }, "label" in values && Object.keys(values).length === 1 ? `style-name-${kind}-${selected.id}` : undefined);
 
   const create = () => {
     const id = `${kind}-${Date.now()}`;
@@ -282,14 +283,15 @@ export function SettingsDialog({ open, onOpenChange, target, onTarget, data, cha
             // map's longest journey, which is what carries between maps of different sizes.
             const edge = (id: string, label: string, value: number, key: "medium" | "long") => <div key={id}>
               <Label htmlFor={id}>{label}</Label>
-              <Input id={id} type="number" min={1} max={Math.max(1, diameter)} step={1} disabled={diameter < 2}
+              <CommitNumberInput id={id} type="number" min={1} max={Math.max(1, diameter)} step={1} disabled={diameter < 2}
                 value={diameter ? Math.round(value * diameter) : ""}
-                onChange={(event) => { if (!diameter) return; const spaces = Math.min(diameter, Math.max(1, Math.round(Number(event.target.value) || 1))); setBands({ [key]: spaces / diameter }); }} />
+                onCommit={(text) => { if (!diameter || text.trim() === "") return; const spaces = Math.min(diameter, Math.max(1, Math.round(Number(text) || 1))); setBands({ [key]: spaces / diameter }); }} />
             </div>;
             const share = (id: string, label: string, value: number, key: "short" | "medium" | "long") => <div key={id}>
               <Label htmlFor={id}>{label}</Label>
-              <Input id={id} type="number" min={0} max={100} value={value}
-                onChange={(event) => setMix({ [key]: Math.min(100, Math.max(0, Math.round(Number(event.target.value) || 0))) })} />
+              {/* Written when left, and not when emptied: emptying it wrote 0 and made the map's mix its own (Codex, 2026-11-22). */}
+              <CommitNumberInput id={id} type="number" min={0} max={100} value={value}
+                onCommit={(text) => { if (text.trim() !== "") setMix({ [key]: Math.min(100, Math.max(0, Math.round(Number(text) || 0))) }); }} />
             </div>;
             return <><DeckRulesPanel data={data} change={change} /><h4 className="deck-rules-subhead">Ticket lengths</h4><div className="ticket-mix">
               <div className="mix-fields">
