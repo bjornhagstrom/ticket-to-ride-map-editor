@@ -7064,11 +7064,12 @@ const sectionStart = (n) => {
     await cx.mouse.click(area.x + area.width * 0.5, area.y + area.height * 0.85); await cx.waitForTimeout(400);
     const noteText = cx.locator("#note-text");
     const hasNote = (await noteText.count()) === 1;
+    const noteBefore = hasNote ? await noteText.inputValue() : null;
     if (hasNote) { await noteText.click(); await noteText.press("ControlOrMeta+a"); await cx.keyboard.type("ABC", { delay: 60 }); await noteText.blur(); await cx.waitForTimeout(200); }
     const typed = (await stored()).notes.at(-1)?.text;
     await cx.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {});
     await undoKey();
-    check("a note's text typed letter by letter is one step of Undo", hasNote && typed === "ABC" && (await stored()).notes.at(-1)?.text !== "AB", `${typed} then ${(await stored()).notes.at(-1)?.text}`);
+    check("a note's text typed letter by letter is one step of Undo: Undo gives the text it had", hasNote && typed === "ABC" && (await stored()).notes.at(-1)?.text === noteBefore, `${noteBefore} / ${typed} then ${(await stored()).notes.at(-1)?.text}`);
     // A mix field emptied writes nothing; typed and left, one value.
     await cx.getByRole("button", { name: "Settings" }).click(); await cx.waitForTimeout(300);
     await cx.locator(".settings-nav-item", { hasText: /^Deck rules/ }).click(); await cx.waitForTimeout(300);
@@ -7085,12 +7086,45 @@ const sectionStart = (n) => {
     const rowName = ((await row.locator("td").first().textContent()) || "").trim();
     await row.focus(); await cx.keyboard.press("Enter"); await cx.waitForTimeout(400);
     check("Enter on a row of Map balance picks that stop for editing, as a double-click does", (await cx.locator("#stop-name").count()) === 1 && rowName.startsWith(await cx.locator("#stop-name").inputValue()), `${rowName} / ${await cx.locator("#stop-name").inputValue().catch(() => "")}`);
+    // Space still marks a row; Enter on a route's row picks the route.
+    await cx.getByRole("button", { name: "Map balance", exact: true }).click(); await cx.waitForTimeout(500);
+    const stopRow = cx.locator("tr.analysis-row-link").first();
+    await stopRow.focus(); await cx.keyboard.press(" "); await cx.waitForTimeout(250);
+    check("Space on a row of Map balance marks it, as before", (await stopRow.getAttribute("aria-pressed")) === "true");
+    const routeRow = cx.locator("tr.analysis-row-link", { has: cx.locator("td", { hasText: "→" }) }).first();
+    await routeRow.focus(); await cx.keyboard.press("Enter"); await cx.waitForTimeout(400);
+    check("and Enter on a route's row picks the route for editing", (await cx.getByRole("button", { name: "Add parallel route" }).count()) === 1);
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
+    // Ctrl or Cmd+Z with a menu open changes nothing.
+    await cx.locator("#map-name").click(); await cx.keyboard.type("!"); await cx.locator("#map-name").blur(); await cx.waitForTimeout(150);
+    const nameNow = (await stored()).name;
+    await cx.locator(".header-actions").getByRole("button", { name: "Help", exact: true }).click(); await cx.getByRole("menu").waitFor();
+    await undoKey();
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
+    check("Ctrl or Cmd+Z with a menu open changes nothing in the map", (await stored()).name === nameNow, `${nameNow} / ${(await stored()).name}`);
+    // A style's name typed is one step of Undo; a band edge emptied writes nothing.
+    await cx.getByRole("button", { name: "Settings" }).click(); await cx.waitForTimeout(300);
+    await cx.locator(".settings-nav-item", { hasText: /^Stop types/ }).click(); await cx.waitForTimeout(300);
+    const styleName = cx.getByRole("textbox", { name: "Name", exact: true }).first();
+    const styleBefore = await styleName.inputValue();
+    await styleName.click(); await styleName.press("End"); await cx.keyboard.type(" XYZ", { delay: 50 }); await styleName.blur(); await cx.waitForTimeout(200);
+    await cx.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {});
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
+    await undoKey();
+    check("a style's name typed letter by letter is one step of Undo", (await stored()).stopTypeStyles.some((st) => st.label === styleBefore) && !(await stored()).stopTypeStyles.some((st) => /XY$/.test(st.label)), styleBefore);
+    await cx.getByRole("button", { name: "Settings" }).click(); await cx.waitForTimeout(300);
+    await cx.locator(".settings-nav-item", { hasText: /^Deck rules/ }).click(); await cx.waitForTimeout(300);
+    const bandsBefore = JSON.stringify((await stored()).ticketBands ?? null);
+    const edge = cx.locator("#mix-medium-edge");
+    await edge.click(); await edge.press("ControlOrMeta+a"); await cx.keyboard.press("Backspace"); await edge.blur(); await cx.waitForTimeout(200);
+    check("a band edge emptied and left writes nothing", JSON.stringify((await stored()).ticketBands ?? null) === bandsBefore, `${bandsBefore} / ${JSON.stringify((await stored()).ticketBands ?? null)}`);
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(300);
     // The red of a button that deletes is 7:1 with its white text.
     await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
     const ratio = await cx.evaluate(() => { const probe = document.createElement("button"); probe.className = "bg-destructive text-white"; document.body.append(probe); const bg = getComputedStyle(probe).backgroundColor; probe.remove(); const rgb = (bg.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number); const lum = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]); return 1.05 / (L + 0.05); });
     check("the red of a delete button is at least 7:1 with white", ratio >= 7, ratio.toFixed(2));
     // A name a field is given from its caption follows the caption.
-    const named = await cx.evaluate(async () => { const box = document.createElement("div"); box.innerHTML = '<label>Line colour</label><input type="color">'; document.body.append(box); const field = box.querySelector("input"); const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await frame(); const first = field.getAttribute("aria-label"); box.querySelector("label").textContent = "Text colour"; await frame(); const second = field.getAttribute("aria-label"); box.remove(); return [first, second]; });
+    const named = await cx.evaluate(async () => { const box = document.createElement("div"); box.innerHTML = '<label>Line colour</label><input type="color">'; document.body.append(box); const field = box.querySelector("input"); const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await frame(); const first = field.getAttribute("aria-label"); box.querySelector("label").firstChild.nodeValue = "Text colour"; await frame(); const second = field.getAttribute("aria-label"); box.remove(); return [first, second]; });
     check("a field named from its caption is named anew when the caption changes", named[0] === "Line colour" && named[1] === "Text colour", JSON.stringify(named));
     // The PNG has the playtest box's words (the box a print puts on the map; given to it here).
     await cx.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.notes.push({ id: "playtest-test", kind: "playtest", x: 820, y: 20, width: 230, height: 96, text: "" }); localStorage.setItem("ttr-map", JSON.stringify(m)); });
@@ -7101,6 +7135,19 @@ const sectionStart = (n) => {
     await cx.getByRole("menuitem", { name: /Map as image/ }).click(); await download; await cx.waitForTimeout(300);
     const svgText = await cx.evaluate(() => (window.__svgs || []).join(""));
     check("the PNG keeps the words of the playtest box (its version line and what follows), not an empty box", /Version \d+|Not printed yet/.test(svgText) && /player/i.test(svgText), `${svgText.length} characters`);
+    // The rules printed: the name and version in a head that repeats on each page, and the frame of a table in the rules not put round the whole text.
+    await cx.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.rules = "# Rules\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nPlay well."; localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await cx.reload({ waitUntil: "networkidle" }); await cx.waitForTimeout(500);
+    await cx.getByRole("button", { name: "Print map" }).click(); await cx.waitForTimeout(400);
+    const rulesBox = cx.getByRole("dialog").getByRole("checkbox", { name: "Print the rules" });
+    if (!(await rulesBox.isChecked())) await rulesBox.check();
+    await cx.waitForTimeout(300);
+    await cx.emulateMedia({ media: "print" });
+    const printed = await cx.evaluate(() => { const head = document.querySelector(".print-rules .print-rules-pages > thead .print-rules-name"); const cell = document.querySelector(".print-rules .print-rules-pages > tbody > tr > td"); const inner = document.querySelector(".print-rules table:not(.print-rules-pages) td, .print-rules table:not(.print-rules-pages) th"); const tables = document.querySelectorAll(".print-rules table").length; const section = document.querySelector(".print-rules"); if (!cell) return null; const c = getComputedStyle(cell); return { head: head ? head.textContent : null, border: c.borderTopWidth, padding: c.paddingLeft, font: c.fontSize, sectionFont: getComputedStyle(section).fontSize, innerBorder: inner ? getComputedStyle(inner).borderTopWidth : null, tables }; });
+    await cx.emulateMedia({ media: "screen" });
+    check("the printed rules carry the map's name in a head that repeats on each page", Boolean(printed && printed.head && /rules/.test(printed.head)), JSON.stringify(printed));
+    check("and the text has no frame or padding of its own, in the rules' own type size, while a table in the rules keeps its lines", Boolean(printed) && printed.border === "0px" && printed.padding === "0px" && printed.font === printed.sectionFont && printed.innerBorder !== null && printed.innerBorder !== "0px", JSON.stringify(printed));
+    await cx.keyboard.press("Escape"); await cx.waitForTimeout(200);
     await cx.context().close();
     // The visits file is not followed to another place.
     const vp = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
@@ -7110,6 +7157,11 @@ const sectionStart = (n) => {
     await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 302, headers: { location: "http://127.0.0.2:9/stats.csv" }, body: "" }).catch(() => route.abort().catch(() => {})));
     await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "load" }); await vp.waitForTimeout(900);
     check("a visits file sent on elsewhere is not followed, and the section is not there", away.length === 0 && (await vp.locator("section.about-visits").count()) === 0, away.join(" "));
+    await vp.unroute("**/ttr-stats/stats.csv");
+    // A file that says it is larger than any visits file can be is not read (its body here is a good one, so only the size can keep it out).
+    await vp.route("**/ttr-stats/stats.csv", (route) => route.fulfill({ status: 200, headers: { "content-type": "text/csv", "content-length": "999999" }, body: "date,page_loads,visitors,from_youtube,from_bgg,from_github\n2026-11-20,3,2,0,0,0\n" }).catch(() => route.abort().catch(() => {})));
+    await vp.goto(BASE.replace(/\/$/, "") + "/about/", { waitUntil: "load" }); await vp.waitForTimeout(900);
+    check("a visits file that says it is larger than the limit is not read", (await vp.locator("section.about-visits").count()) === 0);
     await vp.context().close();
   }
 
@@ -7144,8 +7196,50 @@ const sectionStart = (n) => {
     for (let i = 0; i < 6; i += 1) await zp.locator("#zoom-in").click();
     await settle();
     const near6 = await gap();
-    check("the + that bends a route is as near its line at a high zoom as at the whole map", near1 !== null && near6 !== null && near6 <= Math.max(near1 * 1.6, near1 + 12), `${near1} then ${near6} px`);
+    // Near its line: no further out than half a wagon space as drawn at that zoom and a little more, where the + sat seven times as far before.
+    const halfSpacePx = await zp.evaluate(() => { const g = [...document.querySelectorAll(".route-group.selected .wagon-slot")].find((x) => x.getBoundingClientRect().width > 0); if (!g) return null; const r = g.querySelector("rect:last-of-type").getBBox(); const m = g.querySelector("rect:last-of-type").getScreenCTM(); return Math.min(r.width, r.height) / 2 * Math.hypot(m.a, m.b); });
+    check("the + that bends a route stays near its line at a high zoom, just clear of its wagon spaces", near1 !== null && near6 !== null && halfSpacePx !== null && near6 <= halfSpacePx + 32 && near6 >= halfSpacePx, `${near1} then ${near6} px, half a space ${Math.round(halfSpacePx)} px`);
+    // At three steps of zoom a press on the middle wagon space of a selected route still marks a locomotive: the + and the box stay clear of the
+    // spaces (the review of editor-fixes: at 1/zoom they moved onto them).
     await zp.locator("#zoom-fit").click(); await settle();
+    const odd = await zp.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); const r = m.routes.find((x) => x.length % 2 === 1 && x.length >= 3); return r ? r.id : null; });
+    await zp.evaluate((id) => { const hit = document.querySelector(`.route-group[data-route-id="${id}"] .route-hit`); hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); hit.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); hit.dispatchEvent(new MouseEvent("click", { bubbles: true })); }, odd); await settle();
+    for (let i = 0; i < 3; i += 1) await zp.locator("#zoom-in").click();
+    await settle();
+    // The middle space brought into view by scrolling the map area, and its middle on the screen.
+    const ms = await zp.evaluate((id) => {
+      // The spaces drawn (a group holds as many again with nothing to show), and the middle one of them.
+      const all = [...document.querySelectorAll(`.route-group[data-route-id="${id}"] .wagon-slot`)].filter((g) => g.getBoundingClientRect().width > 0);
+      const rect = () => all[Math.floor(all.length / 2)].getBoundingClientRect();
+      const wrap = document.querySelector(".map-wrap"), w = wrap.getBoundingClientRect();
+      let r = rect();
+      wrap.scrollLeft += (r.left + r.width / 2) - (w.left + w.width / 2); wrap.scrollTop += (r.top + r.height / 2) - (w.top + w.height / 2);
+      r = rect();
+      return { x: r.left, y: r.top, width: r.width, height: r.height };
+    }, odd); await settle();
+    const routeBefore = await zp.evaluate((id) => JSON.parse(localStorage.getItem("ttr-map")).routes.find((x) => x.id === id), odd);
+    const locosBefore = JSON.stringify(routeBefore.locomotiveSlots ?? []);
+    await zp.mouse.click(ms.x + ms.width / 2, ms.y + ms.height / 2); await settle();
+    const after = await zp.evaluate((id) => JSON.parse(localStorage.getItem("ttr-map")).routes.find((x) => x.id === id), odd);
+    check("zoomed in three steps, a press on the middle wagon space marks a locomotive and adds no bend", JSON.stringify(after.locomotiveSlots ?? []) !== locosBefore && JSON.stringify(after.points ?? []) === JSON.stringify(routeBefore.points ?? []), `${odd}: ${locosBefore} then ${JSON.stringify(after.locomotiveSlots ?? [])}, bends ${(routeBefore.points ?? []).length} then ${(after.points ?? []).length}`);
+    await zp.keyboard.press("ControlOrMeta+z"); await settle();
+    await zp.locator("#zoom-fit").click(); await settle();
+    // A line width typed and not yet left goes to the shape it was typed for, when another shape is picked.
+    await zp.evaluate(() => { const m = JSON.parse(localStorage.getItem("ttr-map")); m.background.push({ id: "area-one", type: "area", points: [{ x: 60, y: 600 }, { x: 160, y: 600 }, { x: 110, y: 690 }], fill: "#cfe3c8", stroke: "#4d6b45", strokeWidth: 3, label: "" }, { id: "area-two", type: "area", points: [{ x: 200, y: 600 }, { x: 300, y: 600 }, { x: 250, y: 690 }], fill: "#cfe3c8", stroke: "#4d6b45", strokeWidth: 4, label: "" }); localStorage.setItem("ttr-map", JSON.stringify(m)); });
+    await zp.reload({ waitUntil: "networkidle" }); await zp.waitForTimeout(500);
+    const shapes = ["area-one", "area-two"];
+    const pick = (id) => zp.evaluate((sid) => { const m = JSON.parse(localStorage.getItem("ttr-map")); const index = m.background.findIndex((b) => b.id === sid); const g = document.querySelectorAll(".map-canvas .background-object")[index]; const el = g && (g.querySelector("path, polygon, polyline, rect, ellipse, circle") || g); el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); }, id);
+    if (shapes.length >= 2) {
+      await pick(shapes[0]); await settle();
+      const widthField = zp.locator("#background-width");
+      const widthsBefore = await zp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).background.map((b) => [b.id, b.strokeWidth]));
+      if (await widthField.count()) { await widthField.click(); await widthField.press("ControlOrMeta+a"); await zp.keyboard.type("9"); }
+      await pick(shapes[1]); await settle();
+      await zp.locator("body").click({ position: { x: 3, y: 3 } }).catch(() => {}); await settle();
+      const widths = Object.fromEntries(await zp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).background.map((b) => [b.id, b.strokeWidth])));
+      const second = widthsBefore.find(([id]) => id === shapes[1])[1];
+      check("a line width typed for one shape is never written to the next one picked", widths[shapes[1]] === second && (widths[shapes[0]] === 9 || widths[shapes[0]] === widthsBefore.find(([id]) => id === shapes[0])[1]), JSON.stringify({ widths, second }));
+    } else check("a line width typed for one shape is never written to the next one picked", false, "the example has fewer than two shapes");
     // Wagon spaces says every value that is out of range, not only the first.
     await zp.getByRole("button", { name: "Settings" }).click(); await settle();
     await zp.locator("#settings-wagon-width").fill("99"); await zp.locator("#settings-wagon-width").blur();

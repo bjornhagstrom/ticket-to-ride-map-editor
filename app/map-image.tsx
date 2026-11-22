@@ -81,7 +81,9 @@ function withStylesWritten(source: SVGSVGElement): SVGSVGElement {
 }
 
 export function rasteriseBoard(source: SVGSVGElement, width: number, height: number): Promise<Blob> {
-  const copy = withStylesWritten(source);
+  // A fault while the copy is made is a failure of the export too, not an error that leaves it waiting (the review of editor-fixes).
+  let copy: SVGSVGElement;
+  try { copy = withStylesWritten(source); } catch (error) { return Promise.reject(error instanceof Error ? error : new Error("The board could not be drawn")); }
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   copy.setAttribute("width", String(width * PIXELS_PER_UNIT));
   copy.setAttribute("height", String(height * PIXELS_PER_UNIT));

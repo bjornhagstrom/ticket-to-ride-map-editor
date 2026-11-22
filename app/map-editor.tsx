@@ -40,7 +40,7 @@ import { distancesCsv, routesCsv, stopsCsv, templatesZip, ticketsCsv } from "./c
 import { decodeCsvFile, readCsvImport, type CsvImport } from "./csv-import";
 import { planRebind, applyRebind, stopKeyOf, type RebindGroup } from "./ticket-rebind";
 import { APP_VERSION, fileNameBase, applyBoard, applyBoardPreset, gameForPreset, type BoardChoice, moveLegacyStorage, repairMap, cloneForHistory, cloneMap, formatTimestamp, GUIDE_SEEN_KEY, HISTORY_LIMIT, MAX_IMAGE_WARN_BYTES, normalizeBackgroundFile, normalizeNetworkFile, normalizeTicketFile, defaultDeckName, buildTicketFile, readMapFile, writeMapFile, mapPayload, networkPayload, readBackgroundImage, MAP_HINT_KEY, MAP_HINT_X_KEY } from "./map-storage";
-import { boardDefinition, hasPanelProfile, wagonOf, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
+import { boardDefinition, hasPanelProfile, wagonOf, W, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
 
 type MeasureResult = { from: string; to: string; distance: number; routeIds: string[] } | { from: string; to: string; unreachable: true };
 /** The deck that is open, remembered in this browser (by its id) so that a reload comes back to it. */
@@ -504,18 +504,20 @@ export function MapEditor() {
   // The handles keep their size on a computer when zoomed, so their distance from what they belong to shrinks with them (the zoom review of 1.8.0:
   // at eight times the + sat 150 px from its line).
   const handleScale = phone ? 1 : 1 / mapZoom;
+  // Half a wagon space across, in map units: the box with − and + never comes nearer the route than that, or it covers the spaces.
+  const halfSpace = wagonOf(data).width / (boardDefinition(data).widthMm / W) / 2 + 1;
   const chipAt = (() => {
     if (!chipRoute) return null;
     const points = pointsFor(data, chipRoute);
     if (points.length < 2) return null;
     if (justDrawnRoute) {
       const middle = points.length === 2 ? { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 } : points[Math.floor(points.length / 2)];
-      return { x: middle.x, y: Math.max(24, middle.y - 30 * handleScale) };
+      return { x: middle.x, y: Math.max(24, middle.y - Math.max(30 * handleScale, halfSpace + 4 + 17 * handleScale)) };
     }
     const index = Math.floor((points.length - 1) / 2), from = points[index], to = points[index + 1];
     const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1;
     const normal = { x: dy / length, y: -dx / length };
-    const reach = (58 * Math.abs(normal.x) + 17 * Math.abs(normal.y) + 26) * handleScale;
+    const reach = (58 * Math.abs(normal.x) + 17 * Math.abs(normal.y)) * handleScale + Math.max(26 * handleScale, halfSpace + 4);
     const x = (from.x + to.x) / 2 + normal.x * reach, y = (from.y + to.y) / 2 + normal.y * reach;
     return { x: Math.max(62, Math.min(format.width - 62, x)), y: Math.max(24, Math.min(format.height - 24, y)) };
   })();
@@ -1624,7 +1626,7 @@ export function MapEditor() {
         {tool !== "ticket" && !imageSelected && !selectedN && !selectedB && !selectedR && !selectedS && <div className="empty-state"><CircleDot /><p>Edit names, types, colours, geometry and route length here.</p></div>}
         {selectedN && <NoteProperties note={selectedN} change={change} onDelete={() => setDanger("delete")} />}
         {imageSelected && data.backgroundImage && <BackgroundImageProperties image={data.backgroundImage} formatHeight={format.height} formatWidth={format.width} change={change} onDelete={() => setDanger("delete")} />}
-        {selectedB && <BackgroundProperties shape={selectedB} change={change} onDelete={() => setDanger("delete")} />}
+        {selectedB && <BackgroundProperties key={selectedB.id} shape={selectedB} change={change} onDelete={() => setDanger("delete")} />}
         {selectedS && <StopProperties stop={selectedS} change={change} onDelete={() => setDanger("delete")} labelState={selectedLabelState} stopTypeStyles={data.stopTypeStyles} onEditStyles={openStyles} mapEndGapMm={data.endGapMm ?? DEFAULT_END_GAP_MM} allLocked={data.stops.length > 0 && data.stops.every((item) => item.locked)} onLockAll={lockAllStops} allNamesLocked={data.stops.length > 0 && data.stops.every((item) => item.labelLocked)} onLockAllNames={lockAllNames} tickets={stopTickets} onOpenTicket={openTicket} />}
         {selectedR && <RouteProperties route={selectedR} stops={data.stops} routes={data.routes} routeTypeStyles={data.routeTypeStyles} change={change} onDelete={() => setDanger("delete")} onAddParallel={addParallelRoute} onEditStyles={openStyles} onStraighten={straightenRoute} onSetCurved={applyRouteCurve} linkParallel={linkParallel} onLinkParallel={setLinkParallel} />}
       </aside>

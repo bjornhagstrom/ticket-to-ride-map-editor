@@ -108,6 +108,10 @@ export function MapArtwork({ handleScale = 1, data, tool = "select", highlightRo
       const base = pointsFor(data, route);
       // Handles are measured from the line as drawn, which for a double route is offset sideways.
       const drawnOffset = parallelOffset(data, route);
+      // How far out a handle sits: 22 units at the whole map, less as the map is zoomed (the handles keep their size on the screen), but never so near
+      // that its hit area reaches the wagon spaces, or a press on a space adds a bend instead of marking a locomotive (the review of editor-fixes).
+      const halfSpace = wagonOf(data).width / (scaleWidthMm / W) / 2 + 1;
+      const handleReach = Math.max(HANDLE_OFFSET * handleScale, halfSpace + 2 + HANDLE_HIT * handleScale);
       return <>
         {base.slice(0, -1).map((from, index) => {
           const to = base[index + 1];
@@ -116,7 +120,7 @@ export function MapArtwork({ handleScale = 1, data, tool = "select", highlightRo
           const length = Math.hypot(dx, dy) || 1;
           // Sit the + beside the line, far enough out that its hit area clears the wagon space that
           // shares the same midpoint. Offset minus hit radius has to stay above half a space's height.
-          const handle = { x: mid.x - dy / length * (drawnOffset + HANDLE_OFFSET * handleScale), y: mid.y + dx / length * (drawnOffset + HANDLE_OFFSET * handleScale) };
+          const handle = { x: mid.x - dy / length * (drawnOffset + handleReach), y: mid.y + dx / length * (drawnOffset + handleReach) };
           return <g key={`insert-${index}`} className="bend-insert-handle" transform={`translate(${handle.x},${handle.y})`} onPointerDown={(event) => { event.stopPropagation(); onRouteBendInsert?.(route.id, index, mid); }}><g className="handle-size"><circle className="point-hit" r={HANDLE_HIT} /><circle r="8" /><path d="M-4,0 H4 M0,-4 V4" /></g></g>;
         })}
         {route.points?.map((point, index) => {
@@ -126,7 +130,7 @@ export function MapArtwork({ handleScale = 1, data, tool = "select", highlightRo
           const before = base[index] ?? point, after = base[index + 2] ?? point;
           const dx = after.x - before.x, dy = after.y - before.y;
           const length = Math.hypot(dx, dy) || 1;
-          const handle = { x: point.x - dy / length * (drawnOffset + HANDLE_OFFSET * handleScale), y: point.y + dx / length * (drawnOffset + HANDLE_OFFSET * handleScale) };
+          const handle = { x: point.x - dy / length * (drawnOffset + handleReach), y: point.y + dx / length * (drawnOffset + handleReach) };
           return <g key={index} className="waypoint-handle" onPointerDown={(event) => { event.stopPropagation(); onWaypoint?.(selectedRoute, index, { x: handle.x - point.x, y: handle.y - point.y }); }} onDoubleClick={(event) => { event.stopPropagation(); onRouteBendRemove?.(route.id, index); }}>
             <line className="waypoint-leader" x1={point.x} y1={point.y} x2={handle.x} y2={handle.y} />
             <g transform={`translate(${handle.x},${handle.y})`}><g className="handle-size"><circle className="waypoint-hit" r={HANDLE_HIT} /><rect x="-8" y="-8" width="16" height="16" rx="3" transform="rotate(45)" /><circle r="3" /></g></g>
