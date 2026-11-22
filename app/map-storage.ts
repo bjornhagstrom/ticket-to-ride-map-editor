@@ -2,7 +2,7 @@
 // files open, board-format rescaling, and image reading.
 import { APP_VERSION } from "./version";
 import { boardOf, rotateMap, turnBetween, turnContents, type Board } from "./board";
-import { W, formatOrStandard, boardDefinition, validPanelFor, normalizeWagonMm, normalizeMm, BOARD_PRESETS, DEFAULT_PLAYERS, hasPanelProfile, type PanelMm, type WagonMm, isMapFormat, normalizeTension, normalizeLaneRule, BUILT_IN_DECK_RULES, type DeckRuleSet, type PlayerRange, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, defaultTicketSet, type Ticket, type TicketSet, defaultStopTypeStyles, fallbackStopTypeStyle, type StopTypeStyle, defaultWagonStyles, type WagonStyle, defaultRouteTypeStyles, type LineStyle, type RouteTypeStyle, type BackgroundImage, type BackgroundShape, type ImageCrop, type MapData, type MapFormat, type MapVersion, type MapVersionEntry, type NoteBox, type Point, type Route, type Stop, STORAGE_KEY, LEGACY_STORAGE_KEY } from "./map-data";
+import { isCssColour, W, formatOrStandard, boardDefinition, validPanelFor, normalizeWagonMm, normalizeMm, BOARD_PRESETS, DEFAULT_PLAYERS, hasPanelProfile, type PanelMm, type WagonMm, isMapFormat, normalizeTension, normalizeLaneRule, BUILT_IN_DECK_RULES, type DeckRuleSet, type PlayerRange, DEFAULT_WAGONS_PER_PLAYER, DEFAULT_STARTING_TICKETS, DEFAULT_KEPT_TICKETS, defaultTicketSet, type Ticket, type TicketSet, defaultStopTypeStyles, fallbackStopTypeStyle, type StopTypeStyle, defaultWagonStyles, type WagonStyle, defaultRouteTypeStyles, type LineStyle, type RouteTypeStyle, type BackgroundImage, type BackgroundShape, type ImageCrop, type MapData, type MapFormat, type MapVersion, type MapVersionEntry, type NoteBox, type Point, type Route, type Stop, STORAGE_KEY, LEGACY_STORAGE_KEY } from "./map-data";
 
 export const GUIDE_SEEN_KEY = "ttr-guide-seen";
 export const MAX_IMAGE_WARN_BYTES = 2 * 1024 * 1024;
@@ -476,7 +476,7 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   // yes or no where it is a switch. Anything else (an object in a label, a number in a mark) would stop the drawing, so it is replaced by
   // a plain default or left out. (A value the editor does not know in a field of choices, such as a size, is kept and drawn as the default.)
   let mended = 0;
-  const mend = (list: unknown, spec: Record<string, "string" | "text" | "number" | "number?" | "boolean">) => {
+  const mend = (list: unknown, spec: Record<string, "string" | "colour" | "text" | "number" | "number?" | "boolean">) => {
     if (!Array.isArray(list)) return;
     const defaults: Record<string, string | number> = { stroke: "#736d64", fill: "#ffffff", dash: "", strokeWidth: 6, opacity: 1 };
     // A member that is no object at all (null, a number) is taken out: kept, it broke every export that reads the list (Codex, 2026-11-22).
@@ -485,10 +485,10 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
       for (const [key, kind] of Object.entries(spec)) {
         const v = item[key];
         if (v === undefined) continue;
-        const fine = kind === "number" || kind === "number?" ? typeof v === "number" && Number.isFinite(v) : kind === "boolean" ? typeof v === "boolean" : typeof v === "string";
+        const fine = kind === "number" || kind === "number?" ? typeof v === "number" && Number.isFinite(v) : kind === "boolean" ? typeof v === "boolean" : kind === "colour" ? isCssColour(v) : typeof v === "string";
         if (fine) continue;
         mended++;
-        if (kind === "string") item[key] = key === "label" ? String(item.id ?? "") : defaults[key] ?? "";
+        if (kind === "string" || kind === "colour") item[key] = key === "label" ? String(item.id ?? "") : defaults[key] ?? "";
         else if (kind === "number") item[key] = defaults[key] ?? 0;
         else delete item[key];
       }
@@ -497,12 +497,12 @@ export function repairMap(raw: unknown): { map: MapData; repairs: string[] } {
   mend(map.stops, { letter: "text", locked: "boolean", labelLocked: "boolean", hub: "boolean", labelAngle: "number?", endGapMm: "number?" });
   mend(map.tickets, { adjust: "number?", long: "boolean", set: "text" });
   mend(map.routes, { contested: "boolean", curved: "boolean", lineStyle: "text", wagonStyle: "text" });
-  mend(map.routeTypeStyles, { label: "string", stroke: "string", dash: "string", strokeWidth: "number", infrastructure: "boolean", shape: "text", glyph: "text" });
-  mend(map.stopTypeStyles, { label: "string", fill: "string", stroke: "string", square: "boolean", junction: "boolean" });
+  mend(map.routeTypeStyles, { label: "string", stroke: "colour", dash: "string", strokeWidth: "number", infrastructure: "boolean", shape: "text", glyph: "text" });
+  mend(map.stopTypeStyles, { label: "string", fill: "colour", stroke: "colour", square: "boolean", junction: "boolean" });
   mend(map.wagonStyles, { label: "string", shape: "text", glyph: "text" });
   mend(map.lineStyles, { label: "string", dash: "string", strokeWidth: "number" });
   mend(map.ticketSets, { label: "string" });
-  mend(map.background, { label: "string", fill: "string", stroke: "string", opacity: "number", strokeWidth: "number", locked: "boolean" });
+  mend(map.background, { label: "string", fill: "colour", stroke: "colour", opacity: "number", strokeWidth: "number", locked: "boolean" });
   mend(map.notes, { text: "string", locked: "boolean", collapsed: "boolean" });
   if (map.endGapMm !== undefined && !(typeof map.endGapMm === "number" && Number.isFinite(map.endGapMm))) { delete map.endGapMm; mended++; }
   // The board profile is whole or not there: a part that cannot be used is left out, and said.
@@ -599,13 +599,24 @@ function ontoBoard<T extends BoardContents>(value: T, source: { format?: unknown
   if (to.orientation ? to.orientation === "portrait" : to.width < to.height) { const stand = turnBetween({ width: W, height: toHeight, orientation: "landscape" }, "portrait")!; next = turnContents(next, stand.turn, stand.degrees); }
   return next;
 }
+// Style lists and shapes from a network or background file, whose colours are colours (Codex's full review, part 4, 2026-11-22): what is not one
+// takes the plain default, as repairMap does for a whole map.
+function withSafeColours<T>(list: T[]): T[] {
+  return list.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const next = { ...(item as Record<string, unknown>) };
+    if ("fill" in next && !isCssColour(next.fill)) next.fill = "#ffffff";
+    if ("stroke" in next && !isCssColour(next.stroke)) next.stroke = "#736d64";
+    return next as T;
+  });
+}
 export const normalizeBackgroundFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; background?: unknown; backgroundImage?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { background: BackgroundShape[]; backgroundImage?: BackgroundImage } => {
   const image = normalizeBackgroundImage(value.backgroundImage);
   const moved = ontoBoard({ background: Array.isArray(value.background) ? value.background as BackgroundShape[] : [], backgroundImage: image }, value, to);
-  return { background: moved.background ?? [], backgroundImage: moved.backgroundImage };
+  return { background: withSafeColours(moved.background ?? []), backgroundImage: moved.backgroundImage };
 };
 // A network file may carry the tickets that belong to its stops, as the official reference maps do.
-export const normalizeNetworkFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; stops?: unknown; routes?: unknown; lineStyles?: unknown; routeTypeStyles?: unknown; stopTypeStyles?: unknown; wagonStyles?: unknown; tickets?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { stops: Stop[]; routes: Route[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; stopTypeStyles: StopTypeStyle[]; wagonStyles: WagonStyle[]; tickets: Ticket[] } => { const moved = ontoBoard({ stops: Array.isArray(value.stops) ? value.stops as Stop[] : [], routes: Array.isArray(value.routes) ? value.routes as Route[] : [] }, value, to); return { stopTypeStyles: Array.isArray(value.stopTypeStyles) ? value.stopTypeStyles : [], wagonStyles: Array.isArray(value.wagonStyles) ? value.wagonStyles : [], tickets: Array.isArray(value.tickets) ? (value.tickets as Ticket[]).map((ticket, index) => ({ ...ticket, id: ticket.id || `t-import-${index}`, set: undefined })) : [], stops: moved.stops ?? [], routes: moved.routes ?? [], lineStyles: Array.isArray(value.lineStyles) ? value.lineStyles : [], routeTypeStyles: Array.isArray(value.routeTypeStyles) && value.routeTypeStyles.length ? value.routeTypeStyles : defaultRouteTypeStyles.map((style) => ({ ...style })) }; };
+export const normalizeNetworkFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; stops?: unknown; routes?: unknown; lineStyles?: unknown; routeTypeStyles?: unknown; stopTypeStyles?: unknown; wagonStyles?: unknown; tickets?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { stops: Stop[]; routes: Route[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; stopTypeStyles: StopTypeStyle[]; wagonStyles: WagonStyle[]; tickets: Ticket[] } => { const moved = ontoBoard({ stops: Array.isArray(value.stops) ? value.stops as Stop[] : [], routes: Array.isArray(value.routes) ? value.routes as Route[] : [] }, value, to); return { stopTypeStyles: withSafeColours(Array.isArray(value.stopTypeStyles) ? value.stopTypeStyles : []), wagonStyles: Array.isArray(value.wagonStyles) ? value.wagonStyles : [], tickets: Array.isArray(value.tickets) ? (value.tickets as Ticket[]).map((ticket, index) => ({ ...ticket, id: ticket.id || `t-import-${index}`, set: undefined })) : [], stops: moved.stops ?? [], routes: moved.routes ?? [], lineStyles: Array.isArray(value.lineStyles) ? value.lineStyles : [], routeTypeStyles: withSafeColours(Array.isArray(value.routeTypeStyles) && value.routeTypeStyles.length ? value.routeTypeStyles as RouteTypeStyle[] : defaultRouteTypeStyles.map((style) => ({ ...style }))) }; };
 // A ticket-only file. Endpoints travel as stop ids *and* stop names, so a deck can be moved to
 // another copy of the map where the ids differ but the cities are the same.
 export type TicketFile = { kind: "tickets"; map: string; sets: TicketSet[]; tickets: (Ticket & { aName: string; bName: string })[] };

@@ -108,7 +108,7 @@ const PATCH_AREAS = [
   { files: /^app\/(map-artwork\.tsx|map-geometry\.ts|background-shapes\.ts)$/, sections: [CHAIN, 33, 35, 36, 71, 72, 77, 78, 86, 87] },
   { files: /^app\/(map-print\.tsx|print-plan\.ts|map-image\.tsx)$/, sections: [CHAIN, 39, 49, 74] },
   { files: /^app\/(ticket-suggester[\w.-]*|map-analysis|ticket-valuation|use-ticket-suggestion|suggestion-reply|ticket-rebind)\.tsx?$/, sections: [CHAIN, 33, 45, 50, 51, 52, 60, 61, 76, 85] },
-  { files: /^app\/(rules-panel\.tsx|rules-text\.tsx|markdown\.ts)$/, sections: [CHAIN, 33, 49] },
+  { files: /^app\/(rules-panel\.tsx|rules-text\.tsx|markdown\.ts)$/, sections: [CHAIN, 33, 49, 90] },
   { files: /^app\/(csv-guide|ttr-map-generator-export)\.tsx?$/, sections: [CHAIN, 58, 60, 61] },
   { files: /^app\/(board\.ts|board-preview\.tsx)$/, sections: [CHAIN, 35, 63, 65, 72, 73] },
   { files: /^app\/(about\/.*|visit-stats(-data)?\.tsx?|about\.css)$/, sections: [54, 84, 88] },

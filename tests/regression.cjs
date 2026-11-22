@@ -6986,6 +6986,31 @@ const sectionStart = (n) => {
     await fp.context().close();
   }
 
+  // 90. Nothing a map file brings makes the reader's browser ask another server (Codex's full review, part 4, 2026-11-22): a route type whose stroke
+  // is url(…) was set as a CSS background in the rules, and showing the rules fetched it.
+  if (wants(90)) {
+  sectionStart(90);
+    const xp = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+    xp.on("pageerror", (e) => errors.push(String(e)));
+    const elsewhere = [];
+    const home = new URL(BASE).host;
+    xp.on("request", (request) => { try { const u = new URL(request.url()); if (/^https?:$/.test(u.protocol) && u.host !== home) elsewhere.push(u.href); } catch { /* not a URL */ } });
+    await xp.goto(BASE, { waitUntil: "networkidle" });
+    await xp.getByRole("button", { name: "Load the example map" }).click(); await xp.waitForTimeout(600);
+    await xp.evaluate(() => {
+      const m = JSON.parse(localStorage.getItem("ttr-map"));
+      const [a, b] = m.stops;
+      m.routeTypeStyles.push({ id: "rail", label: "Rail", stroke: "url(http://127.0.0.2:9/track.png)", dash: "", strokeWidth: 6, infrastructure: true });
+      m.routes.push({ id: "r-rail", a: a.id, b: b.id, length: 2, type: "rail", color: "neutral" });
+      m.rules = `Follow the rail from [[${a.name}–${b.name}]].`;
+      localStorage.setItem("ttr-map", JSON.stringify(m));
+    });
+    await xp.reload({ waitUntil: "networkidle" }); await xp.waitForTimeout(600);
+    await xp.getByRole("button", { name: "Rules", exact: true }).click(); await xp.waitForTimeout(800);
+    check("a map whose route type is coloured url(…) opens its rules without asking another server for it", elsewhere.length === 0 && (await xp.locator(".rule-ref.route").count()) >= 1, elsewhere.slice(0, 3).join(" "));
+    await xp.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.
