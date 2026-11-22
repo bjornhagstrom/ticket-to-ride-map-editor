@@ -12,10 +12,10 @@ This file is written from `app/version.ts` by `npm run changelog`; edit the note
 - Undo: a name or a note typed letter by letter is undone in one step; Ctrl or Cmd+Z does nothing while a question is open; Start over and then Undo brings the map back with its version number.
 - Build a full deck of tickets with Keep the tickets this deck already has: the tickets you had stay exactly as they were, points and all, also when you save the result as a new deck.
 - Ticket points: two tickets tied for the longest no longer both get the bonus for the longest; a double route of an ordinary and a ferry lane is costed as the ordinary one; a long-ticket bonus set in your own deck rule is used.
-- Map balance is more exact: crossings are found on each lane of a double route, and an island of stops apart from the rest no longer counts as a corner. On a large map it is faster, and it says so if a deck cannot be worked out.
+- Map balance is more exact: crossings are found on each lane of a double route, and an island of stops apart from the rest no longer counts as a corner. On a large map it is faster. Build a full deck of tickets says so if a deck cannot be worked out.
 - Printing: the map's name and version stand at the top of every page of the rules, and lists in the rules print as written. The PNG export keeps the text of the playtest box.
-- At high zoom the handles and the length box of a route keep clear of its wagon spaces, so a click on a space marks a locomotive again. A standing board fits the window.
-- Opening files: a background picture that is not a picture is left out with a message; a JPEG saved as .png is kept; a spreadsheet not saved as UTF-8 says how it was read; a ticket file keeps each ticket's own adjustment.
+- When zoomed in on a computer, the handles and the length box of a route stay near the route and clear of its wagon spaces. A standing board fits the window.
+- Opening files: a background picture that is not a picture is left out with a message; a spreadsheet not saved as UTF-8 says how it was read; a ticket file keeps each ticket's own adjustment, and a ticket naming a stop two stops share is left out and counted.
 - A map with a background picture or long rules gets one version number more at its first print or export in this version, because the editor now notices every change to them.
 - The red of delete buttons is darker, so its white text is easier to read.
 

@@ -74,16 +74,24 @@ function migrateLegacyFormat(value: Partial<MapData>): Partial<MapData> {
   };
 }
 const clamp01 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-// The first bytes of a picture of each type its data URL can name. A type not listed (avif, an icon) is taken as it says.
+// The first bytes of the pictures a browser may draw. A data URL whose type is not listed (avif, an icon) is taken as it says; one whose type is
+// listed is kept when its bytes are any of these, since the browser decodes by the bytes (fable, 2026-11-22: an AVIF named .jpg was drawn on import
+// and dropped at the next load).
 const PICTURE_STARTS: Record<string, (bytes: string, whole: boolean) => boolean> = {
   png: (b) => b.startsWith("\x89PNG"),
   jpeg: (b) => b.startsWith("\xff\xd8\xff"), jpg: (b) => b.startsWith("\xff\xd8\xff"),
   gif: (b) => b.startsWith("GIF8"),
   webp: (b) => b.startsWith("RIFF") && b.slice(8, 12) === "WEBP",
   bmp: (b) => b.startsWith("BM"),
-  // Markup that names an svg element, or so long that the element may come after what is read here.
-  "svg+xml": (b, whole) => b.startsWith("<") && (/<svg[\s>/]/i.test(b) || !whole),
+  // AVIF, HEIC and the like: a box of type ftyp; an icon or cursor; TIFF either way round; JPEG XL bare or in its box.
+  avif: (b) => b.slice(4, 8) === "ftyp",
+  "x-icon": (b) => b.startsWith("\x00\x00\x01\x00") || b.startsWith("\x00\x00\x02\x00"),
+  tiff: (b) => b.startsWith("II*\x00") || b.startsWith("MM\x00*"),
+  jxl: (b) => b.startsWith("\xff\x0a") || b.startsWith("\x00\x00\x00\x0cJXL "),
+  // Markup that names an svg element (with a prefix too), or so long that the element may come after what is read here.
+  "svg+xml": (b, whole) => b.startsWith("<") && (/<([\w.-]+:)?svg[\s>/]/i.test(b) || !whole),
 };
+const LISTED_TYPES = new Set(["png", "jpeg", "jpg", "gif", "webp", "bmp", "svg+xml"]);
 const HEAD_CHARS = 4096;
 /** Whether the bytes of a data URL are a picture (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). The browser picks
  * the decoder from the bytes, not from the type a file name gave, so a JPEG saved as .png is a picture (fable, 2026-11-22). Read generously: what
@@ -92,7 +100,7 @@ function pictureBytesFit(dataUrl: string): boolean {
   const head = /^data:image\/([\w.+-]+)(;[^,]*)?,/i.exec(dataUrl);
   if (!head) return false;
   const kind = head[1].toLowerCase(), base64 = /;base64/i.test(head[2] || "");
-  if (!PICTURE_STARTS[kind]) return true;
+  if (!LISTED_TYPES.has(kind)) return true;
   const rest = dataUrl.slice(head[0].length);
   let bytes: string;
   if (base64) {

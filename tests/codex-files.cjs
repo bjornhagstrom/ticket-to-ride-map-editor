@@ -141,6 +141,15 @@ const attempt = (fn) => { try { return { value: fn() }; } catch (error) { return
   check("a long SVG of letters written as %-sequences is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
   map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<!-- " + "x".repeat(5000) + " --><svg xmlns='http://www.w3.org/2000/svg'/>");
   check("an SVG whose element comes after a long comment is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  // fable, 2026-11-22: a picture of a kind not listed under a listed name is drawn by the browser, so it is kept.
+  map.backgroundImage.dataUrl = "data:image/jpeg;base64," + Buffer.from([0, 0, 0, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0]).toString("base64");
+  check("an AVIF named .jpg is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/png;base64," + Buffer.from([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0]).toString("base64");
+  check("an icon named .png is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg:svg xmlns:svg='http://www.w3.org/2000/svg' width='10' height='10'/>");
+  check("an SVG whose root has a prefix is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/constructor;base64,AAAA";
+  check("a type named after an object's own field is taken as it says, like any type not listed", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
   map.backgroundImage.dataUrl = "data:image/bmp;base64," + Buffer.from("hello").toString("base64");
   check("a BMP whose bytes are hello is left out", !storage.repairMap(clone(map)).map.backgroundImage);
   map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<?xml version="1.0"?><book/>');
