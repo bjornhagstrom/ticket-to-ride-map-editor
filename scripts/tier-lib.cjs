@@ -102,7 +102,7 @@ const CHAIN = 1;
 const PATCH_AREAS = [
   { files: /^app\/map-editor\.tsx$/, sections: [CHAIN, 33, 37, 40, 42, 44, 47, 56, 59, 60, 66, 67, 68, 69, 70, 77, 78, 79, 80, 81, 82, 83, 86] },
   { files: /^app\/(editor-additions|globals)\.css$|^vendor\//, sections: [CHAIN, 33, 47, 56, 66, 67, 69, 70, 84, 86] },
-  { files: /^app\/map-styles\.tsx$/, sections: [CHAIN, 33, 35, 48, 63, 64, 73, 75, 87] },
+  { files: /^app\/(map-styles|commit-number-input)\.tsx$/, sections: [CHAIN, 33, 35, 48, 63, 64, 73, 75, 87, 89] },
   { files: /^app\/(map-dialogs|deck-rules-panel|tension-slider|deck-compare|ticket-lengths)\.tsx$|^app\/(deck-rule-reference|ticket-lengths-text)\.ts$/, sections: [CHAIN, 33, 45, 49, 50, 51, 76, 85] },
   { files: /^app\/map-properties\.tsx$/, sections: [CHAIN, 52, 56, 59, 82] },
   { files: /^app\/(map-artwork\.tsx|map-geometry\.ts|background-shapes\.ts)$/, sections: [CHAIN, 33, 35, 36, 71, 72, 77, 78, 86, 87] },
