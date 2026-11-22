@@ -77,11 +77,15 @@ const fullWaitSections = new Set((process.env.TTR_FULL_WAITS || "").split(",").m
 let currentScale = 1;
 // TTR_TIMES=file writes how many seconds each section took (the parallel runner balances its shards by them).
 const sectionTimes = {};
+// TTR_CHECKS=file writes how many checks each section made, a skipped one counted too, so a section that suddenly makes fewer is seen (the test
+// analysis of 2026-11-21; the parallel runner compares them with tests/section-checks.json).
+const sectionChecks = {};
+const checksSoFar = () => ok.length + bad.length + skipped.length;
 let sectionOpen = null;
 const sectionStart = (n) => {
   const now = Date.now();
-  if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((now - sectionOpen.at) / 100) / 10;
-  sectionOpen = { n, at: now };
+  if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((now - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
+  sectionOpen = { n, at: now, checks: checksSoFar() };
   currentScale = fullWaitSections.has(n) ? 1 : waitScale;
 };
 
@@ -93,9 +97,21 @@ const sectionStart = (n) => {
   // about keys and hydration, which the dev-server run is for, come as console errors. Each is kept with the section it came in.
   const consoleErrors = [];
   const realNewContext = browser.newContext.bind(browser);
+  // Every context gets the same language and time zone, whatever the machine's (the shared rules, 03-A3): the en-US Playwright starts with and this
+  // machine's Stockholm time, now said rather than assumed. And every request is watched: the editor asks nothing of another server until the person
+  // asks for it, and the one thing that is asked for here is the film in section 55 (docs/REVIEW.md item 3; the test analysis of 2026-11-21).
+  const baseHost = new URL(BASE).host;
+  const offHost = [];
+  const askedFor = (n, host) => n === 55 && /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|googlevideo\.com|ggpht\.com|google\.com|gstatic\.com|doubleclick\.net|googleapis\.com)$/.test(host);
   browser.newContext = async (options) => {
-    const context = await realNewContext(options);
+    const context = await realNewContext({ locale: "en-US", timezoneId: "Europe/Stockholm", ...options });
     context.on("page", (p) => p.on("console", (m) => { if (m.type() === "error" && !visitStatsMissing(m)) consoleErrors.push({ section: sectionOpen ? sectionOpen.n : 0, text: m.text().slice(0, 300) }); }));
+    context.on("request", (request) => {
+      let url; try { url = new URL(request.url()); } catch { return; }
+      if (!/^https?:$/.test(url.protocol) || url.host === baseHost) return;
+      const n = sectionOpen ? sectionOpen.n : 0;
+      if (!askedFor(n, url.hostname)) offHost.push(`${n}: ${url.host}${url.pathname.slice(0, 40)}`);
+    });
     return context;
   };
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
@@ -6951,8 +6967,11 @@ const sectionStart = (n) => {
     }
   }
 
-  if (sectionOpen) sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10;
+  if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
+  // After the sections are counted: this check belongs to the run, not to the last section.
+  check("nothing was asked of another server but what a person asked for (the film in section 55)", offHost.length === 0, [...new Set(offHost)].slice(0, 6).join("; "));
+  if (process.env.TTR_CHECKS) fs.writeFileSync(process.env.TTR_CHECKS, JSON.stringify(sectionChecks));
   console.log("PASS:"); ok.forEach((l) => console.log("  ✓ " + l));
   if (bad.length) { console.log("FAIL:"); bad.forEach((l) => console.log("  ✗ " + l)); }
   if (skipped.length) { console.log(`SKIPPED in ${firefoxRun ? "Firefox" : "WebKit"} (Chromium only):`); skipped.forEach((l) => console.log("  - " + l)); }

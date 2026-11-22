@@ -65,7 +65,8 @@ const started = Date.now();
 const results = [];
 const runJob = (job) => new Promise((resolve) => {
   const times = path.join(os.tmpdir(), `ttr-times-${process.pid}-${job.id}.json`);
-  const child = spawn("node", ["tests/regression.cjs"], { cwd: root, env: { ...process.env, TTR_ONLY: job.only.join(","), TTR_TIMES: times } });
+  const counts = path.join(os.tmpdir(), `ttr-checks-${process.pid}-${job.id}.json`);
+  const child = spawn("node", ["tests/regression.cjs"], { cwd: root, env: { ...process.env, TTR_ONLY: job.only.join(","), TTR_TIMES: times, TTR_CHECKS: counts } });
   let out = "";
   child.stdout.on("data", (d) => { out += d; });
   child.stderr.on("data", (d) => { out += d; });
@@ -80,7 +81,9 @@ const runJob = (job) => new Promise((resolve) => {
     const harness = /HARNESS FAILED.*/.exec(out);
     let sectionTimes = {};
     try { sectionTimes = JSON.parse(fs.readFileSync(times, "utf8")); fs.rmSync(times); } catch { /* the job broke off before writing */ }
-    const result = { job, code, passed, failed, console: console_, harness: harness ? harness[0] : null, seconds: (Date.now() - t) / 1000, failures: out.split("\n").filter((l) => l.startsWith("  ✗")), sectionTimes };
+    let sectionChecks = {};
+    try { sectionChecks = JSON.parse(fs.readFileSync(counts, "utf8")); fs.rmSync(counts); } catch { /* the job broke off before writing */ }
+    const result = { job, code, passed, failed, console: console_, harness: harness ? harness[0] : null, seconds: (Date.now() - t) / 1000, sectionChecks, failures: out.split("\n").filter((l) => l.startsWith("  ✗")), sectionTimes };
     results.push(result);
     process.stdout.write(`job ${job.id} (${job.chain ? "chain + " : ""}${job.sections.length} section${job.sections.length === 1 ? "" : "s"}${job.sections.length ? ` ${job.sections.join(",")}` : ""}): ${passed} passed, ${failed} failed in ${result.seconds.toFixed(0)} s (planned ${job.planned.toFixed(0)})${harness ? " HARNESS FAILED" : ""}\n`);
     resolve();
@@ -97,6 +100,19 @@ Promise.all(jobs.map(runJob)).then(() => {
   for (const r of broken) console.log(`job ${r.job.id} ${r.harness || `exited ${r.code} without a summary`}`);
   for (const r of consoleErrors) console.log(`job ${r.job.id} CONSOLE ERRORS: ${r.console}`);
   console.log(`\n${passed} passed, ${failed} failed in ${((Date.now() - started) / 1000).toFixed(0)} s (the suite one after another takes about ${Object.values(known).reduce((sum, v) => sum + Number(v), 0).toFixed(0)} s)`);
+  // How many checks each section made, against tests/section-checks.json: one that made fewer than recorded skipped some without a word (the test
+  // analysis of 2026-11-21). More is fine (checks were added); --record writes the new counts.
+  const checksFile = path.join(root, "tests", "section-checks.json");
+  const recordedChecks = fs.existsSync(checksFile) ? JSON.parse(fs.readFileSync(checksFile, "utf8")).sections : {};
+  const fewer = [];
+  for (const r of results) for (const [n, count] of Object.entries(r.sectionChecks)) if (recordedChecks[n] !== undefined && count < recordedChecks[n]) fewer.push(`section ${n} made ${count} checks, ${recordedChecks[n]} recorded`);
+  for (const line of fewer) console.log(`FEWER CHECKS: ${line}`);
+  if (record && !broken.length) {
+    const counted = { ...recordedChecks };
+    for (const r of results) for (const [n, count] of Object.entries(r.sectionChecks)) counted[n] = count;
+    fs.writeFileSync(checksFile, `${JSON.stringify({ _comment: "Checks each regression section makes (a skipped one counted too); a run in which a section makes fewer fails. `npm run test:regression:parallel -- --record` rewrites it.", sections: Object.fromEntries(Object.entries(counted).sort((a, b) => Number(a[0]) - Number(b[0]))) }, null, 1)}\n`);
+    console.log("Check counts written to tests/section-checks.json.");
+  }
   if (record && !broken.length) {
     const merged = { ...known };
     for (const r of results) for (const [n, seconds] of Object.entries(r.sectionTimes)) merged[n] = seconds;
@@ -105,5 +121,5 @@ Promise.all(jobs.map(runJob)).then(() => {
     fs.writeFileSync(timesFile, `${JSON.stringify(file, null, 1)}\n`);
     console.log("Section times written to tests/section-times.json.");
   }
-  process.exit(failed || broken.length || consoleErrors.length ? 1 : 0);
+  process.exit(failed || broken.length || consoleErrors.length || fewer.length ? 1 : 0);
 });

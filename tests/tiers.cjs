@@ -71,6 +71,9 @@ const get = (port, urlPath) => new Promise((resolve, reject) => http.get({ host:
   const sections = [...new Set([...suite.matchAll(/sectionStart\((\d+)\)/g)].map((m) => Number(m[1])))];
   const timed = JSON.parse(fs.readFileSync(path.join(__dirname, "section-times.json"), "utf8")).sections;
   const untimed = sections.filter((n) => !(String(n) in timed));
+  const counted = JSON.parse(fs.readFileSync(path.join(__dirname, "section-checks.json"), "utf8")).sections;
+  const uncounted = sections.filter((n) => !(String(n) in counted));
+  check("every section has its number of checks in tests/section-checks.json, so one that makes fewer is seen", uncounted.length === 0, uncounted.length ? `none for ${uncounted.join(", ")}: npm run test:regression:parallel -- --fast --record` : "");
   check("every section of the regression suite has a measured time in tests/section-times.json", untimed.length === 0, untimed.length ? `none for ${untimed.join(", ")}: npm run test:regression:parallel -- --fast --record` : "");
 
   // ------------------------------------------------------------ one list of unit suites for every tier (scripts/suites.cjs)
