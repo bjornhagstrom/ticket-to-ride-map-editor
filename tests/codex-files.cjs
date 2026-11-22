@@ -127,6 +127,13 @@ const attempt = (fn) => { try { return { value: fn() }; } catch (error) { return
   check("a background 'PNG' that is not a PNG is left out, and the repair says so", !repaired.backgroundImage && repairs.some((r) => /picture|image/i.test(r)), JSON.stringify(repairs));
   map.backgroundImage.dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   check("a real PNG is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  // fable, 2026-11-22: the type comes from the file's name, the decoder from its bytes, so a JPEG named .png is a picture the browser draws.
+  map.backgroundImage.dataUrl = "data:image/png;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U";
+  check("a JPEG labelled PNG is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  map.backgroundImage.dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("\ufeff<svg xmlns='http://www.w3.org/2000/svg'/>");
+  check("an SVG that starts with a byte-order mark is kept", Boolean(storage.repairMap(clone(map)).map.backgroundImage));
+  const file = storage.normalizeBackgroundFile({ background: [], backgroundImage: { dataUrl: "data:image/png;base64,AAAA", naturalWidth: 1, naturalHeight: 1, x: 0, y: 0, width: 1, height: 1 } }, { width: 1000, height: 700 });
+  check("a background file whose picture is not one says so to the editor", !file.backgroundImage && file.pictureLeftOut === true);
 }
 
 for (const line of ok) console.log(`  ok    ${line}`);

@@ -21,6 +21,7 @@ export const RELEASES: Release[] = [
   "Undo is one step for a note's text, a style's name and making a route drawn twice into a parallel lane; Ctrl or Cmd+Z does nothing behind a question; a digit pressed after leaving Draw route no longer changes the route drawn last.",
   "Fields that wrote on every keystroke now write when left: the ticket mix and band edges (emptying one no longer made the map's mix its own) and a background shape's line width. In Map balance, Enter on a row picks it for editing and Space marks it.",
   "Print and export: the map's name and version head every page of the rules; the PNG keeps the words of the playtest box; a list in the rules keeps a first item indented deeper, and a numbered list followed by bullets stays two lists.",
+  "A map with a background picture, or rules longer than about 4,000 characters, gets one version number more at its first print or export in this version: the way a version is told changed, and an edit in the middle of long rules now counts.",
   "The red of delete buttons is darker, for 7:1 with its white text; the About page does not follow its visits file to another place; a field named from its caption is named anew when the caption changes.",
   "The game's numbers in Settings (players, wagons, tickets dealt and kept) and the numbers of a deck rule of your own take effect when you leave the field or press Enter: typing 10 tickets dealt no longer cut the tickets kept to 1 on the way. A name typed letter by letter is one step of Undo.",
   "Build a full deck of tickets with Keep the tickets this deck already has: the kept tickets stay as they were, with their own points and adjustments, also those shorter than the suggester draws from. Before, some were dropped and the rest got new points.",
@@ -28,7 +29,7 @@ export const RELEASES: Release[] = [
   "Smaller fixes in the figures: a deck asked to be of one ticket is one; two tickets between the same stops are named as the two they are; an empty deck leaves every route unused; the median of an even number of lengths is the mean of the middle two; a part of the map apart from the rest is no corner.",
   "Crossings are found where a lane of a double route is drawn, not only on its centre line; Map balance works out the longest journey faster on a large map; if a deck cannot be worked out, the dialog says so instead of waiting.",
   "A ticket file keeps a ticket's own adjustment, and a ticket naming a stop two stops share is left out and counted rather than attached to one of them. A square board stood up can be laid down again.",
-  "Opening a map: a background picture whose data is not a picture is left out and said; fields a newer editor wrote inside the picture are kept. A spreadsheet not saved as UTF-8 says which encoding it was read in, and names starting with an apostrophe come back as they were.",
+  "Opening a map: a background picture whose data is not a picture is left out and said, also from a background file; a JPEG saved as .png is kept; newer fields inside the picture are kept. A spreadsheet not saved as UTF-8 says which encoding it was read in, and names starting with an apostrophe come back as they were.",
     ],
   },
   {

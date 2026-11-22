@@ -82,17 +82,19 @@ const PICTURE_STARTS: Record<string, (bytes: string) => boolean> = {
   webp: (b) => b.startsWith("RIFF") && b.slice(8, 12) === "WEBP",
   "svg+xml": (b) => /^\s*(<\?xml|<svg|<!--|<!DOCTYPE)/i.test(b),
 };
-/** Whether the bytes of a data URL are the picture its type says (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). */
+/** Whether the bytes of a data URL are a picture (Codex, 2026-11-22: a "PNG" of four zero bytes was kept, and drew nothing). */
 function pictureBytesFit(dataUrl: string): boolean {
   const head = /^data:image\/([\w.+-]+)(;[^,]*)?,/i.exec(dataUrl);
   if (!head) return false;
   const kind = head[1].toLowerCase(), base64 = /;base64/i.test(head[2] || "");
-  const test = PICTURE_STARTS[kind];
-  if (!test) return true;
+  if (!PICTURE_STARTS[kind]) return true;
   const rest = dataUrl.slice(head[0].length);
   let bytes: string;
   try { bytes = base64 ? atob(rest.slice(0, 64).replace(/[^A-Za-z0-9+/]/g, "").slice(0, 60)) : decodeURIComponent(rest.slice(0, 200)); } catch { return false; }
-  return test(bytes);
+  // The browser picks the decoder from the bytes, not from the type a file name gave: a JPEG saved as .png is drawn, so it is kept
+  // (fable, 2026-11-22). A byte-order mark before an SVG is allowed.
+  bytes = bytes.replace(/^(\xef\xbb\xbf|\ufeff)/, "");
+  return Object.values(PICTURE_STARTS).some((test) => test(bytes));
 }
 const normalizeBackgroundImage = (value: unknown): BackgroundImage | undefined => {
   if (!value || typeof value !== "object") return undefined;
@@ -610,10 +612,10 @@ function withSafeColours<T>(list: T[]): T[] {
     return next as T;
   });
 }
-export const normalizeBackgroundFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; background?: unknown; backgroundImage?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { background: BackgroundShape[]; backgroundImage?: BackgroundImage } => {
+export const normalizeBackgroundFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; background?: unknown; backgroundImage?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { background: BackgroundShape[]; backgroundImage?: BackgroundImage; pictureLeftOut: boolean } => {
   const image = normalizeBackgroundImage(value.backgroundImage);
   const moved = ontoBoard({ background: Array.isArray(value.background) ? value.background as BackgroundShape[] : [], backgroundImage: image }, value, to);
-  return { background: withSafeColours(moved.background ?? []), backgroundImage: moved.backgroundImage };
+  return { background: withSafeColours(moved.background ?? []), backgroundImage: moved.backgroundImage, pictureLeftOut: value.backgroundImage != null && !image };
 };
 // A network file may carry the tickets that belong to its stops, as the official reference maps do.
 export const normalizeNetworkFile = (value: { format?: unknown; panelMm?: unknown; orientation?: unknown; stops?: unknown; routes?: unknown; lineStyles?: unknown; routeTypeStyles?: unknown; stopTypeStyles?: unknown; wagonStyles?: unknown; tickets?: unknown }, to: Pick<Board, "width" | "height"> & { orientation?: Board["orientation"] }): { stops: Stop[]; routes: Route[]; lineStyles: LineStyle[]; routeTypeStyles: RouteTypeStyle[]; stopTypeStyles: StopTypeStyle[]; wagonStyles: WagonStyle[]; tickets: Ticket[] } => { const moved = ontoBoard({ stops: Array.isArray(value.stops) ? value.stops as Stop[] : [], routes: Array.isArray(value.routes) ? value.routes as Route[] : [] }, value, to); return { stopTypeStyles: withSafeColours(Array.isArray(value.stopTypeStyles) ? value.stopTypeStyles : []), wagonStyles: Array.isArray(value.wagonStyles) ? value.wagonStyles : [], tickets: Array.isArray(value.tickets) ? (value.tickets as Ticket[]).map((ticket, index) => ({ ...ticket, id: ticket.id || `t-import-${index}`, set: undefined })) : [], stops: moved.stops ?? [], routes: moved.routes ?? [], lineStyles: Array.isArray(value.lineStyles) ? value.lineStyles : [], routeTypeStyles: withSafeColours(Array.isArray(value.routeTypeStyles) && value.routeTypeStyles.length ? value.routeTypeStyles as RouteTypeStyle[] : defaultRouteTypeStyles.map((style) => ({ ...style }))) }; };

@@ -11,7 +11,8 @@ const { chromium } = require("playwright");
 const BASE = process.env.TTR_URL || "http://localhost:3000/ttr/";
 // The About page reads the visits from /ttr-stats/stats.csv, which only the live server has (a script there writes it); here it is missing, the
 // page shows nothing for it, and the browser's own note of the 404 is not an error of the editor's.
-const visitStatsMissing = (message) => /Failed to load resource/.test(message.text()) && /\/ttr-stats\/stats\.csv$/.test((message.location() || {}).url || "");
+// The visits file missing (no server log here), or refused when section 91 sends it on to 127.0.0.2 (the refusal is the point of that check).
+const visitStatsMissing = (message) => /Failed to load resource/.test(message.text()) && /(\/ttr-stats\/stats\.csv|^http:\/\/127\.0\.0\.2:9\/stats\.csv)$/.test((message.location() || {}).url || "");
 const fs = require("fs");
 const { execFileSync } = require("child_process");
 const os = require("os");
@@ -7264,6 +7265,61 @@ const sectionStart = (n) => {
     const w1 = await np.locator(".map-canvas").evaluate((c) => c.getBoundingClientRect().width);
     check("in a window 800 px wide one step of zoom makes the map 1.4 times as large, as the bar says", Math.abs(w1 / w0 - 1.4) < 0.05, `${w0} then ${w1}`);
     await np.context().close();
+  }
+
+  // 94. What fable's review of 1.8.3 found (2026-11-22), as a person meets it: a deck built keeping its tickets and saved as a new deck keeps them
+  // after a reload, and a picture whose name says another type than its bytes stays on the map after a reload.
+  if (wants(94)) {
+  sectionStart(94);
+    const kp = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    kp.on("pageerror", (e) => errors.push(String(e)));
+    await kp.goto(BASE, { waitUntil: "load" });
+    await loadExample(kp);
+    const stored = () => kp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    const before = await stored();
+    const firstDeck = before.ticketSets[0].id;
+    const keptBefore = before.tickets.filter((t) => (t.set ?? firstDeck) === firstDeck);
+    await kp.getByRole("button", { name: "Tickets", exact: true }).click(); await kp.waitForTimeout(400);
+    await kp.getByRole("button", { name: /Add a deck/ }).click(); await kp.waitForTimeout(250);
+    await kp.getByRole("menuitem", { name: /Build a full deck of tickets/ }).click();
+    await kp.waitForSelector(".suggest-table tbody tr", { timeout: 20000 });
+    await kp.getByLabel("Keep the tickets this deck already has").check();
+    await kp.waitForFunction(() => { const row = [...document.querySelectorAll(".suggest-table tbody tr")].find((tr) => tr.children[0].textContent.trim() === "Score"); return row && row.children[2].textContent.trim() !== "—"; }, null, { timeout: 30000 });
+    await kp.waitForTimeout(300);
+    await kp.locator(".suggest-dialog").getByRole("button", { name: /Save as a new deck/ }).click(); await kp.waitForTimeout(600);
+    const saved = await stored();
+    const ids = saved.tickets.map((t) => t.id);
+    const newDeck = saved.ticketSets.find((s) => !before.ticketSets.some((b) => b.id === s.id));
+    const inNew = (m) => m.tickets.filter((t) => newDeck && t.set === newDeck.id);
+    const keptPairs = (list) => keptBefore.filter((k) => list.some((t) => (t.a === k.a && t.b === k.b) || (t.a === k.b && t.b === k.a))).length;
+    check("Keep the tickets and Save as a new deck gives every ticket of the map an id of its own", keptBefore.length > 0 && Boolean(newDeck) && new Set(ids).size === ids.length, `${keptBefore.length} kept, ${ids.length} tickets, ${new Set(ids).size} ids`);
+    check("the new deck holds the kept tickets, and the old deck is as it was", keptPairs(inNew(saved)) === keptBefore.length && saved.tickets.filter((t) => (t.set ?? firstDeck) === firstDeck).length === keptBefore.length, `${keptPairs(inNew(saved))} of ${keptBefore.length}`);
+    await kp.reload({ waitUntil: "load" }); await kp.waitForSelector(".map-canvas g", { timeout: 20000 }); await kp.waitForTimeout(500);
+    const reloaded = await stored();
+    check("and after a reload the new deck still has every ticket it had", inNew(reloaded).length === inNew(saved).length && keptPairs(inNew(reloaded)) === keptBefore.length, `${inNew(saved).length} then ${inNew(reloaded).length}`);
+    // A JPEG saved under a .png name: the browser draws it, and the editor keeps it.
+    const jpegBase64 = await kp.evaluate(() => { const c = document.createElement("canvas"); c.width = 40; c.height = 30; const g = c.getContext("2d"); g.fillStyle = "#c33"; g.fillRect(0, 0, 40, 30); return c.toDataURL("image/jpeg").split(",")[1]; });
+    const misnamed = path.join(os.tmpdir(), `ttr-${Date.now()}-photo.png`);
+    fs.writeFileSync(misnamed, Buffer.from(jpegBase64, "base64"));
+    await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
+    const chooser = kp.waitForEvent("filechooser");
+    await kp.getByRole("menuitem", { name: "Background image", exact: true }).click();
+    await (await chooser).setFiles(misnamed); await kp.waitForTimeout(1200);
+    const withPicture = await stored();
+    check("a JPEG named .png is taken in as a background picture", Boolean(withPicture.backgroundImage) && /^data:image\//.test(withPicture.backgroundImage.dataUrl), withPicture.backgroundImage ? withPicture.backgroundImage.dataUrl.slice(0, 30) : "none");
+    await kp.reload({ waitUntil: "load" }); await kp.waitForSelector(".map-canvas g", { timeout: 20000 }); await kp.waitForTimeout(500);
+    check("and it is still there after a reload", Boolean((await stored()).backgroundImage));
+    // A background file whose picture is not one: the picture is left out, and the editor says so.
+    await kp.evaluate(() => document.querySelectorAll("[data-sonner-toast]").forEach((t) => t.remove()));
+    const bgFile = path.join(os.tmpdir(), `ttr-${Date.now()}-background.json`);
+    fs.writeFileSync(bgFile, JSON.stringify({ format: "ticket-to-ride-map", version: 3, kind: "background", payload: { background: [], backgroundImage: { dataUrl: "data:image/png;base64,AAAAAAAA", naturalWidth: 10, naturalHeight: 10, x: 0, y: 0, width: 10, height: 10 } } }));
+    await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
+    const chooser2 = kp.waitForEvent("filechooser");
+    await kp.getByRole("menuitem", { name: "Map project", exact: true }).click();
+    await (await chooser2).setFiles(bgFile); await kp.waitForTimeout(900);
+    const toasts = (await kp.locator("[data-sonner-toast]").allTextContents()).join(" | ");
+    check("a background file whose picture is not a picture says that it was left out", /background file/i.test(toasts) && /picture/i.test(toasts) && /left out/i.test(toasts), toasts);
+    await kp.context().close();
   }
 
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }

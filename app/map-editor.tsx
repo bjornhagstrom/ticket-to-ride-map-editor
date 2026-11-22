@@ -683,7 +683,15 @@ export function MapEditor() {
     change((draft) => {
       if (mode === "new") draft.ticketSets.push({ id: target, label });
       else draft.tickets = draft.tickets.filter((ticket) => (ticket.set ?? draft.ticketSets[0].id) !== target);
-      for (const ticket of suggestion.tickets) draft.tickets.push({ ...ticket, set: target });
+      // Kept tickets come back with their own ids; in a deck of its own beside the old one each is a ticket of its own, with an id of its
+      // own (fable, 2026-11-22: two tickets under one id, and the reload dropped the new deck's copies).
+      const taken = new Set(draft.tickets.map((ticket) => ticket.id));
+      suggestion.tickets.forEach((ticket, index) => {
+        let id = ticket.id;
+        for (let n = 0; taken.has(id); n++) id = `t-${Date.now().toString(36)}-${index}-${n}`;
+        taken.add(id);
+        draft.tickets.push({ ...ticket, id, set: target });
+      });
       return draft;
     });
     setTicketSetId(target);
@@ -1397,7 +1405,8 @@ export function MapEditor() {
         // A file from a newer editor opens, but may hold things this one does not know: say so, and what to do.
         if (newerEditor(parsed.app?.version)) toast.warning(`This file was written by a newer version of the editor (${parsed.app?.version}; this one is ${APP_VERSION}). Some of what it holds may be missing or changed here. Reload the page to get the newest version.`, { duration: 20000 });
         if (parsed.kind === "background" && !ticketsOnly) {
-          const { background, backgroundImage } = normalizeBackgroundFile(raw, format);
+          const { background, backgroundImage, pictureLeftOut } = normalizeBackgroundFile(raw, format);
+          if (pictureLeftOut) toast.warning("The picture in this background file was left out: its data is not a picture the editor can show. The shapes are taken in.", { duration: 20000 });
           if (data.background.length || data.backgroundImage) { setPendingImport({ kind: "background", background, backgroundImage }); setDanger("import-background"); }
           else applyBackgroundImport(background, backgroundImage);
           return;
