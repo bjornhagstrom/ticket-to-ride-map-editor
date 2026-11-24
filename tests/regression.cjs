@@ -137,9 +137,9 @@ const sectionStart = (n) => {
   };
   // Millimetres to CSS pixels, for the sections that measure a print; sections of their own use it too.
   const mm = (value) => value / 25.4 * 96;
-  // Spreadsheets come in through a dialog of their own: Import → Spreadsheet (CSV) → Import spreadsheets…, then Choose files….
-  const openSpreadsheetDialog = async (p) => { await p.getByRole("button", { name: "Import", exact: true }).click(); await p.waitForTimeout(250); await p.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click(); await p.waitForTimeout(250); await p.getByRole("menuitem", { name: "Import spreadsheets…" }).click(); await p.waitForTimeout(300); };
-  const chooseSpreadsheets = async (p, files) => { await openSpreadsheetDialog(p); const chooser = p.waitForEvent("filechooser"); await p.getByRole("dialog", { name: "Import spreadsheets" }).getByRole("button", { name: "Choose files…" }).click(); await (await chooser).setFiles(files); await p.waitForTimeout(600); };
+  // Every kind of file comes in through Import → Open files… (from 1.9.0; the owner: all import in one place): a map file, spreadsheets or a picture.
+  const openFiles = async (p, files) => { await p.getByRole("button", { name: "Import", exact: true }).click(); await p.waitForTimeout(250); const chooser = p.waitForEvent("filechooser"); await p.getByRole("menuitem", { name: /Open files/ }).click(); await (await chooser).setFiles(files); await p.waitForTimeout(600); };
+  const chooseSpreadsheets = openFiles;
   // The print dialog's choices are made in its table of sheets (a cell is a paper and a way to split) and with
   // its box for one big page. These work on a dialog or a whole page.
   const SPLIT_COLUMN = { sheet: 0, panel: 1, full: 2 };
@@ -908,30 +908,14 @@ const sectionStart = (n) => {
     // editor asks first. Stops and routes are replaced by the same ones; the tickets come as new decks.
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.waitForTimeout(250);
-    await page.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click();
-    await page.waitForTimeout(250);
-    const csvItems = (await page.getByRole("menu").last().getByRole("menuitem").allTextContents()).map((t) => t.trim());
-    check("Import → Spreadsheet has the import first, and then, plainly marked as a download, the templates", JSON.stringify(csvItems) === JSON.stringify(["Import spreadsheets…", "Templates to fill in (.zip)"]), csvItems.join(" | "));
-    await page.getByRole("menuitem", { name: "Import spreadsheets…" }).click();
-    await page.waitForTimeout(300);
-    const csvDialog = page.getByRole("dialog", { name: "Import spreadsheets" });
-    check("it opens a dialog that says which files to choose, stops, routes and tickets, one or several", (await csvDialog.count()) === 1 && /stops/i.test(await csvDialog.textContent()) && /routes/i.test(await csvDialog.textContent()) && /tickets/i.test(await csvDialog.textContent()));
-    check("with a button to choose the files and the column guide as a link, and no download in it", (await csvDialog.getByRole("button", { name: "Choose files…" }).count()) === 1 && (await csvDialog.getByRole("link", { name: /Column guide/ }).count()) === 1 && (await csvDialog.getByRole("button", { name: /Download/ }).count()) === 0);
-    const guideLink = await csvDialog.getByRole("link", { name: /Column guide/ }).getAttribute("href");
-    check("the column guide opens from the repository, in a new tab", guideLink === "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md" && (await csvDialog.getByRole("link", { name: /Column guide/ }).getAttribute("target")) === "_blank", String(guideLink));
-    // Nothing in the dialog runs past its edge, at the usual width and at a narrow window (the buttons did).
-    const fitsDialog = () => csvDialog.evaluate((el) => { const box = el.getBoundingClientRect(); return { overflow: el.scrollWidth - el.clientWidth, outside: [...el.querySelectorAll("button, a")].filter((x) => { const r = x.getBoundingClientRect(); return r.right > box.right + 0.5 || r.left < box.left - 0.5; }).map((x) => x.textContent.trim()) }; });
-    const fitWide = await fitsDialog();
-    check("every part of the dialog is inside it: no sideways scroll, no button past the edge", fitWide.overflow <= 1 && fitWide.outside.length === 0, JSON.stringify(fitWide));
-    await page.setViewportSize({ width: 600, height: 900 });
-    await page.waitForTimeout(300);
-    const fitNarrow = await fitsDialog();
-    check("also in a window 600 wide", fitNarrow.overflow <= 1 && fitNarrow.outside.length === 0, JSON.stringify(fitNarrow));
-    await page.setViewportSize({ width: 1500, height: 1000 });
-    await page.waitForTimeout(300);
-    check("and the dialog says where the templates are, in the words of the menu", /Templates to fill in/.test(await csvDialog.textContent()) && /Export/.test(await csvDialog.textContent()));
+    const importItems = (await page.getByRole("menu").last().getByRole("menuitem").allTextContents()).map((t) => t.trim());
+    check("Import opens every kind of file from one item first, says what it takes, then tickets only, the templates, the column guide, and a new empty map", /^Open files…A map file, spreadsheets \(CSV\) or a background picture$/.test(importItems[0]) && importItems.slice(1).join(" | ") === "Tickets only, from a map file… | Templates to fill in (.zip) | Spreadsheet column guide ↗ | New empty map…", importItems.join(" | "));
+    const guideLink = await page.getByRole("menuitem", { name: /column guide/ }).getAttribute("href");
+    check("the column guide opens from the repository, in a new tab", guideLink === "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md" && (await page.getByRole("menuitem", { name: /column guide/ }).getAttribute("target")) === "_blank", String(guideLink));
+    const accepts = await page.evaluate(() => [...document.querySelectorAll('input[type="file"]')].map((i) => i.accept).find((a) => /\.json/.test(a) && /\.csv/.test(a)) || "");
+    check("Open files takes a map file, spreadsheets and pictures alike, so none is greyed out in the chooser", [".json", ".csv", ".tsv", ".txt", ".png", ".jpg", ".webp"].every((ext) => accepts.includes(ext)), accepts);
     const chooser = page.waitForEvent("filechooser");
-    await csvDialog.getByRole("button", { name: "Choose files…" }).click();
+    await page.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser).setFiles([stops.file, routes.file, tickets.file]);
     await page.waitForTimeout(600);
     const ask = await page.getByRole("alertdialog").textContent().catch(() => "");
@@ -968,7 +952,7 @@ const sectionStart = (n) => {
     check("each template is a .csv named for its kind, with a header and example rows", templates.every((t, i) => t.name === `${["stops", "routes", "tickets"][i]}-template.csv` && t.bom && t.header.length >= 3 && t.rows.length >= 2), templates.map((t) => `${t.name} ${t.rows.length}`).join(", "));
     await page.waitForTimeout(300);
     check("and the screen says that the zip was saved", /spreadsheet-templates\.zip/.test((await page.locator("[data-sonner-toast]").allTextContents()).join(" ")), (await page.locator("[data-sonner-toast]").allTextContents()).join(" | "));
-    const openImportCsvMenu = async () => { await page.getByRole("button", { name: "Import", exact: true }).click(); await page.waitForTimeout(250); await page.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click(); await page.waitForTimeout(250); };
+    const openImportCsvMenu = async () => { await page.getByRole("button", { name: "Import", exact: true }).click(); await page.waitForTimeout(250); };
     const zipFromImport = await zipDownload(openImportCsvMenu, { menuitem: "Templates to fill in (.zip)" });
     check("the Import menu's download is the same zip as Export's: the same files, with the same contents", zipFromImport.name === "spreadsheet-templates.zip" && JSON.stringify(zipFromImport.entries) === JSON.stringify(zipFromExport.entries) && zipFromImport.entries.every((name) => fs.readFileSync(path.join(zipFromImport.dir, name), "utf8") === fs.readFileSync(path.join(zipFromExport.dir, name), "utf8")));
     await page.waitForTimeout(300);
@@ -4553,7 +4537,7 @@ const sectionStart = (n) => {
     const importAs = async (item, file) => {
       await to.getByRole("button", { name: "Import", exact: true }).click(); await to.waitForTimeout(250);
       const chooser = to.waitForEvent("filechooser");
-      await to.getByRole("menuitem", { name: item, exact: true }).click();
+      await to.getByRole("menuitem", { name: item === "Tickets only" ? "Tickets only, from a map file…" : /Open files/ }).click();
       await (await chooser).setFiles(file); await to.waitForTimeout(700);
     };
     await importAs("Tickets only", toFile("whole-map.json", wrap("map", other)));
@@ -4603,7 +4587,7 @@ const sectionStart = (n) => {
     const importFile = async (file) => {
       await nv.getByRole("button", { name: "Import", exact: true }).click(); await nv.waitForTimeout(250);
       const chooser = nv.waitForEvent("filechooser");
-      await nv.getByRole("menuitem", { name: "Map project", exact: true }).click();
+      await nv.getByRole("menuitem", { name: /Open files/ }).click();
       await (await chooser).setFiles(file); await nv.waitForTimeout(700);
       if (await nv.getByRole("alertdialog").count()) { await nv.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await nv.waitForTimeout(500); }
     };
@@ -7308,8 +7292,8 @@ const sectionStart = (n) => {
     check("the number of stops can be typed key by key: 25 gives about 25 stops", /about 25 stops/.test(await ap.locator("#ai-prompt").inputValue()) && (await ap.locator("#ai-stops").inputValue()) === "25", await ap.locator("#ai-stops").inputValue());
     await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("500", { delay: 60 }); await ap.keyboard.press("Tab"); await ap.waitForTimeout(150);
     check("and a number beyond what the board holds is held to its most when the field is left", (await ap.locator("#ai-stops").inputValue()) === "80" && /about 80 stops/.test(await ap.locator("#ai-prompt").inputValue()), await ap.locator("#ai-stops").inputValue());
-    await dialog.getByRole("button", { name: /Import the spreadsheets/ }).click(); await ap.waitForTimeout(400);
-    check("Import the spreadsheets goes straight to the spreadsheet import", (await ap.getByRole("dialog", { name: "Import spreadsheets" }).count()) === 1);
+    const importChooser = await Promise.all([ap.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), dialog.getByRole("button", { name: /Import the spreadsheets/ }).click()]).then(([c]) => c); await ap.waitForTimeout(400);
+    check("Import the spreadsheets goes straight to the file chooser", importChooser !== null);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
@@ -7359,7 +7343,7 @@ const sectionStart = (n) => {
     fs.writeFileSync(misnamed, Buffer.from(jpegBase64, "base64"));
     await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
     const chooser = kp.waitForEvent("filechooser");
-    await kp.getByRole("menuitem", { name: "Background image", exact: true }).click();
+    await kp.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser).setFiles(misnamed); await kp.waitForTimeout(1200);
     const withPicture = await stored();
     check("a JPEG named .png is taken in as a background picture", Boolean(withPicture.backgroundImage) && /^data:image\//.test(withPicture.backgroundImage.dataUrl), withPicture.backgroundImage ? withPicture.backgroundImage.dataUrl.slice(0, 30) : "none");
@@ -7371,7 +7355,7 @@ const sectionStart = (n) => {
     fs.writeFileSync(bgFile, JSON.stringify({ format: "ticket-to-ride-map", version: 3, kind: "background", payload: { background: [], backgroundImage: { dataUrl: "data:image/png;base64,AAAAAAAA", naturalWidth: 10, naturalHeight: 10, x: 0, y: 0, width: 10, height: 10 } } }));
     await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
     const chooser2 = kp.waitForEvent("filechooser");
-    await kp.getByRole("menuitem", { name: "Map project", exact: true }).click();
+    await kp.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser2).setFiles(bgFile); await kp.waitForTimeout(900);
     const toasts = (await kp.locator("[data-sonner-toast]").allTextContents()).join(" | ");
     check("a background file whose picture is not a picture says that it was left out", /background file/i.test(toasts) && /picture/i.test(toasts) && /left out/i.test(toasts), toasts);

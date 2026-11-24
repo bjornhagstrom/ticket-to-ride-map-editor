@@ -10,7 +10,7 @@ are, look at the result, and then replace the rows with your own.
 
 ## The three files
 
-You can import one file or several at once: choose them together in the **Import spreadsheets…** dialog, with **Choose files…**.
+You can import one file or several at once: choose them together with **Import → Open files…**, which also opens map files and background pictures.
 
 - **Stops and routes replace the stops and routes on the map.** If the map already has some, the
   editor asks first. Background, notes, styles and settings are kept.
