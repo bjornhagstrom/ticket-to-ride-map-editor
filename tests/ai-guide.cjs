@@ -57,12 +57,20 @@ const verdictsAt = (map, length, distance, double) => {
 const allOk = (map, length, distance) => [...verdictsAt(map, length, distance, false), ...verdictsAt(map, length, distance, true)].every((v) => v === "ok");
 for (const [label, map] of boards) {
   const ranges = guide.lengthDistances(map);
-  const wrong = ranges.filter((r) => !allOk(map, r.length, r.min) || !allOk(map, r.length, r.max) || !allOk(map, r.length, Math.round((r.min + r.max) / 2)) || verdictsAt(map, r.length, r.min - 1, false)[0] !== "short" || !verdictsAt(map, r.length, r.max + 1, true).includes("long"));
+  const wrong = ranges.length === 0 ? [{ empty: true }] : ranges.filter((r) => !allOk(map, r.length, r.min) || !allOk(map, r.length, r.max) || !allOk(map, r.length, Math.round((r.min + r.max) / 2)) || verdictsAt(map, r.length, r.min - 1, false)[0] !== "short" || !verdictsAt(map, r.length, r.max + 1, true).includes("long"));
   check(`on ${label}, every distance in the table is one Map balance finds right for its length, alone or doubled, and one step outside it is not`, wrong.length === 0 && ranges.every((r) => r.min < r.max), JSON.stringify(wrong.length ? wrong : ranges));
   const p = guide.aiMapPrompt({ subject: "x", stops: 30, map });
   const board = boardOf(map);
   check(`on ${label}, the prompt gives that board's size and table`, p.includes(`X from 0 to ${board.width} across and Y from 0 to ${board.height} down`) && p.includes(ranges.map((r) => `length ${r.length}: ${r.min} to ${r.max}`).join("; ")));
 }
+check("the standard board's table has all six lengths, each one taking a double route", guide.lengthDistances(standard).length === 6 && guide.lengthDistances(standard).every((r) => r.double && r.min <= r.max));
+// Codex on 1.9.0: with 5 mm wagons 30 mm wide, no gap or end margin, and a lane gap of 30 mm, every row came out as 10 to 9.
+const odd = { ...standard, wagonMm: { length: 5, width: 30, gap: 0, endMargin: 0 }, laneGapMm: 30 };
+const oddRows = guide.lengthDistances(odd);
+const oddPrompt = guide.aiMapPrompt({ subject: "x", stops: 30, map: odd });
+const inverted = [...oddPrompt.matchAll(/length (\d): (\d+) to (\d+)/g)].filter((m) => Number(m[2]) > Number(m[3]));
+check("no range in the table is ever upside down: where no distance fits a double route, the row is a single route's and says so", oddRows.length > 0 && oddRows.every((r) => r.min <= r.max) && inverted.length === 0 && oddRows.filter((r) => !r.double).every((r) => verdictsAt(odd, r.length, r.min, false)[0] === "ok" && verdictsAt(odd, r.length, r.max, false)[0] === "ok"), JSON.stringify(oddRows));
+check("and the prompt marks those lengths single routes only, and asks for no dead end when no length takes a double route", oddRows.some((r) => !r.double) ? /single routes only/.test(oddPrompt) && (oddRows.some((r) => r.double) || /No dead ends/.test(oddPrompt)) : true, (oddPrompt.match(/length 1:[^\n]*/) || [""])[0]);
 check("a double route's lanes are longer than the straight line, so the table's top is below a single route's own", guide.lengthDistances(standard)[1].max < 124 && verdictsAt(standard, 2, 124, false)[0] === "ok", JSON.stringify(guide.lengthDistances(standard)[1]));
 check("a map's own lane gap is taken into account: a wide one lowers the top further", guide.lengthDistances({ ...standard, laneGapMm: 20 })[1].max < guide.lengthDistances(standard)[1].max);
 const fractional = guide.aiMapPrompt({ subject: "x", stops: 30, map: { ...standard, panelMm: { width: 263.3, height: 262.5 } } });
