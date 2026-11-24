@@ -3,17 +3,21 @@
 The editor reads stops, routes and tickets from spreadsheets saved as CSV, and writes them back out.
 This page says what goes in each column. The quickest start is the templates: one zip with a file for each
 of the three kinds below (`stops-template.csv`, `routes-template.csv`, `tickets-template.csv`) and this
-guide (`columns.md`). Get it from **Import → Spreadsheet (CSV) → Download templates (.zip)**, or from
+guide (`columns.md`). Get it from **Import → Templates to fill in (.zip)**, or from
 **Export → Spreadsheet (CSV) → Templates to fill in (.zip)**: the same file. Each template has the
 main columns below and a few example rows (the bends, and the ids, are only in what the editor exports). The three together make a tiny map, so you can import them as they
 are, look at the result, and then replace the rows with your own.
 
 ## The three files
 
-You can import one file or several at once: choose them together in the **Import spreadsheets…** dialog, with **Choose files…**.
+You can import one file or several at once: choose them together with **Import → Open files…**, which also opens map files and background pictures.
 
 - **Stops and routes replace the stops and routes on the map.** If the map already has some, the
   editor asks first. Background, notes, styles and settings are kept.
+- **A file of stops alone replaces only the stops**, and keeps the map's routes between stops the file has
+  (found by id, else by name); a route to a stop the file leaves out is left out and counted. **A file of
+  routes alone replaces only the routes**, and keeps every stop of the map where it is. So the order of the
+  files does not matter: routes first and stops after ends as stops first and routes after (from 1.9.0).
 - **Tickets always arrive as new decks**, beside the decks you have. A ticket file on its own is matched
   to the stops already on the map, by id when a row has one that the map has, otherwise by name.
 - **Names tie the files together, and ids do when there are any.** A route from `Harbour` to `Hill Town`

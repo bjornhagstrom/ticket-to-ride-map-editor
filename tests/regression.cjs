@@ -43,6 +43,7 @@ const CHROMIUM_ONLY = [
   [/read from the PDF itself/, "reads the PDF"],
   [/^and the pages are the sum of the three on their own/, "a PDF count: with no PDF every count is 0 and the sum holds for nothing"],
   [/^and the pages are the board's plus the rules'$/, "a PDF count, as above"],
+  [/^Copy the prompt puts it on the clipboard$/, "WebKit's test browser gives no clipboard permission to read it back"],
 ];
 const skipped = [];
 const check = (label, pass, detail = "") => {
@@ -137,9 +138,11 @@ const sectionStart = (n) => {
   };
   // Millimetres to CSS pixels, for the sections that measure a print; sections of their own use it too.
   const mm = (value) => value / 25.4 * 96;
-  // Spreadsheets come in through a dialog of their own: Import → Spreadsheet (CSV) → Import spreadsheets…, then Choose files….
-  const openSpreadsheetDialog = async (p) => { await p.getByRole("button", { name: "Import", exact: true }).click(); await p.waitForTimeout(250); await p.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click(); await p.waitForTimeout(250); await p.getByRole("menuitem", { name: "Import spreadsheets…" }).click(); await p.waitForTimeout(300); };
-  const chooseSpreadsheets = async (p, files) => { await openSpreadsheetDialog(p); const chooser = p.waitForEvent("filechooser"); await p.getByRole("dialog", { name: "Import spreadsheets" }).getByRole("button", { name: "Choose files…" }).click(); await (await chooser).setFiles(files); await p.waitForTimeout(600); };
+  // Every kind of file comes in through Import → Open files… (from 1.9.0; the owner: all import in one place): a map file, spreadsheets or a picture.
+  const openFiles = async (p, files) => { await p.getByRole("button", { name: "Import", exact: true }).click(); await p.waitForTimeout(250); const chooser = p.waitForEvent("filechooser"); await p.getByRole("menuitem", { name: /Open files/ }).click(); await (await chooser).setFiles(files); await p.waitForTimeout(600); };
+  const chooseSpreadsheets = openFiles;
+  // A plain picture of the given size, drawn in the page and saved as a PNG file, for the sections that bring in a background picture.
+  const pictureFile = async (p, width, height, name = "picture.png") => { const b64 = await p.evaluate(([w, h]) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#6a9"; g.fillRect(0, 0, w, h); g.fillStyle = "#245"; g.fillRect(0, 0, w, h / 3); return c.toDataURL("image/png").split(",")[1]; }, [width, height]); const f = path.join(os.tmpdir(), `ttr-${Date.now()}-${name}`); fs.writeFileSync(f, Buffer.from(b64, "base64")); return f; };
   // The print dialog's choices are made in its table of sheets (a cell is a paper and a way to split) and with
   // its box for one big page. These work on a dialog or a whole page.
   const SPLIT_COLUMN = { sheet: 0, panel: 1, full: 2 };
@@ -908,30 +911,14 @@ const sectionStart = (n) => {
     // editor asks first. Stops and routes are replaced by the same ones; the tickets come as new decks.
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.waitForTimeout(250);
-    await page.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click();
-    await page.waitForTimeout(250);
-    const csvItems = (await page.getByRole("menu").last().getByRole("menuitem").allTextContents()).map((t) => t.trim());
-    check("Import → Spreadsheet has the import first, and then, plainly marked as a download, the templates", JSON.stringify(csvItems) === JSON.stringify(["Import spreadsheets…", "Templates to fill in (.zip)"]), csvItems.join(" | "));
-    await page.getByRole("menuitem", { name: "Import spreadsheets…" }).click();
-    await page.waitForTimeout(300);
-    const csvDialog = page.getByRole("dialog", { name: "Import spreadsheets" });
-    check("it opens a dialog that says which files to choose, stops, routes and tickets, one or several", (await csvDialog.count()) === 1 && /stops/i.test(await csvDialog.textContent()) && /routes/i.test(await csvDialog.textContent()) && /tickets/i.test(await csvDialog.textContent()));
-    check("with a button to choose the files and the column guide as a link, and no download in it", (await csvDialog.getByRole("button", { name: "Choose files…" }).count()) === 1 && (await csvDialog.getByRole("link", { name: /Column guide/ }).count()) === 1 && (await csvDialog.getByRole("button", { name: /Download/ }).count()) === 0);
-    const guideLink = await csvDialog.getByRole("link", { name: /Column guide/ }).getAttribute("href");
-    check("the column guide opens from the repository, in a new tab", guideLink === "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md" && (await csvDialog.getByRole("link", { name: /Column guide/ }).getAttribute("target")) === "_blank", String(guideLink));
-    // Nothing in the dialog runs past its edge, at the usual width and at a narrow window (the buttons did).
-    const fitsDialog = () => csvDialog.evaluate((el) => { const box = el.getBoundingClientRect(); return { overflow: el.scrollWidth - el.clientWidth, outside: [...el.querySelectorAll("button, a")].filter((x) => { const r = x.getBoundingClientRect(); return r.right > box.right + 0.5 || r.left < box.left - 0.5; }).map((x) => x.textContent.trim()) }; });
-    const fitWide = await fitsDialog();
-    check("every part of the dialog is inside it: no sideways scroll, no button past the edge", fitWide.overflow <= 1 && fitWide.outside.length === 0, JSON.stringify(fitWide));
-    await page.setViewportSize({ width: 600, height: 900 });
-    await page.waitForTimeout(300);
-    const fitNarrow = await fitsDialog();
-    check("also in a window 600 wide", fitNarrow.overflow <= 1 && fitNarrow.outside.length === 0, JSON.stringify(fitNarrow));
-    await page.setViewportSize({ width: 1500, height: 1000 });
-    await page.waitForTimeout(300);
-    check("and the dialog says where the templates are, in the words of the menu", /Templates to fill in/.test(await csvDialog.textContent()) && /Export/.test(await csvDialog.textContent()));
+    const importItems = (await page.getByRole("menu").last().getByRole("menuitem").allTextContents()).map((t) => t.trim());
+    check("Import opens every kind of file from one item first, says what it takes, then tickets only, the templates, the column guide, and a new empty map", /^Open files…A map file, spreadsheets \(CSV\) or a background picture$/.test(importItems[0]) && importItems.slice(1).join(" | ") === "Tickets only, from a map file… | Templates to fill in (.zip) | Spreadsheet column guide ↗ | New empty map…", importItems.join(" | "));
+    const guideLink = await page.getByRole("menuitem", { name: /column guide/ }).getAttribute("href");
+    check("the column guide opens from the repository, in a new tab", guideLink === "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md" && (await page.getByRole("menuitem", { name: /column guide/ }).getAttribute("target")) === "_blank", String(guideLink));
+    const accepts = await page.evaluate(() => [...document.querySelectorAll('input[type="file"]')].map((i) => i.accept).find((a) => /\.json/.test(a) && /\.csv/.test(a)) || "");
+    check("Open files takes a map file, spreadsheets and pictures alike, so none is greyed out in the chooser", [".json", ".csv", ".tsv", ".txt", ".png", ".jpg", ".webp"].every((ext) => accepts.includes(ext)), accepts);
     const chooser = page.waitForEvent("filechooser");
-    await csvDialog.getByRole("button", { name: "Choose files…" }).click();
+    await page.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser).setFiles([stops.file, routes.file, tickets.file]);
     await page.waitForTimeout(600);
     const ask = await page.getByRole("alertdialog").textContent().catch(() => "");
@@ -968,7 +955,7 @@ const sectionStart = (n) => {
     check("each template is a .csv named for its kind, with a header and example rows", templates.every((t, i) => t.name === `${["stops", "routes", "tickets"][i]}-template.csv` && t.bom && t.header.length >= 3 && t.rows.length >= 2), templates.map((t) => `${t.name} ${t.rows.length}`).join(", "));
     await page.waitForTimeout(300);
     check("and the screen says that the zip was saved", /spreadsheet-templates\.zip/.test((await page.locator("[data-sonner-toast]").allTextContents()).join(" ")), (await page.locator("[data-sonner-toast]").allTextContents()).join(" | "));
-    const openImportCsvMenu = async () => { await page.getByRole("button", { name: "Import", exact: true }).click(); await page.waitForTimeout(250); await page.getByRole("menuitem", { name: "Spreadsheet (CSV)" }).click(); await page.waitForTimeout(250); };
+    const openImportCsvMenu = async () => { await page.getByRole("button", { name: "Import", exact: true }).click(); await page.waitForTimeout(250); };
     const zipFromImport = await zipDownload(openImportCsvMenu, { menuitem: "Templates to fill in (.zip)" });
     check("the Import menu's download is the same zip as Export's: the same files, with the same contents", zipFromImport.name === "spreadsheet-templates.zip" && JSON.stringify(zipFromImport.entries) === JSON.stringify(zipFromExport.entries) && zipFromImport.entries.every((name) => fs.readFileSync(path.join(zipFromImport.dir, name), "utf8") === fs.readFileSync(path.join(zipFromExport.dir, name), "utf8")));
     await page.waitForTimeout(300);
@@ -1876,7 +1863,7 @@ const sectionStart = (n) => {
   await page.getByRole("button", { name: /Help/ }).click();
   await page.waitForTimeout(300);
   const helpItems = await page.locator('[role="menuitem"]').allTextContents();
-  check("Help offers the guide, About, What's new and the source code, and nothing clutters the header", helpItems.length === 4 && helpItems.some((t) => /About/.test(t)) && helpItems.some((t) => /What.s new/.test(t)) && helpItems.some((t) => /Source code/.test(t)), helpItems.join(" | "));
+  check("Help offers the guide, Build a map with AI, About, What's new and the source code, and nothing clutters the header", helpItems.length === 5 && helpItems.some((t) => /Build a map with AI/.test(t)) && helpItems.some((t) => /About/.test(t)) && helpItems.some((t) => /What.s new/.test(t)) && helpItems.some((t) => /Source code/.test(t)), helpItems.join(" | "));
   await page.getByRole("menuitem", { name: /About/ }).click();
   await page.waitForTimeout(1200);
   check("About is a page of its own", page.url().includes("/about"), page.url());
@@ -4553,7 +4540,7 @@ const sectionStart = (n) => {
     const importAs = async (item, file) => {
       await to.getByRole("button", { name: "Import", exact: true }).click(); await to.waitForTimeout(250);
       const chooser = to.waitForEvent("filechooser");
-      await to.getByRole("menuitem", { name: item, exact: true }).click();
+      await to.getByRole("menuitem", { name: item === "Tickets only" ? "Tickets only, from a map file…" : /Open files/ }).click();
       await (await chooser).setFiles(file); await to.waitForTimeout(700);
     };
     await importAs("Tickets only", toFile("whole-map.json", wrap("map", other)));
@@ -4603,7 +4590,7 @@ const sectionStart = (n) => {
     const importFile = async (file) => {
       await nv.getByRole("button", { name: "Import", exact: true }).click(); await nv.waitForTimeout(250);
       const chooser = nv.waitForEvent("filechooser");
-      await nv.getByRole("menuitem", { name: "Map project", exact: true }).click();
+      await nv.getByRole("menuitem", { name: /Open files/ }).click();
       await (await chooser).setFiles(file); await nv.waitForTimeout(700);
       if (await nv.getByRole("alertdialog").count()) { await nv.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await nv.waitForTimeout(500); }
     };
@@ -6552,6 +6539,9 @@ const sectionStart = (n) => {
     // Dragging a stop at four times the size moves it by the map distance under the hand.
     const visibleStop = 3;
     await zm.evaluate((i) => document.querySelectorAll("g.stop")[i].scrollIntoView({ block: "center", inline: "center" }), visibleStop); await settleZ();
+    // The size is read once it has stood still: under load (six WebKit jobs at once) a zoom could still be growing when it was read (1.9.0).
+    await zm.waitForFunction(() => { const w = document.querySelector(".map-canvas").getBoundingClientRect().width; const seen = (window.__ttrWidths ||= []); seen.push(w); if (seen.length > 4) seen.shift(); return seen.length === 4 && seen.every((x) => x === w); }, null, { polling: 100, timeout: 5000 }).catch(() => {});
+    await zm.evaluate(() => { delete window.__ttrWidths; });
     const s0 = await stopAt(visibleStop), stored0 = JSON.parse(await mapNow()).stops[visibleStop];
     const scale = await zm.evaluate(() => { const c = document.querySelector(".map-canvas"); return c.viewBox.baseVal.width / c.getBoundingClientRect().width; });
     await zm.mouse.move(s0.x, s0.y); await zm.mouse.down(); await zm.mouse.move(s0.x + 80, s0.y + 40, { steps: 6 }); await zm.mouse.up(); await settleZ();
@@ -7279,6 +7269,56 @@ const sectionStart = (n) => {
     await np.context().close();
   }
 
+  // 93. Help → Build a map with AI (the owner, 2026-11-22): a prompt to copy into an AI assistant, which answers with the two spreadsheets the editor
+  // imports. The editor sends nothing anywhere: the person carries the prompt there and the files back.
+  if (wants(93)) {
+  sectionStart(93);
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    if (!webkitRun && !firefoxRun) await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+    const ap = await context.newPage();
+    ap.on("pageerror", (e) => errors.push(String(e)));
+    await ap.goto(BASE, { waitUntil: "networkidle" });
+    await loadExample(ap);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    const item = ap.getByRole("menuitem", { name: /Build a map with AI/ });
+    check("Help offers Build a map with AI", (await item.count()) === 1);
+    await item.click(); await ap.waitForTimeout(300);
+    const dialog = ap.getByRole("dialog", { name: /Build a map with AI/ });
+    check("it opens a guide of its own", (await dialog.count()) === 1);
+    check("it tells a person with a land taller than wide to choose a standing board in Settings first", /taller than it is wide/.test(await dialog.textContent()) && /Portrait \(standing\)/.test(await dialog.textContent()));
+    await ap.locator("#ai-subject").fill("the railways of Sweden around 1900"); await ap.waitForTimeout(150);
+    const prompt = await ap.locator("#ai-prompt").inputValue();
+    check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,X,Y/.test(prompt) && /From,To,Length,Colour/.test(prompt) && /X from 0 to 1100 across and Y from 0 to 731 down/.test(prompt) && /length 2: 79 to 113/.test(prompt), prompt.slice(0, 120));
+    check("the prompt cannot be changed by mistake in the guide: it is read only", (await ap.locator("#ai-prompt").getAttribute("readonly")) !== null);
+    await dialog.getByRole("button", { name: /Copy the prompt/ }).click(); await ap.waitForTimeout(300);
+    if (!firefoxRun) check("Copy the prompt puts it on the clipboard", webkitRun || (await ap.evaluate(() => navigator.clipboard.readText())) === prompt);
+    check("and says it did", /copied/i.test(await dialog.textContent()));
+    // The number of stops, typed key by key as a person does: 25 stays 25 (it was held to 8 on the 2 before), and 500 is held to the board's most on leaving.
+    await ap.locator("#ai-stops").click(); await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("25", { delay: 60 }); await ap.waitForTimeout(150);
+    check("the number of stops can be typed key by key: 25 gives about 25 stops", /about 25 stops/.test(await ap.locator("#ai-prompt").inputValue()) && (await ap.locator("#ai-stops").inputValue()) === "25", await ap.locator("#ai-stops").inputValue());
+    await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("500", { delay: 60 }); await ap.keyboard.press("Tab"); await ap.waitForTimeout(150);
+    check("and a number beyond what the board holds is held to its most when the field is left", (await ap.locator("#ai-stops").inputValue()) === "80" && /about 80 stops/.test(await ap.locator("#ai-prompt").inputValue()), await ap.locator("#ai-stops").inputValue());
+    // The owner, 2026-11-24: a name for the map names the files, and the person's wishes have a place of their own in the prompt. Typed as a person does.
+    await ap.locator("#ai-name").click(); await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("Sverige 1900", { delay: 30 });
+    await ap.locator("#ai-wishes").click(); await ap.keyboard.type("Kiruna and Narvik on it", { delay: 20 }); await ap.keyboard.press("Enter"); await ap.keyboard.type("a long route along the coast", { delay: 20 }); await ap.waitForTimeout(200);
+    const namedPrompt = await ap.locator("#ai-prompt").inputValue();
+    check("a name typed for the map names the files in the prompt and in the guide's steps", /named exactly sverige-1900-stops\.csv and sverige-1900-routes\.csv/.test(namedPrompt) && /sverige-1900-stops\.csv/.test(await dialog.locator(".ai-guide-steps").textContent()), (namedPrompt.match(/named exactly [^,]*/) || [""])[0]);
+    check("and the wishes typed stand in the prompt under My own wishes, one a line", /My own wishes for the map[^\n]*\n- Kiruna and Narvik on it\n- a long route along the coast\n/.test(namedPrompt), (namedPrompt.match(/My own wishes[\s\S]{0,120}/) || [""])[0]);
+    const importChooser = await Promise.all([ap.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), dialog.getByRole("button", { name: /Import the spreadsheets/ }).click()]).then(([c]) => c); await ap.waitForTimeout(400);
+    check("Import the spreadsheets goes straight to the file chooser", importChooser !== null);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
+    await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
+    await ap.getByRole("radio", { name: /Extended board 2×4/ }).check(); await ap.waitForTimeout(400);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    const extended = await ap.locator("#ai-prompt").inputValue();
+    check("on the Extended board chosen in Settings, the prompt gives that board's size and its own distances", /1053 × 526 mm, lying/.test(extended) && /length 2: 59 to 84/.test(extended) && !/length 2: 79 to 113/.test(extended), extended.match(/It is for[^.]*/)?.[0]);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await context.close();
+  }
+
   // 94. What fable's review of 1.8.3 found (2026-11-22), as a person meets it: a deck built keeping its tickets and saved as a new deck keeps them
   // after a reload, and a picture whose name says another type than its bytes stays on the map after a reload.
   if (wants(94)) {
@@ -7315,7 +7355,7 @@ const sectionStart = (n) => {
     fs.writeFileSync(misnamed, Buffer.from(jpegBase64, "base64"));
     await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
     const chooser = kp.waitForEvent("filechooser");
-    await kp.getByRole("menuitem", { name: "Background image", exact: true }).click();
+    await kp.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser).setFiles(misnamed); await kp.waitForTimeout(1200);
     const withPicture = await stored();
     check("a JPEG named .png is taken in as a background picture", Boolean(withPicture.backgroundImage) && /^data:image\//.test(withPicture.backgroundImage.dataUrl), withPicture.backgroundImage ? withPicture.backgroundImage.dataUrl.slice(0, 30) : "none");
@@ -7327,7 +7367,7 @@ const sectionStart = (n) => {
     fs.writeFileSync(bgFile, JSON.stringify({ format: "ticket-to-ride-map", version: 3, kind: "background", payload: { background: [], backgroundImage: { dataUrl: "data:image/png;base64,AAAAAAAA", naturalWidth: 10, naturalHeight: 10, x: 0, y: 0, width: 10, height: 10 } } }));
     await kp.getByRole("button", { name: "Import", exact: true }).click(); await kp.waitForTimeout(250);
     const chooser2 = kp.waitForEvent("filechooser");
-    await kp.getByRole("menuitem", { name: "Map project", exact: true }).click();
+    await kp.getByRole("menuitem", { name: /Open files/ }).click();
     await (await chooser2).setFiles(bgFile); await kp.waitForTimeout(900);
     const toasts = (await kp.locator("[data-sonner-toast]").allTextContents()).join(" | ");
     check("a background file whose picture is not a picture says that it was left out", /background file/i.test(toasts) && /picture/i.test(toasts) && /left out/i.test(toasts), toasts);
@@ -7341,6 +7381,161 @@ const sectionStart = (n) => {
     const back = await stored();
     check("Start over and then Undo brings the map back with its version, 2, not none", emptied.stops.length === 0 && back.stops.length > 0 && back.mapVersion && back.mapVersion.number === 2, `${emptied.stops.length} stops, then ${back.stops.length} stops at version ${back.mapVersion ? back.mapVersion.number : "none"}`);
     await kp.context().close();
+  }
+
+  // 95. The owner, 2026-11-24: on a standing board a note (the Not printed yet one) jumped from under the pointer when pressed, and could not be dragged to
+  // the right edge (a press on a note was measured as if the board were 1100 wide). Driven as a person drags, by the pointer.
+  if (wants(95)) {
+  sectionStart(95);
+    const np = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    np.on("pageerror", (e) => errors.push(String(e)));
+    await np.goto(BASE, { waitUntil: "load" });
+    await loadExample(np);
+    await np.getByRole("button", { name: "Settings" }).click(); await np.waitForTimeout(400);
+    await np.getByRole("radio", { name: /Portrait/ }).check(); await np.waitForTimeout(400);
+    await np.keyboard.press("Escape"); await np.waitForTimeout(400);
+    // The example's note: any note was measured wrong, the Not printed yet one with the rest.
+    const noteRect = () => np.locator("svg.map-canvas .note-box .note-box-bg").first().boundingBox();
+    const storedNote = () => np.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).notes[0]);
+    const canvas = await np.locator("svg.map-canvas").boundingBox();
+    const before = await noteRect();
+    const grab = { x: before.x + 40, y: before.y + 30 };
+    await np.mouse.move(grab.x, grab.y); await np.mouse.down();
+    await np.mouse.move(grab.x - 60, grab.y + 40, { steps: 6 }); await np.mouse.move(grab.x - 120, grab.y + 80, { steps: 6 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const after = await noteRect();
+    check("on a standing board a note dragged by the pointer moves with it: the spot grabbed stays under the pointer", Math.abs(after.x - (before.x - 120)) <= 3 && Math.abs(after.y - (before.y + 80)) <= 3, `moved ${Math.round(after.x - before.x)}, ${Math.round(after.y - before.y)} for -120, 80`);
+    const now = await noteRect();
+    await np.mouse.move(now.x + 30, now.y + 30); await np.mouse.down();
+    await np.mouse.move(canvas.x + canvas.width + 150, now.y + 30, { steps: 12 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const atEdge = await storedNote();
+    check("and it can be pushed all the way to the right edge of the board, and no further", Math.abs(atEdge.x + atEdge.width - 731) <= 1, `${Math.round(atEdge.x)} + ${atEdge.width} of 731`);
+    // The background picture was measured the same wrong way (the review of 1.9.0): dragged by the pointer, the spot grabbed stays under it.
+    await openFiles(np, [await pictureFile(np, 300, 200)]);
+    const picture = () => np.locator("svg.map-canvas .background-image image").first().boundingBox();
+    const was = await picture();
+    const at = { x: was.x + was.width / 2, y: was.y + was.height * 0.6 };
+    await np.mouse.move(at.x, at.y); await np.mouse.down();
+    await np.mouse.move(at.x - 50, at.y + 30, { steps: 6 }); await np.mouse.move(at.x - 100, at.y + 60, { steps: 6 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const now2 = await picture();
+    check("on a standing board the background picture dragged by the pointer moves with it", Math.abs(now2.x - (was.x - 100)) <= 3 && Math.abs(now2.y - (was.y + 60)) <= 3, `moved ${Math.round(now2.x - was.x)}, ${Math.round(now2.y - was.y)} for -100, 60`);
+    await np.context().close();
+  }
+
+  // 96. The owner, 2026-11-24: importing the routes first and then the stops lost the routes; the other way round worked. Now a file of stops
+  // alone keeps the map's routes between its stops, and a file of routes alone keeps the map's stops, and the question says which.
+  if (wants(96)) {
+  sectionStart(96);
+    const op = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    op.on("pageerror", (e) => errors.push(String(e)));
+    await op.goto(BASE, { waitUntil: "load" });
+    await op.getByRole("button", { name: "Start with a blank map" }).click(); await op.waitForTimeout(400); await op.keyboard.press("Escape"); await op.waitForTimeout(300);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-order-"));
+    const routesFile = path.join(dir, "routes.csv"), stopsFile = path.join(dir, "stops.csv");
+    fs.writeFileSync(routesFile, "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n");
+    fs.writeFileSync(stopsFile, "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n");
+    const storedMap = () => op.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    const startStops = (await storedMap()).stops.length;
+    await chooseSpreadsheets(op, [routesFile]);
+    if (await op.getByRole("alertdialog").count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    const first = await storedMap();
+    check("routes alone on a blank map: the three routes, and their stops made from the names", first.routes.length === 3 && first.stops.length === startStops + 3, `${startStops} stops before; ${first.stops.length} stops, ${first.routes.length} routes`);
+    await chooseSpreadsheets(op, [stopsFile]);
+    const ask = await op.getByRole("alertdialog").textContent().catch(() => "");
+    check("then stops alone: the question says only the stops are replaced and the routes between them kept", /Replace the stops\?/.test(ask) && /routes between stops the file has are kept/.test(ask), ask);
+    await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(600);
+    const second = await storedMap();
+    const gamma = second.stops.find((s) => s.name === "Gamma");
+    check("and the routes are still there, between the stops where the stop file puts them", second.routes.length === 3 && gamma && gamma.x === 440 && gamma.y === 240, `${second.routes.length} routes; Gamma at ${gamma && [gamma.x, gamma.y]}`);
+    const toasts = (await op.locator("[data-sonner-toast]").allTextContents()).join(" | ");
+    check("and the notice says the routes were kept", /keeping 3 routes of the map/.test(toasts), toasts);
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    const undone = (await storedMap()).stops.find((s) => s.name === "Gamma");
+    check("Undo brings back the stops as they were before the stop file", undone && undone.x !== 440, undone && String(undone.x));
+    // Open files takes one kind at a time: a spreadsheet and a picture together are refused, and the map is left alone.
+    const beforeMixed = JSON.stringify(await storedMap());
+    await openFiles(op, [stopsFile, await pictureFile(op, 40, 30)]);
+    const mixed = (await op.locator("[data-sonner-toast]").allTextContents()).join(" | ");
+    check("a spreadsheet and a picture chosen together: one kind at a time, it says, and nothing changes", /one kind of file at a time/.test(mixed) && JSON.stringify(await storedMap()) === beforeMixed, mixed);
+    // Import → New empty map… asks first, and empties the map.
+    await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
+    await op.getByRole("menuitem", { name: "New empty map…" }).click(); await op.waitForTimeout(300);
+    const resetAsk = op.getByRole("alertdialog");
+    check("New empty map… asks first", /Start over with an empty map\?/.test(await resetAsk.textContent()), await resetAsk.textContent());
+    await resetAsk.getByRole("button", { name: "Start over", exact: true }).click(); await op.waitForTimeout(500);
+    const emptied = await storedMap();
+    check("and then the map is empty: no stops, no routes", emptied.stops.length === 0 && emptied.routes.length === 0, `${emptied.stops.length} stops, ${emptied.routes.length} routes`);
+    fs.rmSync(dir, { recursive: true, force: true });
+    await op.context().close();
+  }
+
+  // 97. The owner, 2026-11-24: after an import the editor asks to turn the board when the stops would have clearly more room on it turned, both
+  // ways. Stops made for a standing board, read onto a lying one, stand where the file says once it is stood up; Undo lays it down again.
+  if (wants(97)) {
+  sectionStart(97);
+    const tp = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    tp.on("pageerror", (e) => errors.push(String(e)));
+    await tp.goto(BASE, { waitUntil: "load" });
+    await tp.getByRole("button", { name: "Start with a blank map" }).click(); await tp.waitForTimeout(400); await tp.keyboard.press("Escape"); await tp.waitForTimeout(300);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-turn-"));
+    const routes = "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\nD,E,2,Black\n";
+    const tallStops = path.join(dir, "stops.csv"), tallRoutes = path.join(dir, "routes.csv");
+    fs.writeFileSync(tallStops, "Name,Type,X,Y\nA,Regular,100,80\nB,Regular,300,300\nC,Regular,500,550\nD,Regular,400,800\nE,Regular,600,1040\n");
+    fs.writeFileSync(tallRoutes, routes);
+    const storedMap = () => tp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    // A background picture on the lying board first: turning the board for the stops must leave it as it is, north up like them.
+    await openFiles(tp, [await pictureFile(tp, 300, 200)]);
+    const pictureBefore = (await storedMap()).backgroundImage;
+    await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    const ask = tp.getByRole("alertdialog", { name: "Stand the board up?" });
+    check("stops made for a standing board, read onto a lying one: the editor asks to stand the board up", (await ask.count()) === 1, (await tp.getByRole("alertdialog").allTextContents()).join(" | "));
+    check("and says how much more room the stops get, and that north stays at the top", /% more room on a standing board/.test(await ask.textContent()) && /North stays at the top/.test(await ask.textContent()));
+    await ask.getByRole("button", { name: "Stand it up" }).click(); await tp.waitForTimeout(500);
+    const stood = await storedMap();
+    const e = stood.stops.find((s) => s.name === "E");
+    check("Stand it up: the board stands, and the stops stand exactly where the file says", stood.orientation === "portrait" && e && e.x === 600 && e.y === 1040 && stood.routes.length === 4, `${stood.orientation}; E at ${e && [e.x, e.y]}`);
+    check("and the background picture is left as it was, not turned with the board", stood.backgroundImage && (stood.backgroundImage.rotation ?? 0) === (pictureBefore.rotation ?? 0) && stood.backgroundImage.x === pictureBefore.x && stood.backgroundImage.y === pictureBefore.y, JSON.stringify(stood.backgroundImage && { r: stood.backgroundImage.rotation, x: stood.backgroundImage.x }));
+    await tp.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await tp.keyboard.press("ControlOrMeta+z"); await tp.waitForTimeout(400);
+    const undone = await storedMap();
+    check("one Undo lays the board down again, with the stops as they were read onto it", undone.orientation !== "portrait" && undone.stops.length === 5, String(undone.orientation));
+    // The other way: a wide map read onto the standing board.
+    await tp.keyboard.press("ControlOrMeta+Shift+z"); await tp.waitForTimeout(400);
+    const wideStops = path.join(dir, "wide-stops.csv");
+    fs.writeFileSync(wideStops, "Name,Type,X,Y\nA,Regular,60,100\nB,Regular,300,300\nC,Regular,560,200\nD,Regular,800,500\nE,Regular,1040,650\n");
+    await chooseSpreadsheets(tp, [wideStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    const askDown = tp.getByRole("alertdialog", { name: "Lay the board down?" });
+    check("and the other way: a wide map read onto a standing board asks to lay it down", (await askDown.count()) === 1 && (await storedMap()).orientation === "portrait", (await tp.getByRole("alertdialog").allTextContents()).join(" | "));
+    await askDown.getByRole("button", { name: "Keep the board as it is" }).click(); await tp.waitForTimeout(300);
+    check("Keep the board as it is leaves it standing", (await storedMap()).orientation === "portrait");
+    // A file that fits the board as it is asks nothing.
+    await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    check("stops that fit the board as it is: no question", (await tp.getByRole("alertdialog").count()) === 0);
+    // Over a map with tickets the ticket question opens too; Undo the import there closes the question about the board as well (the review of 1.9.0).
+    const ex = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    ex.on("pageerror", (e) => errors.push(String(e)));
+    await ex.goto(BASE, { waitUntil: "load" });
+    await loadExample(ex);
+    const exStops = path.join(dir, "example-tall.csv");
+    const exMap = await ex.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    fs.writeFileSync(exStops, "Name,Type,X,Y\n" + exMap.stops.map((st, i) => `${st.name},,${80 + (i % 3) * 230},${60 + Math.floor(i / 3) * 240}`).join("\n") + "\n");
+    await openFiles(ex, [exStops]);
+    if (await ex.getByRole("alertdialog", { name: /Replace/ }).count()) { await ex.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await ex.waitForTimeout(600); }
+    const ticketAsk = ex.getByRole("dialog", { name: "Tickets to stops that changed" });
+    const turnAsk = ex.locator('[role="alertdialog"]', { hasText: "Stand the board up?" });
+    const first = { tickets: await ticketAsk.count(), turn: await turnAsk.count() };
+    check("the ticket question comes first, alone, and the question about the board waits for it (two at once hide each other)", first.tickets === 1 && first.turn === 0, JSON.stringify(first));
+    if (await ticketAsk.count()) { await ticketAsk.getByRole("button", { name: "Undo the import" }).click(); await ex.waitForTimeout(500); }
+    check("Undo the import there: the question about the board never comes, and the board still lies", (await turnAsk.count()) === 0 && (await ex.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).orientation)) !== "portrait");
+    // And answered with Apply, the question about the board comes after it.
+    await openFiles(ex, [exStops]);
+    if (await ex.getByRole("alertdialog", { name: /Replace/ }).count()) { await ex.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await ex.waitForTimeout(600); }
+    if (await ticketAsk.count()) { await ticketAsk.getByRole("button", { name: "Apply" }).click(); await ex.waitForTimeout(500); }
+    check("answered with Apply, the question about the board comes next", (await ex.getByRole("alertdialog", { name: "Stand the board up?" }).count()) === 1);
+    await ex.context().close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    await tp.context().close();
   }
 
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }

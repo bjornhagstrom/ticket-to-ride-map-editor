@@ -226,6 +226,82 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("Northern Lights: a waypoint arrives as a junction", waypoints > 0 && lights.stops.filter((s) => s.type === "junction").length === waypoints, `${waypoints} waypoints`);
 }
 
+// A file of stops alone, or of routes alone, takes the place of only what it holds (the owner, 2026-11-24: routes first and then stops lost the
+// routes; the other way round worked). Stops alone keep the map's routes between stops the file has; routes alone keep the map's stops.
+{
+  const clone = (m) => JSON.parse(JSON.stringify(m));
+  const apply = (map, result) => ({ ...map, ...(result.network ? { stops: result.stops, routes: result.routes } : {}) });
+  const map = clone(initialMap);
+  const moved = "Name,Type,X,Y\n" + map.stops.map((st) => `${st.name},,${Math.round(st.x) + 10},${Math.round(st.y) + 10}`).join("\n") + "\n";
+  const onlyStops = imp.readCsvImport([{ name: "stops.csv", text: moved }], clone(map));
+  const byName = new Map(onlyStops.stops.map((st) => [st.name, st]));
+  const oldName = new Map(map.stops.map((st) => [st.id, st.name]));
+  const same = map.routes.every((r) => onlyStops.routes.some((n) => n.length === r.length && n.color === r.color && ((n.a === byName.get(oldName.get(r.a))?.id && n.b === byName.get(oldName.get(r.b))?.id) || (n.b === byName.get(oldName.get(r.a))?.id && n.a === byName.get(oldName.get(r.b))?.id))));
+  check("a file of stops alone keeps every route of the map, now between the stops of the file", onlyStops.part === "stops" && onlyStops.routes.length === map.routes.length && same && onlyStops.keptRoutes === map.routes.length, `${onlyStops.routes.length} of ${map.routes.length}, part ${onlyStops.part}`);
+  check("and the stops stand where the file says", onlyStops.stops.every((st) => { const was = map.stops.find((o) => o.name === st.name); return Math.abs(st.x - (Math.round(was.x) + 10)) < 0.01; }));
+  const lost = map.stops[0];
+  const fewer = "Name,Type,X,Y\n" + map.stops.slice(1).map((st) => `${st.name},,${Math.round(st.x)},${Math.round(st.y)}`).join("\n") + "\n";
+  const without = imp.readCsvImport([{ name: "stops.csv", text: fewer }], clone(map));
+  const atLost = map.routes.filter((r) => r.a === lost.id || r.b === lost.id).length;
+  check("a route of the map to a stop the file leaves out is left out, counted and said", atLost > 0 && without.routes.length === map.routes.length - atLost && without.droppedRoutes === atLost && without.warnings.some((w) => /route/.test(w) && w.includes(String(atLost)) || /route/.test(w) && /left out/.test(w)), `${atLost} at ${lost.name}; ${without.warnings.join(" | ")}`);
+
+  // The owner's case: routes first, on an empty map, then the stops.
+  let fresh = clone(emptyMap);
+  const routesFirst = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n" }], fresh);
+  fresh = apply(fresh, routesFirst);
+  const thenStops = imp.readCsvImport([{ name: "stops.csv", text: "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n" }], fresh);
+  fresh = apply(fresh, thenStops);
+  const at = (name) => fresh.stops.find((st) => st.name === name);
+  check("routes first and then stops: the three routes stay, and the stops stand where the stop file says", fresh.routes.length === 3 && at("Gamma") && at("Gamma").x === 440 && at("Alpha").y === 200 && fresh.routes.every((r) => fresh.stops.some((st) => st.id === r.a) && fresh.stops.some((st) => st.id === r.b)), `${fresh.routes.length} routes`);
+  // And the other way round, as before.
+  let other = clone(emptyMap);
+  other = apply(other, imp.readCsvImport([{ name: "stops.csv", text: "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n" }], other));
+  other = apply(other, imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n" }], other));
+  check("stops first and then routes ends the same: three routes, the stops where the file put them", other.routes.length === 3 && other.stops.find((st) => st.name === "Gamma").x === 440 && other.stops.length === 3);
+
+  // Routes alone keep the stops of the map that no route names.
+  const lonely = clone(map);
+  const routesOnly = imp.readCsvImport([{ name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], lonely);
+  check("a file of routes alone keeps every stop of the map, those it names and those it does not, where they were", routesOnly.part === "routes" && routesOnly.stops.length === map.stops.length && map.stops.every((st) => routesOnly.stops.some((n) => n.name === st.name && n.x === st.x && n.y === st.y)), `${routesOnly.stops.length} of ${map.stops.length}, part ${routesOnly.part}`);
+  check("and it replaces the routes: the one route of the file", routesOnly.routes.length === 1);
+  // Two stops of the map with one name (the review of 1.9.0): a routes file naming the first, with or without its id, keeps the second as well.
+  const twins = clone(map); twins.stops.push({ ...clone(map.stops[0]), id: "twin-of-first", x: 50, y: 50 });
+  for (const withIds of [false, true]) {
+    const text = withIds ? `From,From id,To,To id,Length,Colour\n${map.stops[0].name},${map.stops[0].id},${map.stops[1].name},${map.stops[1].id},2,Red\n` : `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n`;
+    const kept = imp.readCsvImport([{ name: "routes.csv", text }], clone(twins));
+    check(`routes alone ${withIds ? "with ids" : "by name"}: two stops of the map with one name are both kept`, kept.stops.length === twins.stops.length && kept.stops.some((st) => st.id === "twin-of-first"), `${kept.stops.length} of ${twins.stops.length}`);
+  }
+  // A stop of the file with a map stop's id is that stop, renamed or not: the id decides, as the docs say.
+  const renamed = "Name,Id,Type,X,Y\n" + map.stops.map((st, i) => `${i === 0 ? "Renamed Port" : st.name},${st.id},,${Math.round(st.x)},${Math.round(st.y)}`).join("\n") + "\n";
+  const byIdFirst = imp.readCsvImport([{ name: "stops.csv", text: renamed }], clone(map));
+  const firstId = byIdFirst.stops.find((st) => st.name === "Renamed Port")?.id;
+  check("stops alone: a route of the map follows its stop by id when the file renames it", byIdFirst.routes.length === map.routes.length && byIdFirst.routes.filter((r) => r.a === firstId || r.b === firstId).length === map.routes.filter((r) => r.a === map.stops[0].id || r.b === map.stops[0].id).length, `${byIdFirst.routes.length} routes`);
+  const both = imp.readCsvImport([{ name: "stops.csv", text: moved }, { name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], clone(map));
+  check("stops and routes together replace the network as before: only the routes of the file", both.part === "both" && both.routes.length === 1 && both.stops.length === map.stops.length && !both.keptRoutes);
+}
+
+// After an import the editor asks whether to turn the board when the stops would have clearly more room on it turned (the owner, 2026-11-24, both
+// ways): stops made for a standing board read onto a lying one, a tall land by latitude and longitude, and a wide map read onto a standing board.
+{
+  const lying = JSON.parse(JSON.stringify(emptyMap)), standing = { ...JSON.parse(JSON.stringify(emptyMap)), orientation: "portrait" };
+  const files = (text) => [{ name: "stops.csv", text }, { name: "routes.csv", text: "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\nD,E,2,Black\n" }];
+  const tall = files("Name,Type,X,Y\nA,Regular,100,80\nB,Regular,300,300\nC,Regular,500,550\nD,Regular,400,800\nE,Regular,600,1040\n");
+  const read = imp.readCsvImport(tall, lying);
+  const offer = imp.orientationOffer(tall, lying, read);
+  check("stops made for a standing board, read onto a lying one: the editor offers to stand it up", offer && offer.to === "portrait", JSON.stringify(offer && { to: offer.to, gain: offer.gain }));
+  check("and on the standing board the stops stand exactly where the file says", offer && offer.result.stops.find((st) => st.name === "E").x === 600 && offer.result.stops.find((st) => st.name === "E").y === 1040 && !offer.result.scaled);
+  check("the same file read onto a standing board: nothing to offer", imp.orientationOffer(tall, standing, imp.readCsvImport(tall, standing)) === null);
+  const wide = files("Name,Type,X,Y\nA,Regular,60,100\nB,Regular,300,300\nC,Regular,560,200\nD,Regular,800,500\nE,Regular,1040,650\n");
+  const wideOffer = imp.orientationOffer(wide, standing, imp.readCsvImport(wide, standing));
+  check("and the other way: a wide map read onto a standing board offers to lay it down", wideOffer && wideOffer.to === "landscape", JSON.stringify(wideOffer && { to: wideOffer.to, gain: wideOffer.gain }));
+  check("a map that fits the board as it is: nothing to offer", imp.orientationOffer(wide, lying, imp.readCsvImport(wide, lying)) === null);
+  const sweden = files("Name,Type,Lat,Lon\nA,Regular,55.6,13.0\nB,Regular,57.7,12.0\nC,Regular,59.3,18.1\nD,Regular,63.8,20.3\nE,Regular,67.9,20.2\n");
+  const geo = imp.orientationOffer(sweden, lying, imp.readCsvImport(sweden, lying));
+  check("a tall land by latitude and longitude on a lying board: the editor offers to stand it up", geo && geo.to === "portrait" && geo.gain >= 1.2, JSON.stringify(geo && { to: geo.to, gain: geo.gain }));
+  const routesOnly = [{ name: "routes.csv", text: "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\n" }];
+  check("routes alone, laid out from the routes: nothing to offer", imp.orientationOffer(routesOnly, lying, imp.readCsvImport(routesOnly, lying)) === null);
+}
+
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
 console.log(`\n${ok.length} passed, ${bad.length} failed`);

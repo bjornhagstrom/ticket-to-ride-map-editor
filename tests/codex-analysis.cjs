@@ -22,6 +22,8 @@ const maps = require("./fixtures/synthetic-maps.cjs");
 const ok = [];
 const bad = [];
 const check = (label, pass, detail = "") => { (pass ? ok : bad).push(`${label}${detail ? " — " + detail : ""}`); };
+// The CPU time a piece of work takes, in ms, with its result: user and system time of this process, which a busy machine does not add to.
+const cpuTime = (work) => { const start = process.cpuUsage(); const result = work(); const used = process.cpuUsage(start); return [result, Math.round((used.user + used.system) / 1000)]; };
 // A check whose code throws (a helper not there yet) is a failure, not the end of the run.
 const guard = (label, fn) => { try { fn(); } catch (error) { check(label, false, String(error).slice(0, 120)); } };
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -47,13 +49,13 @@ guard("2. The map's diameter is worked out once per source, not ", () => {
   const stops = Array.from({ length: 150 }, (_, i) => [`r${i}`, `R${i}`, 500 + 400 * Math.cos(i / 150 * 2 * Math.PI), 350 + 250 * Math.sin(i / 150 * 2 * Math.PI)]);
   const routes = []; for (let i = 0; i < 150; i += 1) { routes.push([`r${i}`, `r${(i + 1) % 150}`, 3]); routes.push([`r${i}`, `r${(i + 7) % 150}`, 3]); }
   const big = maps.build({ name: "big", stops, routes });
-  const t = Date.now();
-  const diameter = A.mapDiameter(big);
-  const ms = Date.now() - t;
+  // Timed by the CPU time this process spends, not by the clock: other programs on the machine (a virtual machine of the owner's, 2026-11-24) slow
+  // the clock, not the work (cpuTime below; the check that it counts work is at the end).
+  const [diameter, ms] = cpuTime(() => A.mapDiameter(big));
   check("the diameter of a 150-stop map is right and takes well under a second (it took about 1 s)", diameter === 39 && ms < 400, `${diameter} in ${ms} ms`);
   const moved = clone(big); moved.background = [{ id: "b", type: "area", points: [{ x: 1, y: 1 }, { x: 2, y: 2 }, { x: 3, y: 1 }], fill: "#fff", stroke: "#000" }];
-  const t2 = Date.now(); A.mapDiameter(moved); A.mapDiameter(moved);
-  check("and asked again for the same routes, it is not worked out again", Date.now() - t2 < 40, `${Date.now() - t2} ms`);
+  const [, again] = cpuTime(() => { A.mapDiameter(moved); A.mapDiameter(moved); });
+  check("and asked again for the same routes, it is not worked out again", again < 40, `${again} ms`);
 });
 
 // 3, 13, 14. The suggestion hook: a reply belongs to the question asked, an error ends the wait and says so.
@@ -170,6 +172,14 @@ guard('15. Ticket lengths says why no ticket is in the bars, als', () => {
 guard('16. A rule made from Small boards shows the small officia', () => {
   check("a rule of one's own made from Small boards is measured against the small official maps", reference.officialFor({ id: "own", basedOn: "small" }).maxPerStop.join() === S.TICKET_SUGGESTER.officialSmall.maxPerStop.join() && reference.officialFor({ id: "own", basedOn: "classic" }) === S.TICKET_SUGGESTER.official && reference.officialFor({ id: "small" }).maxPerStop.join() === S.TICKET_SUGGESTER.officialSmall.maxPerStop.join());
 });
+
+// The measure itself: work counts, waiting does not. 150 ms of busy work is counted as such; 150 ms asleep (as a process waits while other
+// programs have the machine) is not, so a slow piece of code still fails the checks above, and a busy machine does not.
+{
+  const [, busy] = cpuTime(() => { const end = Date.now() + 150; let n = 0; while (Date.now() < end) n += 1; return n; });
+  const [, asleep] = cpuTime(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150));
+  check("the timer counts work: 150 ms of busy work counts at least 100 ms, and 150 ms asleep under 30", busy >= 100 && asleep < 30, `busy ${busy} ms, asleep ${asleep} ms`);
+}
 
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);

@@ -19,6 +19,12 @@ export type CsvImport = {
   scaled: boolean;
   dropped: number;
   warnings: string[];
+  // What the files replace (the owner, 2026-11-24: the order of the files must not matter): "both" the network; "stops" the stops, keeping the
+  // map's routes between stops the files have; "routes" the routes, keeping the map's stops; "none" for tickets alone.
+  part: "both" | "stops" | "routes" | "none";
+  // With stops alone: the map's routes kept, and those left out because a stop of theirs is not in the files.
+  keptRoutes: number;
+  droppedRoutes: number;
 };
 
 // The bytes of a file as text. UTF-8 when they are UTF-8; otherwise a single-byte encoding, which is
@@ -178,11 +184,14 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   // (by id; with no id, by name) is that stop as it is, every field of it, so that reading routes on their own
   // does not scramble a map: a layout made from routes alone knows nothing of north, and turned Europe half way
   // round. A stop the map does not have is made new, and laid out from the routes.
+  // The map's stops a routes file has taken in, by their ids: the rest are kept as they are when the files hold routes alone.
+  const fromMap = new Set<string>();
   const addKnownOrNew = (name: string, wanted: string) => {
     const sameId = wanted ? data.stops.find((stop) => stop.id === wanted) : undefined;
     const sameName = wanted ? [] : data.stops.filter((stop) => nameKey(stop.name) === nameKey(name));
     const known = sameId ?? sameName[0];
     if (!known) return addStop(name, plainStop, wanted);
+    fromMap.add(known.id);
     if (sameId && name && nameKey(name) !== nameKey(known.name)) disagreements.push(`${name} was written where the id says ${known.name}`);
     if (sameName.length > 1) ambiguousUsed.push(name);
     const { id: _id, name: _name, type: _type, x, y, ...rest } = known;
@@ -247,6 +256,32 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (colours.length) warnings.push(`Colours the editor does not have became grey: ${listed(colours)}.`);
   if (routeTypes.length) warnings.push(`Route types this map does not have became railways: ${listed(routeTypes)}.`);
 
+  // ---- the part of the network the files do not hold, kept from the map
+  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
+  let keptRoutes = 0, droppedRoutes = 0;
+  if (part === "stops") {
+    // Each route of the map finds its stops among the file's: by the stop's id when a stop of the file has it, else by its name.
+    const oldStops = new Map(data.stops.map((stop) => [stop.id, stop]));
+    // The id decides, as everywhere in the import (docs/CSV.md, Ids and names): a stop of the file with the map stop's id is that stop, renamed or not.
+    const counterpart = (id: string) => { const old = oldStops.get(id); if (!old) return null; const same = byId.get(old.id); if (same) return same; return ambiguous.has(nameKey(old.name)) ? null : byName.get(nameKey(old.name)) ?? null; };
+    let joined = 0;
+    for (const route of data.routes) {
+      const a = counterpart(route.a), b = counterpart(route.b);
+      if (a && b && a === b) { joined += 1; droppedRoutes += 1; continue; }
+      if (!a || !b) { droppedRoutes += 1; continue; }
+      routes.push({ ...route, a: a.id, b: b.id });
+      keptRoutes += 1;
+    }
+    const missingEnd = droppedRoutes - joined;
+    if (missingEnd) warnings.push(`${plural(missingEnd, "route of the map ends", "routes of the map end")} at a stop the stop file does not have, and ${missingEnd === 1 ? "was" : "were"} left out.`);
+    if (joined) warnings.push(`${plural(joined, "route of the map joins", "routes of the map join")} two stops that are one in the stop file, and ${joined === 1 ? "was" : "were"} left out.`);
+  }
+  if (part === "routes") {
+    // The map's stops no route of the file names stay as they are, where they are.
+    // By id, not by name: two stops of the map may share a name (the review of 1.9.0: the second one was lost).
+    for (const stop of data.stops) if (!fromMap.has(stop.id)) addKnownOrNew(stop.name, stop.id);
+  }
+
   // ---- positions
   const board = boardOf(data);
   const { placed, scaled } = position(stops, routes, read, board);
@@ -285,7 +320,7 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   }
   if (disagreements.length) warnings.push(`${plural(disagreements.length, "row", "rows")} named a stop differently from its id (${listed(disagreements)}): the id was used.`);
   if (ambiguousUsed.length) warnings.push(`${listed(ambiguousUsed)} ${new Set(ambiguousUsed).size === 1 ? "is" : "are"} the name of more than one stop, and a row names ${new Set(ambiguousUsed).size === 1 ? "it" : "them"} without an id: the first stop of that name was used.`);
-  return { stops, routes, sets, tickets, network, placed, scaled, dropped, warnings };
+  return { stops, routes, sets, tickets, network, placed, scaled, dropped, warnings, part, keptRoutes, droppedRoutes };
 }
 
 // The bends of a route: x|y pairs in board units, separated by spaces (x:y, which the first draft wrote, is read too). A cell with anything else in it, a number that is
@@ -418,4 +453,27 @@ function spreadApart(stops: Stop[], movable: Set<Stop>, board: { width: number; 
     for (const stop of movable) { stop.x = Math.min(board.width - 20, Math.max(20, stop.x)); stop.y = Math.min(board.height - 20, Math.max(20, stop.y)); }
     if (!moved) break;
   }
+}
+
+// How much room the stops have: the median distance from a stop to its nearest neighbour, in map units (the board's long side is always W, so
+// the same distance on a lying and a standing board is the same size on paper).
+function nearestSpread(stops: Stop[]): number {
+  const nearest = stops.map((stop) => Math.min(...stops.filter((other) => other !== stop).map((other) => Math.hypot(other.x - stop.x, other.y - stop.y))));
+  const sorted = nearest.filter(Number.isFinite).sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+}
+
+/** After an import (the owner, 2026-11-24): the board turned the other way when the stops would have clearly more room on it, a fifth or more,
+ *  with the files read for that board; else null. Stops made for a standing board read onto a lying one, a tall land by latitude and longitude,
+ *  a wide map read onto a standing board. Not for stops laid out from routes, routes alone, or a square board. */
+export function orientationOffer(files: { name: string; text: string; encoding?: string }[], data: MapData, result: CsvImport): { to: "landscape" | "portrait"; result: CsvImport; gain: number } | null {
+  if (!result.network || result.part === "routes" || result.placed.length || result.stops.length < 3) return null;
+  const board = boardOf(data);
+  if (board.width === board.height) return null;
+  const to = board.orientation === "portrait" ? "landscape" : "portrait";
+  const turned: MapData = { ...data, orientation: to === "portrait" ? "portrait" : undefined };
+  const other = readCsvImport(files, turned);
+  const before = nearestSpread(result.stops), after = nearestSpread(other.stops);
+  const gain = before > 0 ? after / before : 0;
+  return gain >= 1.2 ? { to, result: other, gain: Math.round(gain * 100) / 100 } : null;
 }

@@ -22,8 +22,15 @@ in the same commit as the work (AGENTS.md).
   `…/ttr/#map=<compressed map>`: the part after `#` never reaches the server; the editor asks before it replaces the open map (a new way in, the
   owner's OK; a map with a background picture will not fit). Editing the map open in the browser live waits for a need: it would take a local
   server or a relay, against the editor never talking to other servers. A cheaper first step: a "Build a map with AI" guide in Help with a prompt
-  that points at the file format and the CSV templates. Built 2026-11-22 (merge 8cf2bf5, section 93, tests/ai-guide.cjs) and taken out again before 1.8.3
-  by its revert, to be tried with real assistants first; it comes back with `git revert` of that revert.
+  that points at the file format and the CSV templates. Built 2026-11-22 (merge 8cf2bf5, section 93, tests/ai-guide.cjs), taken out before 1.8.3 and
+  brought back after trying the prompt with Claude: with latitude and longitude Sweden came out cramped (all 88 routes too short for their
+  lengths), so the second version asks for the board's own X,Y, a bent geography and a table of distances per length worked out for the board
+  (85 of 87 routes fitted, none crossed). Left: one try in another assistant (ChatGPT or Gemini) before it is released.
+- **A map file straight from the AI, or a service that joins spreadsheets into one** (the owner, 2026-11-24): a service that takes several CSV and
+  gives one map file in the right format, or the AI guide asking the assistant for the map file (JSON, docs/FILE-FORMAT.md) at once, which the
+  owner thinks simplest. To weigh: one file to download instead of two; but a JSON map has ids, styles and settings the assistant can get wrong
+  where the CSV import forgives and says what it left out, and the editor would need to read a hand-made map file as generously. A middle way: the
+  editor's own Open files already takes the two CSV together, so the gain is mostly one download instead of two.
 - **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
   tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
 - **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21). Done 2026-11-22 (section 92): a standing Extended board fits the height of the area,
