@@ -68,7 +68,7 @@ stops.csv — columns: Name,Type,X,Y
 - Name: the stop's name as it is printed on the board.
 - Type: Regular (or Junction for a point where routes only meet, which no ticket ends at).
 - X and Y: the stop's place on the board, X from 0 to ${board.width} across and Y from 0 to ${board.height} down. Keep every stop at least 40 from the edges.
-- Bend the geography the way real game boards do: keep the stops in their right order and direction from each other, but stretch the crowded parts and squeeze the empty ones so that the stops spread over the whole board. A country of another shape than the board may be turned or squeezed to fit. No two stops closer than ${ranges[0].min}.
+- Bend the geography the way real game boards do: keep the stops in their right order and direction from each other, but stretch the crowded parts and squeeze the empty ones so that the stops spread over the whole board. Keep north at the top: never turn the land, squeeze it instead to fit the board. No two stops closer than ${ranges[0].min}.
 
 routes.csv — columns: From,To,Length,Colour
 - From and To: stop names exactly as in stops.csv.

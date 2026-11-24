@@ -7295,6 +7295,7 @@ const sectionStart = (n) => {
     await item.click(); await ap.waitForTimeout(300);
     const dialog = ap.getByRole("dialog", { name: /Build a map with AI/ });
     check("it opens a guide of its own", (await dialog.count()) === 1);
+    check("it tells a person with a land taller than wide to choose a standing board in Settings first", /taller than it is wide/.test(await dialog.textContent()) && /Portrait \(standing\)/.test(await dialog.textContent()));
     await ap.locator("#ai-subject").fill("the railways of Sweden around 1900"); await ap.waitForTimeout(150);
     const prompt = await ap.locator("#ai-prompt").inputValue();
     check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,X,Y/.test(prompt) && /From,To,Length,Colour/.test(prompt) && /X from 0 to 1100 across and Y from 0 to 731 down/.test(prompt) && /length 2: 79 to 113/.test(prompt), prompt.slice(0, 120));

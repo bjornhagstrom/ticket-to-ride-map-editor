@@ -34,7 +34,7 @@ export function AiGuideDialog({ open, onOpenChange, map, onImport }: { open: boo
         <DialogDescription>An AI assistant can make a first draft of a map: the stops and the routes between them. You give it the prompt below, it answers with two spreadsheets, and you import them here. The editor sends nothing anywhere: you carry the prompt there and the files back.</DialogDescription>
       </DialogHeader>
       <ol className="ai-guide-steps">
-        <li>Say what the map is of, and about how many stops it should have.</li>
+        <li>Say what the map is of, and about how many stops it should have. Is the land taller than it is wide, as Sweden or Italy? Then first choose <b>Portrait (standing)</b> in Settings: north stays at the top, and the prompt follows the board.</li>
         <li>Copy the prompt and paste it into the AI assistant you use.</li>
         <li>Download the two files it makes, <b>stops.csv</b> and <b>routes.csv</b>. If it shows them as text instead, save each block under that name.</li>
         <li>Import them with <b>Import the spreadsheets</b> below, then drag the stops into place and make the map your own.</li>
