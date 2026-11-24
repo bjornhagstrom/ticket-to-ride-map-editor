@@ -43,6 +43,7 @@ const CHROMIUM_ONLY = [
   [/read from the PDF itself/, "reads the PDF"],
   [/^and the pages are the sum of the three on their own/, "a PDF count: with no PDF every count is 0 and the sum holds for nothing"],
   [/^and the pages are the board's plus the rules'$/, "a PDF count, as above"],
+  [/^Copy the prompt puts it on the clipboard$/, "WebKit's test browser gives no clipboard permission to read it back"],
 ];
 const skipped = [];
 const check = (label, pass, detail = "") => {
@@ -6538,6 +6539,9 @@ const sectionStart = (n) => {
     // Dragging a stop at four times the size moves it by the map distance under the hand.
     const visibleStop = 3;
     await zm.evaluate((i) => document.querySelectorAll("g.stop")[i].scrollIntoView({ block: "center", inline: "center" }), visibleStop); await settleZ();
+    // The size is read once it has stood still: under load (six WebKit jobs at once) a zoom could still be growing when it was read (1.9.0).
+    await zm.waitForFunction(() => { const w = document.querySelector(".map-canvas").getBoundingClientRect().width; const seen = (window.__ttrWidths ||= []); seen.push(w); if (seen.length > 4) seen.shift(); return seen.length === 4 && seen.every((x) => x === w); }, null, { polling: 100, timeout: 5000 }).catch(() => {});
+    await zm.evaluate(() => { delete window.__ttrWidths; });
     const s0 = await stopAt(visibleStop), stored0 = JSON.parse(await mapNow()).stops[visibleStop];
     const scale = await zm.evaluate(() => { const c = document.querySelector(".map-canvas"); return c.viewBox.baseVal.width / c.getBoundingClientRect().width; });
     await zm.mouse.move(s0.x, s0.y); await zm.mouse.down(); await zm.mouse.move(s0.x + 80, s0.y + 40, { steps: 6 }); await zm.mouse.up(); await settleZ();
@@ -7287,7 +7291,7 @@ const sectionStart = (n) => {
     check("the prompt says what the map is of, as typed, and the columns the editor reads", /railways of Sweden around 1900/.test(prompt) && /Name,Type,X,Y/.test(prompt) && /From,To,Length,Colour/.test(prompt) && /X from 0 to 1100 across and Y from 0 to 731 down/.test(prompt) && /length 2: 79 to 113/.test(prompt), prompt.slice(0, 120));
     check("the prompt cannot be changed by mistake in the guide: it is read only", (await ap.locator("#ai-prompt").getAttribute("readonly")) !== null);
     await dialog.getByRole("button", { name: /Copy the prompt/ }).click(); await ap.waitForTimeout(300);
-    if (!webkitRun && !firefoxRun) check("Copy the prompt puts it on the clipboard", (await ap.evaluate(() => navigator.clipboard.readText())) === prompt);
+    if (!firefoxRun) check("Copy the prompt puts it on the clipboard", webkitRun || (await ap.evaluate(() => navigator.clipboard.readText())) === prompt);
     check("and says it did", /copied/i.test(await dialog.textContent()));
     // The number of stops, typed key by key as a person does: 25 stays 25 (it was held to 8 on the 2 before), and 500 is held to the board's most on leaving.
     await ap.locator("#ai-stops").click(); await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("25", { delay: 60 }); await ap.waitForTimeout(150);
