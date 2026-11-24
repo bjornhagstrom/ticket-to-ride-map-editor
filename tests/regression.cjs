@@ -7292,6 +7292,12 @@ const sectionStart = (n) => {
     check("the number of stops can be typed key by key: 25 gives about 25 stops", /about 25 stops/.test(await ap.locator("#ai-prompt").inputValue()) && (await ap.locator("#ai-stops").inputValue()) === "25", await ap.locator("#ai-stops").inputValue());
     await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("500", { delay: 60 }); await ap.keyboard.press("Tab"); await ap.waitForTimeout(150);
     check("and a number beyond what the board holds is held to its most when the field is left", (await ap.locator("#ai-stops").inputValue()) === "80" && /about 80 stops/.test(await ap.locator("#ai-prompt").inputValue()), await ap.locator("#ai-stops").inputValue());
+    // The owner, 2026-11-24: a name for the map names the files, and the person's wishes have a place of their own in the prompt. Typed as a person does.
+    await ap.locator("#ai-name").click(); await ap.keyboard.press("ControlOrMeta+a"); await ap.keyboard.type("Sverige 1900", { delay: 30 });
+    await ap.locator("#ai-wishes").click(); await ap.keyboard.type("Kiruna and Narvik on it", { delay: 20 }); await ap.keyboard.press("Enter"); await ap.keyboard.type("a long route along the coast", { delay: 20 }); await ap.waitForTimeout(200);
+    const namedPrompt = await ap.locator("#ai-prompt").inputValue();
+    check("a name typed for the map names the files in the prompt and in the guide's steps", /named exactly sverige-1900-stops\.csv and sverige-1900-routes\.csv/.test(namedPrompt) && /sverige-1900-stops\.csv/.test(await dialog.locator(".ai-guide-steps").textContent()), (namedPrompt.match(/named exactly [^,]*/) || [""])[0]);
+    check("and the wishes typed stand in the prompt under My own wishes, one a line", /My own wishes for the map[^\n]*\n- Kiruna and Narvik on it\n- a long route along the coast\n/.test(namedPrompt), (namedPrompt.match(/My own wishes[\s\S]{0,120}/) || [""])[0]);
     const importChooser = await Promise.all([ap.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), dialog.getByRole("button", { name: /Import the spreadsheets/ }).click()]).then(([c]) => c); await ap.waitForTimeout(400);
     check("Import the spreadsheets goes straight to the file chooser", importChooser !== null);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);

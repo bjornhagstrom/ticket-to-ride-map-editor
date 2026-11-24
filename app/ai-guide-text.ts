@@ -50,28 +50,46 @@ export function mostStops(map: GuideMap): number {
 
 const mm = (value: number) => String(Math.round(value * 10) / 10);
 
-/** The prompt for a map of `subject` with about `stops` stops, on the board of `map`. With no subject, the assistant is asked to ask first. */
-export function aiMapPrompt({ subject, stops, map }: { subject: string; stops: number; map: GuideMap }): string {
+/** A map's name as it goes into a file name: plain letters and digits, words joined by hyphens ("Sverige 1900" → "sverige-1900"); "my-map" if
+ *  nothing is left. */
+export function fileSlug(name: string): string {
+  const slug = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+  return slug || "my-map";
+}
+
+/** Where the person's own wishes go when none are typed in the guide: a line to replace in the prompt itself before it is sent. */
+export const WISHES_PLACEHOLDER = "[Write your own wishes here, or delete this line: places that must be on the map, a theme, a part of the land to stress, how long or hard the game should be.]";
+
+/** The prompt for a map named `name`, of `subject`, with about `stops` stops, on the board of `map`, with the person's own `wishes` in a place of
+ *  their own (the owner, 2026-11-24). With no subject, the assistant is asked to ask first. The files are named after the map. */
+export function aiMapPrompt({ name = "", subject, stops, wishes = "", map }: { name?: string; subject: string; stops: number; wishes?: string; map: GuideMap }): string {
   const board = boardOf(map);
   const ranges = lengthDistances(map);
+  const slug = fileSlug(name);
+  const stopsFile = `${slug}-stops.csv`, routesFile = `${slug}-routes.csv`;
+  const called = name.trim() ? `The map is called "${name.trim()}". ` : "";
   const what = subject.trim()
     ? `The map is of ${subject.trim()}.`
     : "Before you start, ask me what the map should show: a country, a region, a city, an invented land.";
   const lie = board.orientation === "portrait" ? "standing (taller than wide)" : "lying (wider than tall)";
+  const own = wishes.trim() ? wishes.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => (line.startsWith("-") ? line : `- ${line}`)).join("\n") : WISHES_PLACEHOLDER;
   return `I am designing a map for a game in the style of Ticket to Ride, in a map editor that reads two spreadsheets as CSV. Help me make a first draft.
 
-${what} It is for a board of ${mm(board.widthMm)} × ${mm(board.heightMm)} mm, ${lie}, with about ${stops} stops and about ${Math.round(stops * 2.2)} routes.
+${called}${what} It is for a board of ${mm(board.widthMm)} × ${mm(board.heightMm)} mm, ${lie}, with about ${stops} stops and about ${Math.round(stops * 2.2)} routes.
+
+My own wishes for the map (follow them, unless one breaks a rule below; then say which and why):
+${own}
 
 Make two CSV files, each with a header row and nothing else in it:
 
-stops.csv — columns: Name,Type,X,Y
+${stopsFile} — columns: Name,Type,X,Y
 - Name: the stop's name as it is printed on the board.
 - Type: Regular (or Junction for a point where routes only meet, which no ticket ends at).
 - X and Y: the stop's place on the board, X from 0 to ${board.width} across and Y from 0 to ${board.height} down. Keep every stop at least 40 from the edges.
 - Bend the geography the way real game boards do: keep the stops in their right order and direction from each other, but stretch the crowded parts and squeeze the empty ones so that the stops spread over the whole board. Keep north at the top: never turn the land, squeeze it instead to fit the board. No two stops closer than ${ranges[0].min}.
 
-routes.csv — columns: From,To,Length,Colour
-- From and To: stop names exactly as in stops.csv.
+${routesFile} — columns: From,To,Length,Colour
+- From and To: stop names exactly as in ${stopsFile}.
 - Length: wagon spaces, a whole number from 1 to 6. Aim for roughly: a quarter of the routes length 1, a third length 2, a fifth length 3, an eighth length 4, and only a few of 5 or 6.
 - The distance between two stops on the board must fit the length of the route between them. Distance from (X,Y) to (X,Y), straight line:
   ${ranges.map((r) => `length ${r.length}: ${r.min} to ${r.max}`).join("; ")}.
@@ -81,7 +99,7 @@ routes.csv — columns: From,To,Length,Colour
 
 Make a network where every stop can be reached, each stop but a dead end (below) has links to two to five other stops (a double route counts as one link), routes do not cross each other or pass through another stop, and a few stops are hubs with more routes than the rest. A dead end (a stop reached from only one other stop) is welcome now and then, but its one link must be a double route, so that one player cannot shut it off.
 
-Deliver the result as two files I can download, named stops.csv and routes.csv, in this same answer: do not stop to ask whether I want them. If you can create files (with code, a file tool or an attachment), create both and give me the links to download them. Only if you cannot create files, put each in a code block of its own, stops.csv first, so that I can save it as it stands.
+Deliver the result as two files I can download, named exactly ${stopsFile} and ${routesFile}, in this same answer: do not stop to ask whether I want them. If you can create files (with code, a file tool or an attachment), create both and give me the links to download them. Only if you cannot create files, put each in a code block of its own, ${stopsFile} first, so that I can save it under that name.
 
 Then say in a few lines what you chose and why, and name any route whose distance does not fit its length.`;
 }
