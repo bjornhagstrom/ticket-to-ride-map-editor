@@ -4,9 +4,9 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
-## Unreleased
+## 1.9.0 · 2026-11-24
 
-Changes since the last release, to go into the next version.
+**Version 1.9.0: one way to open files, a board that turns for what you import, and a guide to build a map with AI**
 
 - After a spreadsheet import the editor asks to stand the board up or lay it down when the stops would have clearly more room that way, with north still at the top. One Undo takes it back.
 - Import has one Open files… for everything: a map file, spreadsheets or a background picture, so no file is greyed out in the chooser. Import also has New empty map… and the spreadsheet column guide.
