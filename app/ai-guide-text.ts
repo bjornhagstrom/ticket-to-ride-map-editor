@@ -53,7 +53,9 @@ const mm = (value: number) => String(Math.round(value * 10) / 10);
 /** A map's name as it goes into a file name: plain letters and digits, words joined by hyphens ("Sverige 1900" → "sverige-1900"); "my-map" if
  *  nothing is left. */
 export function fileSlug(name: string): string {
-  const slug = name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+  // Letters with no accent to drop are spelled out first (Tromsø, Færøerne, Straße, Łódź), so they do not become hyphens.
+  const spelled = name.replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae").replace(/ß/g, "ss").replace(/[łŁ]/g, "l").replace(/[đĐ]/g, "d").replace(/[þÞ]/g, "th");
+  const slug = spelled.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
   return slug || "my-map";
 }
 

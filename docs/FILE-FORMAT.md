@@ -65,8 +65,16 @@ since 1.0, with the stops' ids beside the names (see below). RFC 4180 quoting, c
 reads å, ä and ö. Text that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`)
 gets a leading apostrophe. `tests/csv-export.cjs` holds the columns.
 
-Import → Spreadsheet (CSV) reads stops, routes and tickets back, one file or several at once. It is
-not a way to move a whole map: the background, styles and settings are only in the JSON files.
+Import → Open files… reads stops, routes and tickets back, one file or several at once (it also opens map files
+and background pictures, told by type, name or content). It is not a way to move a whole map: the background,
+styles and settings are only in the JSON files.
+
+- **What a file replaces** (from 1.9.0): stops and routes together replace the network. A stop file alone
+  replaces only the stops, and keeps the map's routes between stops the file has, found by the stop's id when a
+  stop of the file has it, else by its name; a route to a stop the file leaves out, or one that would join a stop
+  to itself, is left out and said. A route file alone replaces only the routes, and keeps every stop of the map,
+  also two that share a name. Tickets arrive as new decks either way. Before 1.9.0 a stop file alone dropped
+  every route, and a route file alone dropped the stops no route named.
 
 - **Which file is which** is told from the header, in any case: `from`/`a`, `to`/`b` and `points` make a
   ticket file, the same with `length` a route file, and `name` without ends a stop file. Our own

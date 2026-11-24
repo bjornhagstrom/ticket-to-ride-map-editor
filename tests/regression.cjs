@@ -140,6 +140,8 @@ const sectionStart = (n) => {
   // Every kind of file comes in through Import → Open files… (from 1.9.0; the owner: all import in one place): a map file, spreadsheets or a picture.
   const openFiles = async (p, files) => { await p.getByRole("button", { name: "Import", exact: true }).click(); await p.waitForTimeout(250); const chooser = p.waitForEvent("filechooser"); await p.getByRole("menuitem", { name: /Open files/ }).click(); await (await chooser).setFiles(files); await p.waitForTimeout(600); };
   const chooseSpreadsheets = openFiles;
+  // A plain picture of the given size, drawn in the page and saved as a PNG file, for the sections that bring in a background picture.
+  const pictureFile = async (p, width, height, name = "picture.png") => { const b64 = await p.evaluate(([w, h]) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#6a9"; g.fillRect(0, 0, w, h); g.fillStyle = "#245"; g.fillRect(0, 0, w, h / 3); return c.toDataURL("image/png").split(",")[1]; }, [width, height]); const f = path.join(os.tmpdir(), `ttr-${Date.now()}-${name}`); fs.writeFileSync(f, Buffer.from(b64, "base64")); return f; };
   // The print dialog's choices are made in its table of sheets (a cell is a paper and a way to split) and with
   // its box for one big page. These work on a dialog or a whole page.
   const SPLIT_COLUMN = { sheet: 0, panel: 1, full: 2 };
@@ -7403,6 +7405,15 @@ const sectionStart = (n) => {
     await np.mouse.move(canvas.x + canvas.width + 150, now.y + 30, { steps: 12 }); await np.mouse.up(); await np.waitForTimeout(300);
     const atEdge = await storedNote();
     check("and it can be pushed all the way to the right edge of the board, and no further", Math.abs(atEdge.x + atEdge.width - 731) <= 1, `${Math.round(atEdge.x)} + ${atEdge.width} of 731`);
+    // The background picture was measured the same wrong way (the review of 1.9.0): dragged by the pointer, the spot grabbed stays under it.
+    await openFiles(np, [await pictureFile(np, 300, 200)]);
+    const picture = () => np.locator("svg.map-canvas .background-image image").first().boundingBox();
+    const was = await picture();
+    const at = { x: was.x + was.width / 2, y: was.y + was.height * 0.6 };
+    await np.mouse.move(at.x, at.y); await np.mouse.down();
+    await np.mouse.move(at.x - 50, at.y + 30, { steps: 6 }); await np.mouse.move(at.x - 100, at.y + 60, { steps: 6 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const now2 = await picture();
+    check("on a standing board the background picture dragged by the pointer moves with it", Math.abs(now2.x - (was.x - 100)) <= 3 && Math.abs(now2.y - (was.y + 60)) <= 3, `moved ${Math.round(now2.x - was.x)}, ${Math.round(now2.y - was.y)} for -100, 60`);
     await np.context().close();
   }
 
@@ -7436,6 +7447,19 @@ const sectionStart = (n) => {
     await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
     const undone = (await storedMap()).stops.find((s) => s.name === "Gamma");
     check("Undo brings back the stops as they were before the stop file", undone && undone.x !== 440, undone && String(undone.x));
+    // Open files takes one kind at a time: a spreadsheet and a picture together are refused, and the map is left alone.
+    const beforeMixed = JSON.stringify(await storedMap());
+    await openFiles(op, [stopsFile, await pictureFile(op, 40, 30)]);
+    const mixed = (await op.locator("[data-sonner-toast]").allTextContents()).join(" | ");
+    check("a spreadsheet and a picture chosen together: one kind at a time, it says, and nothing changes", /one kind of file at a time/.test(mixed) && JSON.stringify(await storedMap()) === beforeMixed, mixed);
+    // Import → New empty map… asks first, and empties the map.
+    await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
+    await op.getByRole("menuitem", { name: "New empty map…" }).click(); await op.waitForTimeout(300);
+    const resetAsk = op.getByRole("alertdialog");
+    check("New empty map… asks first", /Start over with an empty map\?/.test(await resetAsk.textContent()), await resetAsk.textContent());
+    await resetAsk.getByRole("button", { name: "Start over", exact: true }).click(); await op.waitForTimeout(500);
+    const emptied = await storedMap();
+    check("and then the map is empty: no stops, no routes", emptied.stops.length === 0 && emptied.routes.length === 0, `${emptied.stops.length} stops, ${emptied.routes.length} routes`);
     fs.rmSync(dir, { recursive: true, force: true });
     await op.context().close();
   }
@@ -7454,6 +7478,9 @@ const sectionStart = (n) => {
     fs.writeFileSync(tallStops, "Name,Type,X,Y\nA,Regular,100,80\nB,Regular,300,300\nC,Regular,500,550\nD,Regular,400,800\nE,Regular,600,1040\n");
     fs.writeFileSync(tallRoutes, routes);
     const storedMap = () => tp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    // A background picture on the lying board first: turning the board for the stops must leave it as it is, north up like them.
+    await openFiles(tp, [await pictureFile(tp, 300, 200)]);
+    const pictureBefore = (await storedMap()).backgroundImage;
     await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
     if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
     const ask = tp.getByRole("alertdialog", { name: "Stand the board up?" });
@@ -7463,6 +7490,7 @@ const sectionStart = (n) => {
     const stood = await storedMap();
     const e = stood.stops.find((s) => s.name === "E");
     check("Stand it up: the board stands, and the stops stand exactly where the file says", stood.orientation === "portrait" && e && e.x === 600 && e.y === 1040 && stood.routes.length === 4, `${stood.orientation}; E at ${e && [e.x, e.y]}`);
+    check("and the background picture is left as it was, not turned with the board", stood.backgroundImage && (stood.backgroundImage.rotation ?? 0) === (pictureBefore.rotation ?? 0) && stood.backgroundImage.x === pictureBefore.x && stood.backgroundImage.y === pictureBefore.y, JSON.stringify(stood.backgroundImage && { r: stood.backgroundImage.rotation, x: stood.backgroundImage.x }));
     await tp.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await tp.keyboard.press("ControlOrMeta+z"); await tp.waitForTimeout(400);
     const undone = await storedMap();
     check("one Undo lays the board down again, with the stops as they were read onto it", undone.orientation !== "portrait" && undone.stops.length === 5, String(undone.orientation));
@@ -7480,6 +7508,28 @@ const sectionStart = (n) => {
     await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
     if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
     check("stops that fit the board as it is: no question", (await tp.getByRole("alertdialog").count()) === 0);
+    // Over a map with tickets the ticket question opens too; Undo the import there closes the question about the board as well (the review of 1.9.0).
+    const ex = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    ex.on("pageerror", (e) => errors.push(String(e)));
+    await ex.goto(BASE, { waitUntil: "load" });
+    await loadExample(ex);
+    const exStops = path.join(dir, "example-tall.csv");
+    const exMap = await ex.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    fs.writeFileSync(exStops, "Name,Type,X,Y\n" + exMap.stops.map((st, i) => `${st.name},,${80 + (i % 3) * 230},${60 + Math.floor(i / 3) * 240}`).join("\n") + "\n");
+    await openFiles(ex, [exStops]);
+    if (await ex.getByRole("alertdialog", { name: /Replace/ }).count()) { await ex.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await ex.waitForTimeout(600); }
+    const ticketAsk = ex.getByRole("dialog", { name: "Tickets to stops that changed" });
+    const turnAsk = ex.locator('[role="alertdialog"]', { hasText: "Stand the board up?" });
+    const first = { tickets: await ticketAsk.count(), turn: await turnAsk.count() };
+    check("the ticket question comes first, alone, and the question about the board waits for it (two at once hide each other)", first.tickets === 1 && first.turn === 0, JSON.stringify(first));
+    if (await ticketAsk.count()) { await ticketAsk.getByRole("button", { name: "Undo the import" }).click(); await ex.waitForTimeout(500); }
+    check("Undo the import there: the question about the board never comes, and the board still lies", (await turnAsk.count()) === 0 && (await ex.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).orientation)) !== "portrait");
+    // And answered with Apply, the question about the board comes after it.
+    await openFiles(ex, [exStops]);
+    if (await ex.getByRole("alertdialog", { name: /Replace/ }).count()) { await ex.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await ex.waitForTimeout(600); }
+    if (await ticketAsk.count()) { await ticketAsk.getByRole("button", { name: "Apply" }).click(); await ex.waitForTimeout(500); }
+    check("answered with Apply, the question about the board comes next", (await ex.getByRole("alertdialog", { name: "Stand the board up?" }).count()) === 1);
+    await ex.context().close();
     fs.rmSync(dir, { recursive: true, force: true });
     await tp.context().close();
   }

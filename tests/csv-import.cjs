@@ -264,6 +264,18 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   const routesOnly = imp.readCsvImport([{ name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], lonely);
   check("a file of routes alone keeps every stop of the map, those it names and those it does not, where they were", routesOnly.part === "routes" && routesOnly.stops.length === map.stops.length && map.stops.every((st) => routesOnly.stops.some((n) => n.name === st.name && n.x === st.x && n.y === st.y)), `${routesOnly.stops.length} of ${map.stops.length}, part ${routesOnly.part}`);
   check("and it replaces the routes: the one route of the file", routesOnly.routes.length === 1);
+  // Two stops of the map with one name (the review of 1.9.0): a routes file naming the first, with or without its id, keeps the second as well.
+  const twins = clone(map); twins.stops.push({ ...clone(map.stops[0]), id: "twin-of-first", x: 50, y: 50 });
+  for (const withIds of [false, true]) {
+    const text = withIds ? `From,From id,To,To id,Length,Colour\n${map.stops[0].name},${map.stops[0].id},${map.stops[1].name},${map.stops[1].id},2,Red\n` : `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n`;
+    const kept = imp.readCsvImport([{ name: "routes.csv", text }], clone(twins));
+    check(`routes alone ${withIds ? "with ids" : "by name"}: two stops of the map with one name are both kept`, kept.stops.length === twins.stops.length && kept.stops.some((st) => st.id === "twin-of-first"), `${kept.stops.length} of ${twins.stops.length}`);
+  }
+  // A stop of the file with a map stop's id is that stop, renamed or not: the id decides, as the docs say.
+  const renamed = "Name,Id,Type,X,Y\n" + map.stops.map((st, i) => `${i === 0 ? "Renamed Port" : st.name},${st.id},,${Math.round(st.x)},${Math.round(st.y)}`).join("\n") + "\n";
+  const byIdFirst = imp.readCsvImport([{ name: "stops.csv", text: renamed }], clone(map));
+  const firstId = byIdFirst.stops.find((st) => st.name === "Renamed Port")?.id;
+  check("stops alone: a route of the map follows its stop by id when the file renames it", byIdFirst.routes.length === map.routes.length && byIdFirst.routes.filter((r) => r.a === firstId || r.b === firstId).length === map.routes.filter((r) => r.a === map.stops[0].id || r.b === map.stops[0].id).length, `${byIdFirst.routes.length} routes`);
   const both = imp.readCsvImport([{ name: "stops.csv", text: moved }, { name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], clone(map));
   check("stops and routes together replace the network as before: only the routes of the file", both.part === "both" && both.routes.length === 1 && both.stops.length === map.stops.length && !both.keptRoutes);
 }

@@ -184,11 +184,14 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   // (by id; with no id, by name) is that stop as it is, every field of it, so that reading routes on their own
   // does not scramble a map: a layout made from routes alone knows nothing of north, and turned Europe half way
   // round. A stop the map does not have is made new, and laid out from the routes.
+  // The map's stops a routes file has taken in, by their ids: the rest are kept as they are when the files hold routes alone.
+  const fromMap = new Set<string>();
   const addKnownOrNew = (name: string, wanted: string) => {
     const sameId = wanted ? data.stops.find((stop) => stop.id === wanted) : undefined;
     const sameName = wanted ? [] : data.stops.filter((stop) => nameKey(stop.name) === nameKey(name));
     const known = sameId ?? sameName[0];
     if (!known) return addStop(name, plainStop, wanted);
+    fromMap.add(known.id);
     if (sameId && name && nameKey(name) !== nameKey(known.name)) disagreements.push(`${name} was written where the id says ${known.name}`);
     if (sameName.length > 1) ambiguousUsed.push(name);
     const { id: _id, name: _name, type: _type, x, y, ...rest } = known;
@@ -259,18 +262,24 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (part === "stops") {
     // Each route of the map finds its stops among the file's: by the stop's id when a stop of the file has it, else by its name.
     const oldStops = new Map(data.stops.map((stop) => [stop.id, stop]));
-    const counterpart = (id: string) => { const old = oldStops.get(id); if (!old) return null; const same = byId.get(old.id); if (same && nameKey(same.name) === nameKey(old.name)) return same; return ambiguous.has(nameKey(old.name)) ? null : byName.get(nameKey(old.name)) ?? same ?? null; };
+    // The id decides, as everywhere in the import (docs/CSV.md, Ids and names): a stop of the file with the map stop's id is that stop, renamed or not.
+    const counterpart = (id: string) => { const old = oldStops.get(id); if (!old) return null; const same = byId.get(old.id); if (same) return same; return ambiguous.has(nameKey(old.name)) ? null : byName.get(nameKey(old.name)) ?? null; };
+    let joined = 0;
     for (const route of data.routes) {
       const a = counterpart(route.a), b = counterpart(route.b);
-      if (!a || !b || a === b) { droppedRoutes += 1; continue; }
+      if (a && b && a === b) { joined += 1; droppedRoutes += 1; continue; }
+      if (!a || !b) { droppedRoutes += 1; continue; }
       routes.push({ ...route, a: a.id, b: b.id });
       keptRoutes += 1;
     }
-    if (droppedRoutes) warnings.push(`${plural(droppedRoutes, "route of the map ends", "routes of the map end")} at a stop the stop file does not have, and ${droppedRoutes === 1 ? "was" : "were"} left out.`);
+    const missingEnd = droppedRoutes - joined;
+    if (missingEnd) warnings.push(`${plural(missingEnd, "route of the map ends", "routes of the map end")} at a stop the stop file does not have, and ${missingEnd === 1 ? "was" : "were"} left out.`);
+    if (joined) warnings.push(`${plural(joined, "route of the map joins", "routes of the map join")} two stops that are one in the stop file, and ${joined === 1 ? "was" : "were"} left out.`);
   }
   if (part === "routes") {
     // The map's stops no route of the file names stay as they are, where they are.
-    for (const stop of data.stops) if (!byId.has(stop.id) && !byName.has(nameKey(stop.name))) addKnownOrNew(stop.name, stop.id);
+    // By id, not by name: two stops of the map may share a name (the review of 1.9.0: the second one was lost).
+    for (const stop of data.stops) if (!fromMap.has(stop.id)) addKnownOrNew(stop.name, stop.id);
   }
 
   // ---- positions

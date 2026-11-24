@@ -14,7 +14,7 @@ import { AI_EXAMPLE, aiMapPrompt, fileSlug, mostStops, type GuideMap } from "./a
 
 export function AiGuideDialog({ open, onOpenChange, map, mapName, onImport }: { open: boolean; onOpenChange: (open: boolean) => void; map: GuideMap; mapName: string; onImport: () => void }) {
   // The map's name starts as the open map's, unless that is the example's or the blank one's; it names the files the assistant makes.
-  const [name, setName] = useState(/^(Example map|Untitled map|New map)?$/i.test(mapName.trim()) ? "" : mapName);
+  const [name, setName] = useState(/^(Example map( with problems)?|Untitled map|New map)?$/i.test(mapName.trim()) ? "" : mapName);
   const [subject, setSubject] = useState("");
   const [wishes, setWishes] = useState("");
   // The number is typed freely and held to 8 to the board's most when the field is left (a 25 typed key by key must not turn into 8 on the 2).
