@@ -72,6 +72,9 @@ const RIGHT_WIDTH_DEFAULT = 400, RIGHT_WIDTH_MIN = 320, RIGHT_WIDTH_MAX = 900, R
 export function MapEditor() {
   const [data, setData] = useState<MapData>(emptyMap);
   const [ready, setReady] = useState(false);
+  // After a spreadsheet import: the board turned the other way, offered when the stops would have clearly more room on it (the owner, 2026-11-24).
+  const turnOfferRef = useRef<ReturnType<typeof orientationOffer>>(null);
+  const [turnOffer, setTurnOffer] = useState<NonNullable<ReturnType<typeof orientationOffer>> | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [showAiGuide, setShowAiGuide] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -1382,8 +1385,6 @@ export function MapEditor() {
   };
   // Spreadsheets: stops and routes replace the network, tickets always arrive as new decks.
   // The board turned for the stops just imported: stood up or laid down, with the stops and bends read for that board as the files say. One step of Undo.
-  const turnOfferRef = useRef<ReturnType<typeof orientationOffer>>(null);
-  const [turnOffer, setTurnOffer] = useState<NonNullable<ReturnType<typeof orientationOffer>> | null>(null);
   const acceptTurn = (offer: NonNullable<ReturnType<typeof orientationOffer>>) => {
     change((draft) => {
       // Only the board turns: the background, its picture and the notes stay as they are, north up like the stops (the review of 1.9.0: turning them
