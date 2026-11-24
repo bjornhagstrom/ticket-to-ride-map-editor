@@ -7387,6 +7387,35 @@ const sectionStart = (n) => {
     await kp.context().close();
   }
 
+  // 95. The owner, 2026-11-24: on a standing board a note (the Not printed yet one) jumped from under the pointer when pressed, and could not be dragged to
+  // the right edge (a press on a note was measured as if the board were 1100 wide). Driven as a person drags, by the pointer.
+  if (wants(95)) {
+  sectionStart(95);
+    const np = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    np.on("pageerror", (e) => errors.push(String(e)));
+    await np.goto(BASE, { waitUntil: "load" });
+    await loadExample(np);
+    await np.getByRole("button", { name: "Settings" }).click(); await np.waitForTimeout(400);
+    await np.getByRole("radio", { name: /Portrait/ }).check(); await np.waitForTimeout(400);
+    await np.keyboard.press("Escape"); await np.waitForTimeout(400);
+    // The example's note: any note was measured wrong, the Not printed yet one with the rest.
+    const noteRect = () => np.locator("svg.map-canvas .note-box .note-box-bg").first().boundingBox();
+    const storedNote = () => np.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")).notes[0]);
+    const canvas = await np.locator("svg.map-canvas").boundingBox();
+    const before = await noteRect();
+    const grab = { x: before.x + 40, y: before.y + 30 };
+    await np.mouse.move(grab.x, grab.y); await np.mouse.down();
+    await np.mouse.move(grab.x - 60, grab.y + 40, { steps: 6 }); await np.mouse.move(grab.x - 120, grab.y + 80, { steps: 6 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const after = await noteRect();
+    check("on a standing board a note dragged by the pointer moves with it: the spot grabbed stays under the pointer", Math.abs(after.x - (before.x - 120)) <= 3 && Math.abs(after.y - (before.y + 80)) <= 3, `moved ${Math.round(after.x - before.x)}, ${Math.round(after.y - before.y)} for -120, 80`);
+    const now = await noteRect();
+    await np.mouse.move(now.x + 30, now.y + 30); await np.mouse.down();
+    await np.mouse.move(canvas.x + canvas.width + 150, now.y + 30, { steps: 12 }); await np.mouse.up(); await np.waitForTimeout(300);
+    const atEdge = await storedNote();
+    check("and it can be pushed all the way to the right edge of the board, and no further", Math.abs(atEdge.x + atEdge.width - 731) <= 1, `${Math.round(atEdge.x)} + ${atEdge.width} of 731`);
+    await np.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.

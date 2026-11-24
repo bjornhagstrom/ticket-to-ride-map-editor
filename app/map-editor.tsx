@@ -1126,11 +1126,13 @@ export function MapEditor() {
     if (dragNoteRef.current || dragImageRef.current || dragBackgroundLabelRef.current || dragBackgroundPointRef.current || dragWaypointRef.current || dragStopRef.current || dragStopLabelRef.current) draggedRef.current = true;
     if (dragNoteRef.current) {
       const drag = dragNoteRef.current;
+      const free = canvasPointRaw(event.currentTarget, event.clientX, event.clientY, format.height, format.width);
       setData((current) => ({
         ...current,
         notes: current.notes.map((note) => {
           if (note.id !== drag.id) return note;
-          if (drag.mode === "move") return { ...note, x: point.x - drag.offsetX, y: point.y - drag.offsetY };
+          // Moved by the spot grabbed, by the raw pointer (the margin the stops keep would hold a note off the edge), and kept whole on the board.
+          if (drag.mode === "move") { const tall = note.collapsed ? 26 : note.height; return { ...note, x: Math.max(0, Math.min(format.width - note.width, free.x - drag.offsetX)), y: Math.max(0, Math.min(format.height - tall, free.y - drag.offsetY)) }; }
           return { ...note, width: Math.max(90, point.x - note.x), height: Math.max(50, point.y - note.y) };
         }),
       }));

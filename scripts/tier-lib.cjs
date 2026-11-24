@@ -100,12 +100,12 @@ const DEV_SECTIONS = "1-34,37,51,59-62,66-70,77-84,86-88";
 // file under app/ or components/ matches no row, so the table cannot fall behind the code without a red check.
 const CHAIN = 1;
 const PATCH_AREAS = [
-  { files: /^app\/map-editor\.tsx$/, sections: [CHAIN, 33, 37, 40, 42, 44, 47, 56, 59, 60, 66, 67, 68, 69, 70, 77, 78, 79, 80, 81, 82, 83, 86, 89, 91, 92, 94] },
+  { files: /^app\/map-editor\.tsx$/, sections: [CHAIN, 33, 37, 40, 42, 44, 47, 56, 59, 60, 66, 67, 68, 69, 70, 77, 78, 79, 80, 81, 82, 83, 86, 89, 91, 92, 94, 95] },
   { files: /^app\/(editor-additions|globals)\.css$|^vendor\//, sections: [CHAIN, 33, 47, 56, 66, 67, 69, 70, 84, 86, 91, 92] },
   { files: /^app\/(map-styles|commit-number-input)\.tsx$/, sections: [CHAIN, 33, 35, 48, 63, 64, 73, 75, 87, 89, 91, 92] },
   { files: /^app\/(map-dialogs|deck-rules-panel|tension-slider|deck-compare|ticket-lengths)\.tsx$|^app\/(deck-rule-reference|ticket-lengths-text)\.ts$/, sections: [CHAIN, 33, 45, 49, 50, 51, 76, 85, 91] },
   { files: /^app\/map-properties\.tsx$/, sections: [CHAIN, 52, 56, 59, 68, 82, 89, 91, 92] },
-  { files: /^app\/(map-artwork\.tsx|map-geometry\.ts|background-shapes\.ts)$/, sections: [CHAIN, 33, 35, 36, 71, 72, 77, 78, 86, 87, 92] },
+  { files: /^app\/(map-artwork\.tsx|map-geometry\.ts|background-shapes\.ts)$/, sections: [CHAIN, 33, 35, 36, 71, 72, 77, 78, 86, 87, 92, 95] },
   { files: /^app\/(map-print\.tsx|print-plan\.ts|map-image\.tsx)$/, sections: [CHAIN, 39, 49, 74, 91] },
   { files: /^app\/(ticket-suggester[\w.-]*|map-analysis|ticket-valuation|use-ticket-suggestion|suggestion-reply|ticket-rebind)\.tsx?$/, sections: [CHAIN, 33, 45, 50, 51, 52, 60, 61, 76, 85] },
   { files: /^app\/(rules-panel\.tsx|rules-text\.tsx|markdown\.ts)$/, sections: [CHAIN, 33, 49, 90] },
