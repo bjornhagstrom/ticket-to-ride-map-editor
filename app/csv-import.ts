@@ -19,6 +19,12 @@ export type CsvImport = {
   scaled: boolean;
   dropped: number;
   warnings: string[];
+  // What the files replace (the owner, 2026-11-24: the order of the files must not matter): "both" the network; "stops" the stops, keeping the
+  // map's routes between stops the files have; "routes" the routes, keeping the map's stops; "none" for tickets alone.
+  part: "both" | "stops" | "routes" | "none";
+  // With stops alone: the map's routes kept, and those left out because a stop of theirs is not in the files.
+  keptRoutes: number;
+  droppedRoutes: number;
 };
 
 // The bytes of a file as text. UTF-8 when they are UTF-8; otherwise a single-byte encoding, which is
@@ -247,6 +253,26 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (colours.length) warnings.push(`Colours the editor does not have became grey: ${listed(colours)}.`);
   if (routeTypes.length) warnings.push(`Route types this map does not have became railways: ${listed(routeTypes)}.`);
 
+  // ---- the part of the network the files do not hold, kept from the map
+  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
+  let keptRoutes = 0, droppedRoutes = 0;
+  if (part === "stops") {
+    // Each route of the map finds its stops among the file's: by the stop's id when a stop of the file has it, else by its name.
+    const oldStops = new Map(data.stops.map((stop) => [stop.id, stop]));
+    const counterpart = (id: string) => { const old = oldStops.get(id); if (!old) return null; const same = byId.get(old.id); if (same && nameKey(same.name) === nameKey(old.name)) return same; return ambiguous.has(nameKey(old.name)) ? null : byName.get(nameKey(old.name)) ?? same ?? null; };
+    for (const route of data.routes) {
+      const a = counterpart(route.a), b = counterpart(route.b);
+      if (!a || !b || a === b) { droppedRoutes += 1; continue; }
+      routes.push({ ...route, a: a.id, b: b.id });
+      keptRoutes += 1;
+    }
+    if (droppedRoutes) warnings.push(`${plural(droppedRoutes, "route of the map ends", "routes of the map end")} at a stop the stop file does not have, and ${droppedRoutes === 1 ? "was" : "were"} left out.`);
+  }
+  if (part === "routes") {
+    // The map's stops no route of the file names stay as they are, where they are.
+    for (const stop of data.stops) if (!byId.has(stop.id) && !byName.has(nameKey(stop.name))) addKnownOrNew(stop.name, stop.id);
+  }
+
   // ---- positions
   const board = boardOf(data);
   const { placed, scaled } = position(stops, routes, read, board);
@@ -285,7 +311,7 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   }
   if (disagreements.length) warnings.push(`${plural(disagreements.length, "row", "rows")} named a stop differently from its id (${listed(disagreements)}): the id was used.`);
   if (ambiguousUsed.length) warnings.push(`${listed(ambiguousUsed)} ${new Set(ambiguousUsed).size === 1 ? "is" : "are"} the name of more than one stop, and a row names ${new Set(ambiguousUsed).size === 1 ? "it" : "them"} without an id: the first stop of that name was used.`);
-  return { stops, routes, sets, tickets, network, placed, scaled, dropped, warnings };
+  return { stops, routes, sets, tickets, network, placed, scaled, dropped, warnings, part, keptRoutes, droppedRoutes };
 }
 
 // The bends of a route: x|y pairs in board units, separated by spaces (x:y, which the first draft wrote, is read too). A cell with anything else in it, a number that is

@@ -7416,6 +7416,40 @@ const sectionStart = (n) => {
     await np.context().close();
   }
 
+  // 96. The owner, 2026-11-24: importing the routes first and then the stops lost the routes; the other way round worked. Now a file of stops
+  // alone keeps the map's routes between its stops, and a file of routes alone keeps the map's stops, and the question says which.
+  if (wants(96)) {
+  sectionStart(96);
+    const op = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    op.on("pageerror", (e) => errors.push(String(e)));
+    await op.goto(BASE, { waitUntil: "load" });
+    await op.getByRole("button", { name: "Start with a blank map" }).click(); await op.waitForTimeout(400); await op.keyboard.press("Escape"); await op.waitForTimeout(300);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-order-"));
+    const routesFile = path.join(dir, "routes.csv"), stopsFile = path.join(dir, "stops.csv");
+    fs.writeFileSync(routesFile, "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n");
+    fs.writeFileSync(stopsFile, "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n");
+    const storedMap = () => op.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    const startStops = (await storedMap()).stops.length;
+    await chooseSpreadsheets(op, [routesFile]);
+    if (await op.getByRole("alertdialog").count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    const first = await storedMap();
+    check("routes alone on a blank map: the three routes, and their stops made from the names", first.routes.length === 3 && first.stops.length === startStops + 3, `${startStops} stops before; ${first.stops.length} stops, ${first.routes.length} routes`);
+    await chooseSpreadsheets(op, [stopsFile]);
+    const ask = await op.getByRole("alertdialog").textContent().catch(() => "");
+    check("then stops alone: the question says only the stops are replaced and the routes between them kept", /Replace the stops\?/.test(ask) && /routes between stops the file has are kept/.test(ask), ask);
+    await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(600);
+    const second = await storedMap();
+    const gamma = second.stops.find((s) => s.name === "Gamma");
+    check("and the routes are still there, between the stops where the stop file puts them", second.routes.length === 3 && gamma && gamma.x === 440 && gamma.y === 240, `${second.routes.length} routes; Gamma at ${gamma && [gamma.x, gamma.y]}`);
+    const toasts = (await op.locator("[data-sonner-toast]").allTextContents()).join(" | ");
+    check("and the notice says the routes were kept", /keeping 3 routes of the map/.test(toasts), toasts);
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    const undone = (await storedMap()).stops.find((s) => s.name === "Gamma");
+    check("Undo brings back the stops as they were before the stop file", undone && undone.x !== 440, undone && String(undone.x));
+    fs.rmSync(dir, { recursive: true, force: true });
+    await op.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.

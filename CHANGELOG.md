@@ -8,6 +8,7 @@ This file is written from `app/version.ts` by `npm run changelog`; edit the note
 
 Changes since the last release, to go into the next version.
 
+- A spreadsheet of stops alone now keeps the routes between them, and one of routes alone keeps the stops, so the order of the files no longer matters. Before, routes first and then stops lost the routes.
 - On a standing board a note or the background picture stays under the pointer when dragged, and a note goes all the way to the edge. Before, it jumped to the side when pressed.
 - Help has Build a map with AI: say what the map is of, copy a prompt into the AI assistant you use, and import the two spreadsheets it answers with as a first draft. The prompt gives your board's size and how far apart stops must be for each length. The editor sends nothing anywhere.
 

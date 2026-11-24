@@ -14,6 +14,10 @@ You can import one file or several at once: choose them together in the **Import
 
 - **Stops and routes replace the stops and routes on the map.** If the map already has some, the
   editor asks first. Background, notes, styles and settings are kept.
+- **A file of stops alone replaces only the stops**, and keeps the map's routes between stops the file has
+  (found by id, else by name); a route to a stop the file leaves out is left out and counted. **A file of
+  routes alone replaces only the routes**, and keeps every stop of the map where it is. So the order of the
+  files does not matter: routes first and stops after ends as stops first and routes after (from 1.9.0).
 - **Tickets always arrive as new decks**, beside the decks you have. A ticket file on its own is matched
   to the stops already on the map, by id when a row has one that the map has, otherwise by name.
 - **Names tie the files together, and ids do when there are any.** A route from `Harbour` to `Hill Town`

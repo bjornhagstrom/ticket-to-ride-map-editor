@@ -226,6 +226,48 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("Northern Lights: a waypoint arrives as a junction", waypoints > 0 && lights.stops.filter((s) => s.type === "junction").length === waypoints, `${waypoints} waypoints`);
 }
 
+// A file of stops alone, or of routes alone, takes the place of only what it holds (the owner, 2026-11-24: routes first and then stops lost the
+// routes; the other way round worked). Stops alone keep the map's routes between stops the file has; routes alone keep the map's stops.
+{
+  const clone = (m) => JSON.parse(JSON.stringify(m));
+  const apply = (map, result) => ({ ...map, ...(result.network ? { stops: result.stops, routes: result.routes } : {}) });
+  const map = clone(initialMap);
+  const moved = "Name,Type,X,Y\n" + map.stops.map((st) => `${st.name},,${Math.round(st.x) + 10},${Math.round(st.y) + 10}`).join("\n") + "\n";
+  const onlyStops = imp.readCsvImport([{ name: "stops.csv", text: moved }], clone(map));
+  const byName = new Map(onlyStops.stops.map((st) => [st.name, st]));
+  const oldName = new Map(map.stops.map((st) => [st.id, st.name]));
+  const same = map.routes.every((r) => onlyStops.routes.some((n) => n.length === r.length && n.color === r.color && ((n.a === byName.get(oldName.get(r.a))?.id && n.b === byName.get(oldName.get(r.b))?.id) || (n.b === byName.get(oldName.get(r.a))?.id && n.a === byName.get(oldName.get(r.b))?.id))));
+  check("a file of stops alone keeps every route of the map, now between the stops of the file", onlyStops.part === "stops" && onlyStops.routes.length === map.routes.length && same && onlyStops.keptRoutes === map.routes.length, `${onlyStops.routes.length} of ${map.routes.length}, part ${onlyStops.part}`);
+  check("and the stops stand where the file says", onlyStops.stops.every((st) => { const was = map.stops.find((o) => o.name === st.name); return Math.abs(st.x - (Math.round(was.x) + 10)) < 0.01; }));
+  const lost = map.stops[0];
+  const fewer = "Name,Type,X,Y\n" + map.stops.slice(1).map((st) => `${st.name},,${Math.round(st.x)},${Math.round(st.y)}`).join("\n") + "\n";
+  const without = imp.readCsvImport([{ name: "stops.csv", text: fewer }], clone(map));
+  const atLost = map.routes.filter((r) => r.a === lost.id || r.b === lost.id).length;
+  check("a route of the map to a stop the file leaves out is left out, counted and said", atLost > 0 && without.routes.length === map.routes.length - atLost && without.droppedRoutes === atLost && without.warnings.some((w) => /route/.test(w) && w.includes(String(atLost)) || /route/.test(w) && /left out/.test(w)), `${atLost} at ${lost.name}; ${without.warnings.join(" | ")}`);
+
+  // The owner's case: routes first, on an empty map, then the stops.
+  let fresh = clone(emptyMap);
+  const routesFirst = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n" }], fresh);
+  fresh = apply(fresh, routesFirst);
+  const thenStops = imp.readCsvImport([{ name: "stops.csv", text: "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n" }], fresh);
+  fresh = apply(fresh, thenStops);
+  const at = (name) => fresh.stops.find((st) => st.name === name);
+  check("routes first and then stops: the three routes stay, and the stops stand where the stop file says", fresh.routes.length === 3 && at("Gamma") && at("Gamma").x === 440 && at("Alpha").y === 200 && fresh.routes.every((r) => fresh.stops.some((st) => st.id === r.a) && fresh.stops.some((st) => st.id === r.b)), `${fresh.routes.length} routes`);
+  // And the other way round, as before.
+  let other = clone(emptyMap);
+  other = apply(other, imp.readCsvImport([{ name: "stops.csv", text: "Name,Type,X,Y\nAlpha,Regular,200,200\nBeta,Regular,300,200\nGamma,Regular,440,240\n" }], other));
+  other = apply(other, imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length,Colour\nAlpha,Beta,2,Red\nBeta,Gamma,3,Blue\nAlpha,Beta,2,Green\n" }], other));
+  check("stops first and then routes ends the same: three routes, the stops where the file put them", other.routes.length === 3 && other.stops.find((st) => st.name === "Gamma").x === 440 && other.stops.length === 3);
+
+  // Routes alone keep the stops of the map that no route names.
+  const lonely = clone(map);
+  const routesOnly = imp.readCsvImport([{ name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], lonely);
+  check("a file of routes alone keeps every stop of the map, those it names and those it does not, where they were", routesOnly.part === "routes" && routesOnly.stops.length === map.stops.length && map.stops.every((st) => routesOnly.stops.some((n) => n.name === st.name && n.x === st.x && n.y === st.y)), `${routesOnly.stops.length} of ${map.stops.length}, part ${routesOnly.part}`);
+  check("and it replaces the routes: the one route of the file", routesOnly.routes.length === 1);
+  const both = imp.readCsvImport([{ name: "stops.csv", text: moved }, { name: "routes.csv", text: `From,To,Length,Colour\n${map.stops[0].name},${map.stops[1].name},2,Red\n` }], clone(map));
+  check("stops and routes together replace the network as before: only the routes of the file", both.part === "both" && both.routes.length === 1 && both.stops.length === map.stops.length && !both.keptRoutes);
+}
+
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
 console.log(`\n${ok.length} passed, ${bad.length} failed`);
