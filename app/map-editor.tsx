@@ -36,9 +36,9 @@ import { dragShape, translateShape, circlePoints, rectanglePoints, insertNextTo,
 import { REPO_URL, newerEditor } from "./version";
 import { RouteLogo } from "./logo";
 import { ACTION_GAP_MS, countChange, EXPORT_REMINDER_KEY, exportAge, exported, forNewMap, freshReminder, isDue, isLastStep, later, lessOften, readReminder, stop as stopReminding, turnOn, type ExportReminder } from "./export-reminder";
-import { boardOf, orientationOf, type Orientation } from "./board";
+import { boardOf, orientationOf, rotateMap, type Orientation } from "./board";
 import { distancesCsv, routesCsv, stopsCsv, templatesZip, ticketsCsv } from "./csv-export";
-import { decodeCsvFile, readCsvImport, type CsvImport } from "./csv-import";
+import { decodeCsvFile, orientationOffer, readCsvImport, type CsvImport } from "./csv-import";
 import { planRebind, applyRebind, stopKeyOf, type RebindGroup } from "./ticket-rebind";
 import { APP_VERSION, fileNameBase, applyBoard, applyBoardPreset, gameForPreset, type BoardChoice, moveLegacyStorage, repairMap, cloneForHistory, cloneMap, formatTimestamp, GUIDE_SEEN_KEY, HISTORY_LIMIT, MAX_IMAGE_WARN_BYTES, normalizeBackgroundFile, normalizeNetworkFile, normalizeTicketFile, defaultDeckName, buildTicketFile, readMapFile, writeMapFile, mapPayload, networkPayload, readBackgroundImage, MAP_HINT_KEY, MAP_HINT_X_KEY } from "./map-storage";
 import { boardDefinition, hasPanelProfile, wagonOf, W, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
@@ -1381,7 +1381,24 @@ export function MapEditor() {
     toast.success(`${result.moved} ticket${result.moved === 1 ? "" : "s"} moved to other stops, ${result.removed} removed.`, { action: { label: "Undo the import", onClick: () => undoIfUnchanged(expected) } });
   };
   // Spreadsheets: stops and routes replace the network, tickets always arrive as new decks.
+  // The board turned for the stops just imported: stood up or laid down, with the stops and bends read for that board as the files say. One step of Undo.
+  const turnOfferRef = useRef<ReturnType<typeof orientationOffer>>(null);
+  const [turnOffer, setTurnOffer] = useState<NonNullable<ReturnType<typeof orientationOffer>> | null>(null);
+  const acceptTurn = (offer: NonNullable<ReturnType<typeof orientationOffer>>) => {
+    change((draft) => {
+      const turned = rotateMap(draft, offer.to);
+      const read = offer.result;
+      turned.stops = draft.stops.map((stop, index) => { const there = read.stops[index]; return there && there.name === stop.name ? { ...stop, x: there.x, y: there.y } : turned.stops[index]; });
+      turned.routes = draft.routes.map((route, index) => { const there = read.routes[index]; if (!there || there.length !== route.length) return turned.routes[index]; const { points: _points, ...rest } = route; void _points; return there.points ? { ...rest, points: there.points } : rest; });
+      // Names that end up on a route are moved clear in the same step, as turning the board in Settings does.
+      return tidyNames({ ...turned, stops: turned.stops.map(({ labelAngle: _angle, ...stop }) => { void _angle; return stop; }) }).data;
+    });
+    setDraftPoints([]); clearSelection();
+    setTurnOffer(null);
+  };
   const applyCsvImport = (result: CsvImport) => {
+    const offer = turnOfferRef.current; turnOfferRef.current = null;
+    if (offer && result.network) setTurnOffer(offer);
     change((draft) => ({ ...draft, ...(result.network ? { stops: result.stops, routes: result.routes } : {}), ticketSets: [...draft.ticketSets, ...result.sets], tickets: [...draft.tickets, ...result.tickets] }));
     if (result.network) clearSelection();
     if (result.network) askAboutTickets(result.stops, data.tickets);
@@ -1419,6 +1436,8 @@ export function MapEditor() {
     if (!list?.length) return;
     const files = await Promise.all([...list].map(async (file) => ({ name: file.name, ...decodeCsvFile(new Uint8Array(await file.arrayBuffer())) })));
     const result = readCsvImport(files, data);
+    // Asked once the import is made: would the board turned the other way give the stops clearly more room (the owner, 2026-11-24)?
+    turnOfferRef.current = orientationOffer(files, data, result);
     if (!result.stops.length && !result.routes.length && !result.tickets.length) { toast.error(result.warnings.join(" ") || "Nothing in those files could be read."); return; }
     if (result.network && (data.stops.length || data.routes.length)) { setPendingImport({ kind: "csv", result }); setDanger("import-csv"); }
     else applyCsvImport(result);
@@ -1694,6 +1713,7 @@ export function MapEditor() {
     <SettingsDialog onStartOver={() => { setShowStyles(false); if (hasContent) setDanger("reset"); else startOver(); }} onExport={exportMap} open={showStyles} onOpenChange={setShowStyles} target={styleTarget} onTarget={setStyleTarget} data={data} change={change} onChoosePreset={choosePreset} onApplyBoard={applyBoardChoice} onChangeOrientation={changeOrientation} exportReminder={{ on: !reminder.off, onChange: (on) => setReminder((r) => (on ? turnOn(r) : stopReminding(r))) }} defaults={{ stopType, setStopType, stopSize, setStopSize: (value) => setStopSize(value as StopSize), routeType, setRouteType, routeColor, setRouteColor, routeCurved, setRouteCurved, routeLineStyle, setRouteLineStyle, linkParallel, setLinkParallel }} />
     <PrintPages data={data} smallCards={smallCards} plan={printPlan(data, (printScope !== "map" || !printParts.board) && printChoice.split === "page" ? { ...printChoice, split: "panel" } : printChoice, printProfile, format.orientation)} parts={runParts} setId={activeTicketSet.id} />
     {makingImage && <ImageStage data={data} onDone={saveImage} onFail={() => setMakingImage(false)} />}
+    <AlertDialog open={turnOffer !== null} onOpenChange={(open) => { if (!open) setTurnOffer(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{turnOffer?.to === "portrait" ? "Stand the board up?" : "Lay the board down?"}</AlertDialogTitle><AlertDialogDescription>{turnOffer ? `These stops have about ${Math.round((turnOffer.gain - 1) * 100)} % more room on a ${turnOffer.to === "portrait" ? "standing" : "lying"} board. North stays at the top: the stops are placed for that board as the files say. Undo brings the board back as it was.` : ""}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep the board as it is</AlertDialogCancel><AlertDialogAction onClick={() => { if (turnOffer) acceptTurn(turnOffer); }}>{turnOffer?.to === "portrait" ? "Stand it up" : "Lay it down"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AiGuideDialog open={showAiGuide} onOpenChange={setShowAiGuide} map={data} onImport={() => anyFileRef.current?.click()} />
     <RebindTicketsDialog open={rebind !== null && stopKeyOf(data.stops) === rebind.stopKey} groups={rebind?.groups ?? []} stops={data.stops} choices={rebind?.choices ?? NO_CHOICES}
       onChoice={(oldId, value) => setRebind((current) => current && { ...current, choices: new Map(current.choices).set(oldId, value) })}

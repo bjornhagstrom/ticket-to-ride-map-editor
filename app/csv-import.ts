@@ -445,3 +445,26 @@ function spreadApart(stops: Stop[], movable: Set<Stop>, board: { width: number; 
     if (!moved) break;
   }
 }
+
+// How much room the stops have: the median distance from a stop to its nearest neighbour, in map units (the board's long side is always W, so
+// the same distance on a lying and a standing board is the same size on paper).
+function nearestSpread(stops: Stop[]): number {
+  const nearest = stops.map((stop) => Math.min(...stops.filter((other) => other !== stop).map((other) => Math.hypot(other.x - stop.x, other.y - stop.y))));
+  const sorted = nearest.filter(Number.isFinite).sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+}
+
+/** After an import (the owner, 2026-11-24): the board turned the other way when the stops would have clearly more room on it, a fifth or more,
+ *  with the files read for that board; else null. Stops made for a standing board read onto a lying one, a tall land by latitude and longitude,
+ *  a wide map read onto a standing board. Not for stops laid out from routes, routes alone, or a square board. */
+export function orientationOffer(files: { name: string; text: string; encoding?: string }[], data: MapData, result: CsvImport): { to: "landscape" | "portrait"; result: CsvImport; gain: number } | null {
+  if (!result.network || result.part === "routes" || result.placed.length || result.stops.length < 3) return null;
+  const board = boardOf(data);
+  if (board.width === board.height) return null;
+  const to = board.orientation === "portrait" ? "landscape" : "portrait";
+  const turned: MapData = { ...data, orientation: to === "portrait" ? "portrait" : undefined };
+  const other = readCsvImport(files, turned);
+  const before = nearestSpread(result.stops), after = nearestSpread(other.stops);
+  const gain = before > 0 ? after / before : 0;
+  return gain >= 1.2 ? { to, result: other, gain: Math.round(gain * 100) / 100 } : null;
+}

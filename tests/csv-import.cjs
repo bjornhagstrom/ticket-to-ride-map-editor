@@ -268,6 +268,28 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("stops and routes together replace the network as before: only the routes of the file", both.part === "both" && both.routes.length === 1 && both.stops.length === map.stops.length && !both.keptRoutes);
 }
 
+// After an import the editor asks whether to turn the board when the stops would have clearly more room on it turned (the owner, 2026-11-24, both
+// ways): stops made for a standing board read onto a lying one, a tall land by latitude and longitude, and a wide map read onto a standing board.
+{
+  const lying = JSON.parse(JSON.stringify(emptyMap)), standing = { ...JSON.parse(JSON.stringify(emptyMap)), orientation: "portrait" };
+  const files = (text) => [{ name: "stops.csv", text }, { name: "routes.csv", text: "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\nD,E,2,Black\n" }];
+  const tall = files("Name,Type,X,Y\nA,Regular,100,80\nB,Regular,300,300\nC,Regular,500,550\nD,Regular,400,800\nE,Regular,600,1040\n");
+  const read = imp.readCsvImport(tall, lying);
+  const offer = imp.orientationOffer(tall, lying, read);
+  check("stops made for a standing board, read onto a lying one: the editor offers to stand it up", offer && offer.to === "portrait", JSON.stringify(offer && { to: offer.to, gain: offer.gain }));
+  check("and on the standing board the stops stand exactly where the file says", offer && offer.result.stops.find((st) => st.name === "E").x === 600 && offer.result.stops.find((st) => st.name === "E").y === 1040 && !offer.result.scaled);
+  check("the same file read onto a standing board: nothing to offer", imp.orientationOffer(tall, standing, imp.readCsvImport(tall, standing)) === null);
+  const wide = files("Name,Type,X,Y\nA,Regular,60,100\nB,Regular,300,300\nC,Regular,560,200\nD,Regular,800,500\nE,Regular,1040,650\n");
+  const wideOffer = imp.orientationOffer(wide, standing, imp.readCsvImport(wide, standing));
+  check("and the other way: a wide map read onto a standing board offers to lay it down", wideOffer && wideOffer.to === "landscape", JSON.stringify(wideOffer && { to: wideOffer.to, gain: wideOffer.gain }));
+  check("a map that fits the board as it is: nothing to offer", imp.orientationOffer(wide, lying, imp.readCsvImport(wide, lying)) === null);
+  const sweden = files("Name,Type,Lat,Lon\nA,Regular,55.6,13.0\nB,Regular,57.7,12.0\nC,Regular,59.3,18.1\nD,Regular,63.8,20.3\nE,Regular,67.9,20.2\n");
+  const geo = imp.orientationOffer(sweden, lying, imp.readCsvImport(sweden, lying));
+  check("a tall land by latitude and longitude on a lying board: the editor offers to stand it up", geo && geo.to === "portrait" && geo.gain >= 1.2, JSON.stringify(geo && { to: geo.to, gain: geo.gain }));
+  const routesOnly = [{ name: "routes.csv", text: "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\n" }];
+  check("routes alone, laid out from the routes: nothing to offer", imp.orientationOffer(routesOnly, lying, imp.readCsvImport(routesOnly, lying)) === null);
+}
+
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
 console.log(`\n${ok.length} passed, ${bad.length} failed`);

@@ -7434,6 +7434,50 @@ const sectionStart = (n) => {
     await op.context().close();
   }
 
+  // 97. The owner, 2026-11-24: after an import the editor asks to turn the board when the stops would have clearly more room on it turned, both
+  // ways. Stops made for a standing board, read onto a lying one, stand where the file says once it is stood up; Undo lays it down again.
+  if (wants(97)) {
+  sectionStart(97);
+    const tp = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+    tp.on("pageerror", (e) => errors.push(String(e)));
+    await tp.goto(BASE, { waitUntil: "load" });
+    await tp.getByRole("button", { name: "Start with a blank map" }).click(); await tp.waitForTimeout(400); await tp.keyboard.press("Escape"); await tp.waitForTimeout(300);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-turn-"));
+    const routes = "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\nD,E,2,Black\n";
+    const tallStops = path.join(dir, "stops.csv"), tallRoutes = path.join(dir, "routes.csv");
+    fs.writeFileSync(tallStops, "Name,Type,X,Y\nA,Regular,100,80\nB,Regular,300,300\nC,Regular,500,550\nD,Regular,400,800\nE,Regular,600,1040\n");
+    fs.writeFileSync(tallRoutes, routes);
+    const storedMap = () => tp.evaluate(() => JSON.parse(localStorage.getItem("ttr-map")));
+    await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    const ask = tp.getByRole("alertdialog", { name: "Stand the board up?" });
+    check("stops made for a standing board, read onto a lying one: the editor asks to stand the board up", (await ask.count()) === 1, (await tp.getByRole("alertdialog").allTextContents()).join(" | "));
+    check("and says how much more room the stops get, and that north stays at the top", /% more room on a standing board/.test(await ask.textContent()) && /North stays at the top/.test(await ask.textContent()));
+    await ask.getByRole("button", { name: "Stand it up" }).click(); await tp.waitForTimeout(500);
+    const stood = await storedMap();
+    const e = stood.stops.find((s) => s.name === "E");
+    check("Stand it up: the board stands, and the stops stand exactly where the file says", stood.orientation === "portrait" && e && e.x === 600 && e.y === 1040 && stood.routes.length === 4, `${stood.orientation}; E at ${e && [e.x, e.y]}`);
+    await tp.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await tp.keyboard.press("ControlOrMeta+z"); await tp.waitForTimeout(400);
+    const undone = await storedMap();
+    check("one Undo lays the board down again, with the stops as they were read onto it", undone.orientation !== "portrait" && undone.stops.length === 5, String(undone.orientation));
+    // The other way: a wide map read onto the standing board.
+    await tp.keyboard.press("ControlOrMeta+Shift+z"); await tp.waitForTimeout(400);
+    const wideStops = path.join(dir, "wide-stops.csv");
+    fs.writeFileSync(wideStops, "Name,Type,X,Y\nA,Regular,60,100\nB,Regular,300,300\nC,Regular,560,200\nD,Regular,800,500\nE,Regular,1040,650\n");
+    await chooseSpreadsheets(tp, [wideStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    const askDown = tp.getByRole("alertdialog", { name: "Lay the board down?" });
+    check("and the other way: a wide map read onto a standing board asks to lay it down", (await askDown.count()) === 1 && (await storedMap()).orientation === "portrait", (await tp.getByRole("alertdialog").allTextContents()).join(" | "));
+    await askDown.getByRole("button", { name: "Keep the board as it is" }).click(); await tp.waitForTimeout(300);
+    check("Keep the board as it is leaves it standing", (await storedMap()).orientation === "portrait");
+    // A file that fits the board as it is asks nothing.
+    await chooseSpreadsheets(tp, [tallStops, tallRoutes]);
+    if (await tp.getByRole("alertdialog", { name: /Replace/ }).count()) { await tp.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await tp.waitForTimeout(500); }
+    check("stops that fit the board as it is: no question", (await tp.getByRole("alertdialog").count()) === 0);
+    fs.rmSync(dir, { recursive: true, force: true });
+    await tp.context().close();
+  }
+
   if (sectionOpen) { sectionTimes[sectionOpen.n] = Math.round((Date.now() - sectionOpen.at) / 100) / 10; sectionChecks[sectionOpen.n] = (sectionChecks[sectionOpen.n] || 0) + checksSoFar() - sectionOpen.checks; }
   if (process.env.TTR_TIMES) fs.writeFileSync(process.env.TTR_TIMES, JSON.stringify(sectionTimes));
   // After the sections are counted: this check belongs to the run, not to the last section.
