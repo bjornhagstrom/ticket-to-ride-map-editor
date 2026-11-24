@@ -28,6 +28,7 @@ check("it says the lengths, the colours, the wagons per colour and how a double 
 check("it asks for about the number of stops given, and the assistant to name any route that does not fit", /about 40 stops/.test(prompt) && /name any route whose distance does not fit/.test(prompt));
 check("it asks for two files to download, named stops.csv and routes.csv, in the same answer and without asking first", /two files I can download, named stops\.csv and routes\.csv, in this same answer: do not stop to ask/.test(prompt));
 check("and says what to do when the assistant cannot make files: a code block each, stops.csv first", /Only if you cannot create files, put each in a code block of its own, stops\.csv first/.test(prompt));
+check("it allows a dead end only behind a double route (the owner: dead ends can be fun, but not shut off by one player)", /dead end[^.]*its one link must be a double route/.test(prompt));
 const made = guide.aiMapPrompt({ subject: "", stops: 40, map: standard });
 check("with nothing said about the map, it asks the assistant to ask first", /ask me what the map should show/i.test(made));
 
