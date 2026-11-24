@@ -9,10 +9,10 @@ import { boardOf } from "./board";
 import { SPACING_LONG, SPACING_SHORT, routeSpacing } from "./map-analysis";
 import { W, boardDefinition, initialMap, wagonOf, type MapData, type Route } from "./map-data";
 
-/** A small example in the same form, shown in the guide and imported as it stands by tests/ai-guide.cjs; on the standard board each route fits. */
+/** A small example in the same form, with made-up names (a real place name can be one of the private reference maps', which the build must not hold), shown in the guide and imported as it stands by tests/ai-guide.cjs; on the standard board each route fits. */
 export const AI_EXAMPLE = {
-  stops: "Name,Type,X,Y\nGöteborg,Regular,200,400\nBorås,Regular,300,400\nJönköping,Regular,440,380\nVarberg,Regular,220,500\n",
-  routes: "From,To,Length,Colour\nGöteborg,Borås,2,Red\nGöteborg,Borås,2,Blue\nBorås,Jönköping,3,Green\nGöteborg,Varberg,2,Yellow\nVarberg,Borås,3,Black\n",
+  stops: "Name,Type,X,Y\nWestport,Regular,200,400\nMillbrook,Regular,300,400\nHighfield,Regular,440,380\nSaltmarsh,Regular,220,500\n",
+  routes: "From,To,Length,Colour\nWestport,Millbrook,2,Red\nWestport,Millbrook,2,Blue\nMillbrook,Highfield,3,Green\nWestport,Saltmarsh,2,Yellow\nSaltmarsh,Millbrook,3,Black\n",
   stopCount: 4,
   routeCount: 5,
 };

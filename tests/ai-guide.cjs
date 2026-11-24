@@ -76,7 +76,7 @@ check("and its double route is two lanes between the same stops", example.routes
 const exampleMap = { ...standard, stops: example.stops, routes: example.routes };
 const misfit = analysis.routeSpacing(exampleMap, boardDefinition(standard).widthMm).filter((s) => s.verdict !== "ok");
 check("and on the standard board every route of it fits its length, and none crosses another", misfit.length === 0 && analysis.crossings(exampleMap).length === 0, misfit.map((s) => `${s.route.length} ${s.verdict}`).join(", "));
-check("its stops stand where the file says (the coordinates are the board's own)", example.stops.find((s) => s.name === "Jönköping").x === 440 && example.stops.find((s) => s.name === "Jönköping").y === 380);
+check("its stops stand where the file says (the coordinates are the board's own)", example.stops.find((s) => s.name === "Highfield").x === 440 && example.stops.find((s) => s.name === "Highfield").y === 380);
 
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
