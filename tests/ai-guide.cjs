@@ -30,6 +30,7 @@ check("it asks for two files to download, named stops.csv and routes.csv, in the
 check("and says what to do when the assistant cannot make files: a code block each, stops.csv first", /Only if you cannot create files, put each in a code block of its own, stops\.csv first/.test(prompt));
 check("it allows a dead end only behind a double route (the owner: dead ends can be fun, but not shut off by one player)", /dead end[^.]*its one link must be a double route/.test(prompt));
 check("it keeps north at the top and never turns the land (the owner: a Sweden turned a quarter, west at the top, is no map to play on)", /Keep north at the top: never turn the land/.test(prompt) && !/may be turned/.test(prompt));
+check("it counts a double route as one link in the two to five a stop has, so that hubs stand out (the fourth try put 13 stops at five)", /two to five other stops \(a double route counts as one link\)/.test(prompt));
 const made = guide.aiMapPrompt({ subject: "", stops: 40, map: standard });
 check("with nothing said about the map, it asks the assistant to ask first", /ask me what the map should show/i.test(made));
 

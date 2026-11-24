@@ -79,7 +79,7 @@ routes.csv — columns: From,To,Length,Colour
 - Colour: one of Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple. Spread the colours evenly, with grey for about a fifth of the routes, and count the wagon spaces too: each colour should have about as many spaces in all as the others.
 - A double route is two rows with the same From and To and two different colours. Use a few of them on the busiest links.
 
-Make a network where every stop can be reached, each stop has two to five routes, routes do not cross each other or pass through another stop, and a few stops are hubs with more routes than the rest. A dead end (a stop reached from only one other stop) is welcome now and then, but its one link must be a double route, so that one player cannot shut it off.
+Make a network where every stop can be reached, each stop has links to two to five other stops (a double route counts as one link), routes do not cross each other or pass through another stop, and a few stops are hubs with more routes than the rest. A dead end (a stop reached from only one other stop) is welcome now and then, but its one link must be a double route, so that one player cannot shut it off.
 
 Deliver the result as two files I can download, named stops.csv and routes.csv, in this same answer: do not stop to ask whether I want them. If you can create files (with code, a file tool or an attachment), create both and give me the links to download them. Only if you cannot create files, put each in a code block of its own, stops.csv first, so that I can save it as it stands.
 
