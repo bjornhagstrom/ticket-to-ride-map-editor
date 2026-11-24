@@ -36,7 +36,7 @@ export function AiGuideDialog({ open, onOpenChange, map, onImport }: { open: boo
       <ol className="ai-guide-steps">
         <li>Say what the map is of, and about how many stops it should have.</li>
         <li>Copy the prompt and paste it into the AI assistant you use.</li>
-        <li>Save its two answers as <b>stops.csv</b> and <b>routes.csv</b>.</li>
+        <li>Download the two files it makes, <b>stops.csv</b> and <b>routes.csv</b>. If it shows them as text instead, save each block under that name.</li>
         <li>Import them with <b>Import the spreadsheets</b> below, then drag the stops into place and make the map your own.</li>
       </ol>
       <div className="ai-guide-fields">

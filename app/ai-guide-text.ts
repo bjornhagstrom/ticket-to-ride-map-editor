@@ -62,7 +62,7 @@ export function aiMapPrompt({ subject, stops, map }: { subject: string; stops: n
 
 ${what} It is for a board of ${mm(board.widthMm)} × ${mm(board.heightMm)} mm, ${lie}, with about ${stops} stops and about ${Math.round(stops * 2.2)} routes.
 
-Write two files, as CSV with a header row, nothing else in them:
+Make two CSV files, each with a header row and nothing else in it:
 
 stops.csv — columns: Name,Type,X,Y
 - Name: the stop's name as it is printed on the board.
@@ -81,5 +81,7 @@ routes.csv — columns: From,To,Length,Colour
 
 Make a network where every stop can be reached, each stop has two to five routes, routes do not cross each other or pass through another stop, and a few stops are hubs with more routes than the rest.
 
-Answer with the two files in two code blocks, stops.csv first, so that I can save each as it stands. Then say in a few lines what you chose and why, and name any route whose distance does not fit its length.`;
+Deliver the result as two files I can download, named stops.csv and routes.csv, in this same answer: do not stop to ask whether I want them. If you can create files (with code, a file tool or an attachment), create both and give me the links to download them. Only if you cannot create files, put each in a code block of its own, stops.csv first, so that I can save it as it stands.
+
+Then say in a few lines what you chose and why, and name any route whose distance does not fit its length.`;
 }
