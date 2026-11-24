@@ -257,7 +257,11 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (routeTypes.length) warnings.push(`Route types this map does not have became railways: ${listed(routeTypes)}.`);
 
   // ---- the part of the network the files do not hold, kept from the map
-  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
+  // A route file that reads no route, beside a stop file, is taken as no route file at all: the map's routes are kept, and it is said (Codex on
+  // 1.9.0: an empty route file chosen with a stop file cleared every route).
+  const emptyRoutesFile = sorted.stops.length > 0 && sorted.routes.length > 0 && routes.length === 0;
+  if (emptyRoutesFile) warnings.push("The route file has no route in it, so the map's routes were kept.");
+  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length && !emptyRoutesFile ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
   let keptRoutes = 0, droppedRoutes = 0;
   // Where the ends of each route kept from the map stood before: its bends stay when both ends stand there still (Codex on 1.9.0: a bend was lost
   // from a route whose stops did not move, because another stop of the file was laid out).
@@ -293,9 +297,9 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   const { placed, scaled } = position(stops, routes, read, board);
   // A bend is a place on the board, in the same units as the stops': when the stops were fitted to the board or laid
   // out from the routes it would not be where it was meant, so the bends are left out and it is said.
-  // A route kept from the map keeps its bends when both its stops stand where they stood, and loses them, said, when one moved.
+  // A route kept from the map keeps its bends when both its stops stand exactly where they stood, and loses them, said, when one moved at all.
   const byStopId = new Map(stops.map((stop) => [stop.id, stop]));
-  const still = (route: Route) => { const was = keptEnds.get(route); if (!was) return false; const a = byStopId.get(route.a), b = byStopId.get(route.b); return Boolean(a && b) && Math.abs(a!.x - was[0].x) < 0.01 && Math.abs(a!.y - was[0].y) < 0.01 && Math.abs(b!.x - was[1].x) < 0.01 && Math.abs(b!.y - was[1].y) < 0.01; };
+  const still = (route: Route) => { const was = keptEnds.get(route); if (!was) return false; const a = byStopId.get(route.a), b = byStopId.get(route.b); return Boolean(a && b) && a!.x === was[0].x && a!.y === was[0].y && b!.x === was[1].x && b!.y === was[1].y; };
   const keptMoved = routes.filter((route) => route.points && keptEnds.has(route) && !still(route));
   for (const route of keptMoved) delete route.points;
   if (keptMoved.length) warnings.push(`${plural(keptMoved.length, "route of the map lost its bends", "routes of the map lost their bends")}, because a stop at ${keptMoved.length === 1 ? "its" : "their"} end moved.`);

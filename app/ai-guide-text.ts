@@ -24,7 +24,8 @@ export type GuideMap = Pick<MapData, "format"> & Partial<Pick<MapData, "orientat
  *  double route it is that range (`double: true`); a lane is drawn a little longer than the straight line, and with a wide lane gap or short wagons no
  *  distance may fit both (Codex on 1.9.0: every row came out as 10 to 9), so then the range is a single route's and that length takes no double
  *  route (`double: false`). A length no distance fits even alone is left out. */
-export function lengthDistances(map: GuideMap): { length: number; min: number; max: number; double: boolean }[] {
+export type LengthRow = { length: number; min: number; max: number; double: boolean };
+export function lengthDistances(map: GuideMap): LengthRow[] {
   const unitMm = boardDefinition(map).widthMm / W;
   const wagon = wagonOf(map);
   const probe = (length: number, distance: number, double: boolean) => {
@@ -32,7 +33,7 @@ export function lengthDistances(map: GuideMap): { length: number; min: number; m
     const data: MapData = { ...initialMap, format: map.format, orientation: map.orientation, panelMm: map.panelMm, wagonMm: map.wagonMm, laneGapMm: map.laneGapMm, stops: [{ id: "a", name: "A", type: "regular", x: 0, y: 0 }, { id: "b", name: "B", type: "regular", x: distance, y: 0 }], routes, tickets: [], ticketSets: [] };
     return routeSpacing(data, boardDefinition(map).widthMm).every((s) => s.verdict === "ok");
   };
-  const rows: { length: number; min: number; max: number; double: boolean }[] = [];
+  const rows: LengthRow[] = [];
   for (const length of [1, 2, 3, 4, 5, 6]) {
     const neededMm = length * (wagon.length + wagon.gap) + wagon.endMargin;
     // A route alone: its range is the reckoned one, rounded inwards and checked at both ends.
@@ -50,14 +51,25 @@ export function lengthDistances(map: GuideMap): { length: number; min: number; m
 }
 
 /** About how many stops the board holds when no two may stand nearer than a route of length 1 needs: half of the closest packing, at most 80. */
-export function mostStops(map: GuideMap): number {
+export function mostStops(map: GuideMap, table: LengthRow[] = lengthDistances(map)): number {
   const board = boardOf(map);
-  const near = lengthDistances(map)[0]?.min ?? 60;
+  const near = table[0]?.min ?? 60;
   const area = Math.max(0, board.width - 80) * Math.max(0, board.height - 80);
   return Math.max(8, Math.min(80, Math.floor(area / (0.866 * near * near) / 2)));
 }
 
 const mm = (value: number) => String(Math.round(value * 10) / 10);
+
+/** How the lengths should be spread, said of the lengths the board's table has (Codex on 1.9.0: a board whose table starts at 2 was asked for a
+ *  quarter of the routes at length 1). */
+function lengthMix(rows: LengthRow[]): string {
+  const share: Record<number, string> = { 1: "a quarter", 2: "a third", 3: "a fifth", 4: "an eighth" };
+  const lengths = rows.map((r) => r.length);
+  if (lengths.join() === "1,2,3,4,5,6") return "Aim for roughly: a quarter of the routes length 1, a third length 2, a fifth length 3, an eighth length 4, and only a few of 5 or 6.";
+  const short = lengths.filter((l) => l <= 4), long = lengths.filter((l) => l > 4);
+  if (short.length && lengths[0] === 1) return `Aim for roughly: ${short.map((l) => `${share[l]} of the routes length ${l}`).join(", ")}${long.length ? `, and only a few of ${long.join(" or ")}` : ""}.`;
+  return `Aim for most routes at the shortest of these lengths, fewer at each longer one, and only a few at ${lengths[lengths.length - 1]}.`;
+}
 
 /** A map's name as it goes into a file name: plain letters and digits, words joined by hyphens ("Sverige 1900" → "sverige-1900"); "my-map" if
  *  nothing is left. */
@@ -73,9 +85,9 @@ export const WISHES_PLACEHOLDER = "[Write your own wishes here, or delete this l
 
 /** The prompt for a map named `name`, of `subject`, with about `stops` stops, on the board of `map`, with the person's own `wishes` in a place of
  *  their own (the owner, 2026-11-24). With no subject, the assistant is asked to ask first. The files are named after the map. */
-export function aiMapPrompt({ name = "", subject, stops, wishes = "", map }: { name?: string; subject: string; stops: number; wishes?: string; map: GuideMap }): string {
+export function aiMapPrompt({ name = "", subject, stops, wishes = "", map, table }: { name?: string; subject: string; stops: number; wishes?: string; map: GuideMap; /** The board's table, when it is already worked out (the guide works it out once per board). */ table?: LengthRow[] }): string {
   const board = boardOf(map);
-  const ranges = lengthDistances(map);
+  const ranges = table ?? lengthDistances(map);
   const slug = fileSlug(name);
   const stopsFile = `${slug}-stops.csv`, routesFile = `${slug}-routes.csv`;
   const called = name.trim() ? `The map is called "${name.trim()}". ` : "";
@@ -101,12 +113,12 @@ ${stopsFile} — columns: Name,Type,X,Y
 
 ${routesFile} — columns: From,To,Length,Colour
 - From and To: stop names exactly as in ${stopsFile}.
-- Length: wagon spaces, a whole number${ranges.length === 6 ? " from 1 to 6" : `, one of ${ranges.map((r) => r.length).join(", ")} (this board takes no other)`}. Aim for roughly: a quarter of the routes length 1, a third length 2, a fifth length 3, an eighth length 4, and only a few of 5 or 6.
+- Length: wagon spaces, a whole number${ranges.length === 6 ? " from 1 to 6" : `, one of ${ranges.map((r) => r.length).join(", ")} (this board takes no other)`}. ${lengthMix(ranges)}
 - The distance between two stops on the board must fit the length of the route between them. Distance from (X,Y) to (X,Y), straight line:
   ${ranges.map((r) => `length ${r.length}: ${r.min} to ${r.max}${r.double ? "" : " (single routes only)"}`).join("; ")}.
   Place the stops so that these hold, and check every route against them before you answer.
 - Colour: one of Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple. Spread the colours evenly, with grey for about a fifth of the routes, and count the wagon spaces too: each colour should have about as many spaces in all as the others.
-- A double route is two rows with the same From and To and two different colours. Use a few of them on the busiest links${ranges.some((r) => !r.double) ? ", and only at the lengths the table does not mark single routes only" : ""}.
+${ranges.some((r) => r.double) ? `- A double route is two rows with the same From and To and two different colours. Use a few of them on the busiest links${ranges.some((r) => !r.double) ? `, and only at length ${ranges.filter((r) => r.double).map((r) => r.length).join(", ")}` : ""}.` : "- No double routes: on this board no length takes one."}
 
 Make a network where every stop can be reached, each stop but a dead end (below) has links to two to five other stops (a double route counts as one link), routes do not cross each other or pass through another stop, and a few stops are hubs with more routes than the rest. ${ranges.some((r) => r.double) ? "A dead end (a stop reached from only one other stop) is welcome now and then, but its one link must be a double route, so that one player cannot shut it off." : "No dead ends: on this board no length takes a double route, and a dead end needs one, so that one player cannot shut it off."}
 

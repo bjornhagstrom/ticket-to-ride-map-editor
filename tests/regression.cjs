@@ -7324,10 +7324,17 @@ const sectionStart = (n) => {
     const smallField = await ap.locator("#ai-stops").inputValue();
     const smallMost = ((await dialog.textContent()).match(/holds about (\d+) at most/) || [])[1];
     check("on the New York board the number of stops starts at what the board holds, and the prompt asks for the same", smallField === smallMost && new RegExp(`about ${smallMost} stops`).test(await ap.locator("#ai-prompt").inputValue()), `${smallField} in the field, ${smallMost} at most`);
+    // Focus alone records no number (Codex, second look): focused and left on the small board, the number typed before is not replaced by 32.
+    await ap.locator("#ai-stops").focus(); await ap.waitForTimeout(100); await ap.locator("#ai-subject").focus(); await ap.waitForTimeout(100);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
     await ap.locator('#settings-format input[value="board-2x3"]').check(); await ap.waitForTimeout(600);
     await ap.getByRole("radio", { name: /Landscape/ }).check(); await ap.waitForTimeout(400);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    const backTo = await ap.locator("#ai-stops").inputValue();
+    check("a number typed earlier (500, held to 80) is not overwritten by only focusing the field on the small board: back on the standard board it is 80 again", backTo === "80", `${backTo}`);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
@@ -7485,6 +7492,13 @@ const sectionStart = (n) => {
     const braced = (await storedMap()).stops.find((s) => s.name === "Braceton");
     check("a .csv whose header starts with a brace is read as a spreadsheet, not as a map file", braced && braced.x === 120 && braced.y === 140, JSON.stringify(braced));
     await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    // A .txt of type text/csv is a spreadsheet, brace or not (Codex, second look at 1.9.0).
+    await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
+    const txtChooser = op.waitForEvent("filechooser"); await op.getByRole("menuitem", { name: /Open files/ }).click();
+    await (await txtChooser).setFiles({ name: "places.txt", mimeType: "text/csv", buffer: Buffer.from("{extra},Name,X,Y\nignore,Txtville,130,150\n") }); await op.waitForTimeout(700);
+    if (await op.getByRole("alertdialog", { name: /Replace/ }).count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    check("a .txt of type text/csv with a brace in its header is read as a spreadsheet", Boolean((await storedMap()).stops.find((s) => s.name === "Txtville")));
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
     // A route file with no route in it does not clear the map's routes (Codex on 1.9.0).
     const routesBefore = (await storedMap()).routes.length;
     const emptyRoutes = path.join(dir, "empty-routes.csv"); fs.writeFileSync(emptyRoutes, "From,To,Length\n");
@@ -7492,6 +7506,12 @@ const sectionStart = (n) => {
     const emptyAsk = await op.getByRole("alertdialog").count();
     if (emptyAsk) { await op.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await op.waitForTimeout(300); }
     check("a route file with no route in it asks nothing and leaves the routes", emptyAsk === 0 && routesBefore > 0 && (await storedMap()).routes.length === routesBefore, `${routesBefore} routes before; asked ${emptyAsk}`);
+    // Nor beside a stop file: the stops are replaced, the map's routes kept, and it is said (Codex, second look at 1.9.0).
+    await openFiles(op, [stopsFile, emptyRoutes]);
+    const pairAsk = await op.getByRole("alertdialog").textContent().catch(() => "");
+    if (await op.getByRole("alertdialog").count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    check("a stop file with an empty route file asks only about the stops and keeps the map's routes", /Replace the stops\?/.test(pairAsk) && (await storedMap()).routes.length === routesBefore, `${pairAsk.slice(0, 80)}; ${(await storedMap()).routes.length} routes`);
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
     // A picture with no type, told by its name, comes in (Codex on 1.9.0: it was refused after being taken for a picture).
     const untyped = fs.readFileSync(await pictureFile(op, 60, 40));
     await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);

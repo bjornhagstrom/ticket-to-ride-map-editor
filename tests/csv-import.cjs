@@ -338,6 +338,17 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("a routes file of another network over a map with stops lays its new stops out among themselves, not in a row along the top", fresh.length === 4 && new Set(fresh.map((st) => Math.round(st.y))).size > 1 && fresh.some((st) => st.y > 120), JSON.stringify(fresh.map((st) => [st.name, Math.round(st.x), Math.round(st.y)])));
 }
 
+// Codex, second look at 1.9.0: an empty route file chosen with a stop file cleared every route; and a stop moved by a hair kept its bends.
+{
+  const m = JSON.parse(JSON.stringify(initialMap));
+  const stopsText = "Name,X,Y\n" + m.stops.map((st) => `${st.name},${st.x},${st.y}`).join("\n") + "\n";
+  const pair = imp.readCsvImport([{ name: "stops.csv", text: stopsText }, { name: "routes.csv", text: "From,To,Length\n" }], JSON.parse(JSON.stringify(m)));
+  check("a stop file with an empty route file: the map's routes are kept, and it is said", pair.part === "stops" && pair.routes.length === m.routes.length && pair.warnings.some((w) => /route file has no route in it/.test(w)), `${pair.part}, ${pair.routes.length} of ${m.routes.length}`);
+  const bent = { ...JSON.parse(JSON.stringify(emptyMap)), stops: [{ id: "a", name: "A", type: "city", x: 100, y: 200 }, { id: "b", name: "B", type: "city", x: 400, y: 200 }], routes: [{ id: "ab", a: "a", b: "b", length: 3, type: "city", color: "red", points: [{ x: 250, y: 150 }] }] };
+  const hair = imp.readCsvImport([{ name: "stops.csv", text: "Name,X,Y\nA,100.005,200\nB,400,200\n" }], bent);
+  check("a stop moved by a hair is a stop that moved: the route loses its bends, and it is said", !hair.routes[0].points && hair.warnings.some((w) => /lost its bends/.test(w)));
+}
+
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
 console.log(`\n${ok.length} passed, ${bad.length} failed`);
