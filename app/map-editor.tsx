@@ -36,9 +36,9 @@ import { dragShape, translateShape, circlePoints, rectanglePoints, insertNextTo,
 import { REPO_URL, newerEditor } from "./version";
 import { RouteLogo } from "./logo";
 import { ACTION_GAP_MS, countChange, EXPORT_REMINDER_KEY, exportAge, exported, forNewMap, freshReminder, isDue, isLastStep, later, lessOften, readReminder, stop as stopReminding, turnOn, type ExportReminder } from "./export-reminder";
-import { boardOf, orientationOf, type Orientation } from "./board";
+import { boardOf, keepNoteOnBoard, orientationOf, type Orientation } from "./board";
 import { distancesCsv, routesCsv, stopsCsv, templatesZip, ticketsCsv } from "./csv-export";
-import { decodeCsvFile, orientationOffer, readCsvImport, type CsvImport } from "./csv-import";
+import { decodeCsvFile, madeByImport, orientationOffer, readCsvImport, type CsvImport } from "./csv-import";
 import { planRebind, applyRebind, stopKeyOf, type RebindGroup } from "./ticket-rebind";
 import { APP_VERSION, fileNameBase, applyBoard, applyBoardPreset, gameForPreset, type BoardChoice, moveLegacyStorage, repairMap, cloneForHistory, cloneMap, formatTimestamp, GUIDE_SEEN_KEY, HISTORY_LIMIT, MAX_IMAGE_WARN_BYTES, normalizeBackgroundFile, normalizeNetworkFile, normalizeTicketFile, defaultDeckName, buildTicketFile, readMapFile, writeMapFile, mapPayload, networkPayload, readBackgroundImage, MAP_HINT_KEY, MAP_HINT_X_KEY } from "./map-storage";
 import { boardDefinition, hasPanelProfile, wagonOf, W, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
@@ -73,8 +73,8 @@ export function MapEditor() {
   const [data, setData] = useState<MapData>(emptyMap);
   const [ready, setReady] = useState(false);
   // After a spreadsheet import: the board turned the other way, offered when the stops would have clearly more room on it (the owner, 2026-11-24).
-  const turnOfferRef = useRef<ReturnType<typeof orientationOffer>>(null);
-  const [turnOffer, setTurnOffer] = useState<NonNullable<ReturnType<typeof orientationOffer>> | null>(null);
+  const turnOfferRef = useRef<(NonNullable<ReturnType<typeof orientationOffer>> & { base: CsvImport }) | null>(null);
+  const [turnOffer, setTurnOffer] = useState<(NonNullable<ReturnType<typeof orientationOffer>> & { base: CsvImport }) | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [showAiGuide, setShowAiGuide] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -1337,12 +1337,13 @@ export function MapEditor() {
   const applyMapImport = (incoming: MapData) => {
     resetZoom();
     change(() => incoming);
+    setTurnOffer(null); turnOfferRef.current = null;
     setReminder(forNewMap);
     clearSelection(); setDanger(null); setPendingImport(null);
   };
   // What is selected on the map while a panel holds the column in place of its Properties: named, so the person is not left looking for them.
   const behindPanel = selectedStop ? data.stops.find((stop) => stop.id === selectedStop)?.name : selectedRoute ? (() => { const route = data.routes.find((item) => item.id === selectedRoute); return route ? `${stopById(data, route.a)?.name ?? "a stop"} – ${stopById(data, route.b)?.name ?? "a stop"}` : undefined; })() : selectedBackground ? `the shape ${data.background.find((shape) => shape.id === selectedBackground)?.label || ""}`.trim() : selectedNote ? "the note" : imageSelected ? "the background image" : undefined;
-  const startOver = () => { resetZoom(); change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
+  const startOver = () => { setTurnOffer(null); turnOfferRef.current = null; resetZoom(); change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
   const applyBackgroundImport = (background: BackgroundShape[], backgroundImage?: BackgroundImage) => { change((draft) => ({ ...draft, background, backgroundImage })); clearSelection(); setDanger(null); setPendingImport(null); };
   const applyNetworkImport = (stops: Stop[], routes: Route[], lineStyles: LineStyle[], routeTypeStyles: RouteTypeStyle[], stopTypeStyles: StopTypeStyle[], wagonStyles: WagonStyle[], tickets: Ticket[]) => {
     change((draft) => {
@@ -1358,6 +1359,8 @@ export function MapEditor() {
       return next;
     });
     clearSelection(); setDanger(null); setPendingImport(null);
+    // A map file's network takes the place of an offer made for a spreadsheet import, as another spreadsheet import does.
+    setTurnOffer(null); turnOfferRef.current = null;
     if (tickets.length) toast.success(`${plural(tickets.length, "ticket")} came with the network and went into ${activeTicketSet.label}.`);
     // The tickets of the decks that stay may name stops that are gone or now mean something else: ask.
     askAboutTickets(stops, data.tickets.filter((ticket) => (ticket.set ?? data.ticketSets[0].id) !== activeTicketSet.id || !tickets.length));
@@ -1385,14 +1388,16 @@ export function MapEditor() {
   };
   // Spreadsheets: stops and routes replace the network, tickets always arrive as new decks.
   // The board turned for the stops just imported: stood up or laid down, with the stops and bends read for that board as the files say. One step of Undo.
-  const acceptTurn = (offer: NonNullable<ReturnType<typeof orientationOffer>>) => {
+  const acceptTurn = (offer: NonNullable<ReturnType<typeof orientationOffer>> & { base: CsvImport }) => {
+    // Only over the map the import made: its stops, by id and in order, are the ones the offer was read for; anything else is left as it is.
+    if (!madeByImport(data, offer.base)) { setTurnOffer(null); toast.warning("The map has changed since the import, so the board was not turned."); return; }
     change((draft) => {
       // Only the board turns: the background, its picture and the notes stay as they are, north up like the stops (the review of 1.9.0: turning them
       // with the board left a picture of the land on its side). A note is kept on the board.
       const turned: MapData = { ...draft };
       if (offer.to === "portrait") turned.orientation = "portrait"; else delete turned.orientation;
       const board = boardOf(turned);
-      turned.notes = draft.notes.map((note) => ({ ...note, x: Math.max(0, Math.min(board.width - note.width, note.x)), y: Math.max(0, Math.min(board.height - note.height, note.y)) }));
+      turned.notes = draft.notes.map((note) => keepNoteOnBoard(note, board));
       const read = offer.result;
       turned.stops = draft.stops.map((stop, index) => { const there = read.stops[index]; return there && there.name === stop.name ? { ...stop, x: there.x, y: there.y } : stop; });
       turned.routes = draft.routes.map((route, index) => { const there = read.routes[index]; if (!there || there.length !== route.length) return route; const { points: _points, ...rest } = route; void _points; return there.points ? { ...rest, points: there.points } : rest; });
@@ -1403,8 +1408,10 @@ export function MapEditor() {
     setTurnOffer(null);
   };
   const applyCsvImport = (result: CsvImport) => {
+    // The offer belongs to the import it was made for: one read while another was open is not offered for the other.
+    // Any import that is made takes the place of an offer made for another (Codex on 1.9.0: one shown could outlive a later import and turn it).
     const offer = turnOfferRef.current; turnOfferRef.current = null;
-    if (offer && result.network) setTurnOffer(offer);
+    setTurnOffer(offer && offer.base === result && result.network ? offer : null);
     change((draft) => ({ ...draft, ...(result.network ? { stops: result.stops, routes: result.routes } : {}), ticketSets: [...draft.ticketSets, ...result.sets], tickets: [...draft.tickets, ...result.tickets] }));
     if (result.network) clearSelection();
     if (result.network) askAboutTickets(result.stops, data.tickets);
@@ -1422,11 +1429,17 @@ export function MapEditor() {
   const openFiles = async (list: FileList | null) => {
     const files = [...(list ?? [])];
     if (!files.length) return;
-    // A picture by its type or name; a map file by its name, or by what it starts with (a file saved without .json is still one); else a spreadsheet.
+    // By the name's ending first, as a person names a file: a picture, a map file (.json), a spreadsheet (.csv, .tsv: always one, even if its
+    // header starts with a brace; Codex on 1.9.0). Only a file with another ending or none is told by its type, then by what it starts with.
     const kindOf = async (file: File) => {
-      if (file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name)) return "picture";
-      if (file.type === "application/json" || /\.json$/i.test(file.name)) return "map";
-      const head = (await file.slice(0, 256).text()).replace(/^\uFEFF/, "").trimStart();
+      if (/\.(png|jpe?g|webp)$/i.test(file.name)) return "picture";
+      if (/\.json$/i.test(file.name)) return "map";
+      if (/\.(csv|tsv)$/i.test(file.name)) return "sheet";
+      if (file.type.startsWith("image/")) return "picture";
+      if (file.type === "application/json") return "map";
+      // A spreadsheet's own type wins over what it starts with (Codex on 1.9.0: places.txt of type text/csv with a brace in its header).
+      if (/^text\/(csv|tab-separated-values)$/i.test(file.type)) return "sheet";
+      const head = (await file.slice(0, 65536).text()).replace(/^\uFEFF/, "").trimStart();
       return head.startsWith("{") ? "map" : "sheet";
     };
     const kinds = new Set(await Promise.all(files.map(kindOf)));
@@ -1437,15 +1450,23 @@ export function MapEditor() {
     ticketsOnlyRef.current = false;
     if (kind === "sheet") await importCsv(files);
     else if (kind === "map") importMap(files[0]);
-    else await importBackgroundImage(files[0]);
+    else {
+      // A picture told by its name may come with no type (Codex on 1.9.0): it is given the type its ending says.
+      const file = files[0];
+      const typed = file.type.startsWith("image/") ? file : new File([file], file.name, { type: /\.png$/i.test(file.name) ? "image/png" : /\.webp$/i.test(file.name) ? "image/webp" : "image/jpeg" });
+      await importBackgroundImage(typed);
+    }
   };
   const importCsv = async (list: FileList | File[] | null) => {
     if (!list?.length) return;
     const files = await Promise.all([...list].map(async (file) => ({ name: file.name, ...decodeCsvFile(new Uint8Array(await file.arrayBuffer())) })));
     const result = readCsvImport(files, data);
     // Asked once the import is made: would the board turned the other way give the stops clearly more room (the owner, 2026-11-24)?
-    turnOfferRef.current = orientationOffer(files, data, result);
-    if (!result.stops.length && !result.routes.length && !result.tickets.length) { toast.error(result.warnings.join(" ") || "Nothing in those files could be read."); return; }
+    const offerFor = orientationOffer(files, data, result);
+    turnOfferRef.current = offerFor ? { ...offerFor, base: result } : null;
+    // Nothing read of what the files hold is nothing to import: a route file with no route in it does not clear the map's routes (Codex on 1.9.0).
+    const readNothing = !result.tickets.length && (result.part === "routes" ? !result.routes.length : result.part === "stops" ? !result.stops.length : result.part === "both" ? !result.stops.length && !result.routes.length : true);
+    if (readNothing) { toast.error(result.warnings.join(" ") || "Nothing in those files could be read."); return; }
     // Asked first when the import replaces something the map has: stops alone replace the stops, routes alone the routes, both the network.
     const replaces = result.part === "stops" ? data.stops.length > 0 : result.part === "routes" ? data.routes.length > 0 : data.stops.length > 0 || data.routes.length > 0;
     if (result.network && replaces) { setPendingImport({ kind: "csv", result }); setDanger("import-csv"); }
@@ -1706,7 +1727,7 @@ export function MapEditor() {
         </div>
       </nav>
     </div>
-    <AlertDialog open={danger !== null} onOpenChange={(open) => { if (!open) { setDanger(null); setPendingImport(null); } }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{danger === "import-map" ? "Replace the current map with the one in the file?" : danger === "reset" ? "Start over with an empty map?" : danger === "load-blank" ? "Replace the current map with a blank one?" : danger === "load-example" ? "Replace the current map with the example?" : danger === "load-problems" ? "Replace the current map with the example with problems?" : danger === "import-background" ? "Replace the background?" : danger === "import-network" ? "Replace stops and routes?" : danger === "import-image" ? "Replace the background image?" : danger === "import-csv" ? (pendingImport?.kind === "csv" && pendingImport.result.part === "stops" ? "Replace the stops?" : pendingImport?.kind === "csv" && pendingImport.result.part === "routes" ? "Replace the routes?" : "Replace stops and routes?") : (selectedStop && data.stops.find((stop) => stop.id === selectedStop) ? `Delete ${data.stops.find((stop) => stop.id === selectedStop)!.name}?` : "Delete the selected object?")}</AlertDialogTitle><AlertDialogDescription asChild><div>{danger === "import-map" ? "The map in the file replaces this one, with its stops, routes, tickets and decks, rules, notes and background. Undo brings this one back until you close the page; export first to keep a copy." : danger === "reset" ? "Everything on this map is removed from this browser: its stops, routes, tickets and decks, rules, notes and background. An empty map takes its place. Undo brings it back until you close the page; export first to keep a copy." : danger === "load-blank" ? "Your current background objects, stops and routes will be replaced with a blank map. Export the map first if you want to keep your work." : danger === "load-example" ? "Your current background objects, stops and routes will be replaced with the neutral example map. Export the map first if you want to keep your work." : danger === "load-problems" ? "Your current background objects, stops and routes will be replaced with the example map that has two problems on purpose, a crossing and a dead end, to show how the warnings look. Export the map first if you want to keep your work." : danger === "import-background" ? "The imported background, including any background image, will replace the current one. Stops and routes are kept as they are." : danger === "import-network" ? "The imported stops and routes will replace the current network, and any tickets in the file replace the deck you are working in. Background objects are kept as they are." : danger === "import-image" ? "The new image will replace the current background image." : danger === "import-csv" ? (pendingImport?.kind === "csv" && pendingImport.result.part === "stops" ? `The stops in the spreadsheet will replace the map's stops. The map's routes between stops the file has are kept${pendingImport.result.droppedRoutes ? `; ${plural(pendingImport.result.droppedRoutes, "route ends", "routes end")} at a stop the file does not have and will be left out` : ""}.${pendingImport.result.tickets.length ? " Tickets in it arrive as new decks, beside the ones you have." : ""} Undo brings it all back.` : pendingImport?.kind === "csv" && pendingImport.result.part === "routes" ? `The routes in the spreadsheet will replace the map's routes. The map's stops are kept where they are.${pendingImport.result.tickets.length ? " Tickets in it arrive as new decks, beside the ones you have." : ""} Undo brings it all back.` : "The stops and routes in the spreadsheet will replace the current network. Tickets in it arrive as new decks, beside the ones you have. Background objects are kept as they are.") : selectedStop ? <StopDeletionList data={data} stopId={selectedStop} /> : "The selected object will be deleted."}</div></AlertDialogDescription></AlertDialogHeader><AlertDialogFooter>{(danger === "reset" || danger === "import-map") && <Button variant="outline" onClick={exportMap}><Download />Export first</Button>}<AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { if (danger === "reset") startOver(); else if (danger === "import-map" && pendingImport?.kind === "map") applyMapImport(pendingImport.map); else if (danger === "load-blank") applyGuideChoice(emptyMap); else if (danger === "load-example") applyGuideChoice(initialMap); else if (danger === "load-problems") applyGuideChoice(problemMap); else if (danger === "import-background" && pendingImport?.kind === "background") applyBackgroundImport(pendingImport.background, pendingImport.backgroundImage); else if (danger === "import-network" && pendingImport?.kind === "network") applyNetworkImport(pendingImport.stops, pendingImport.routes, pendingImport.lineStyles, pendingImport.routeTypeStyles, pendingImport.stopTypeStyles, pendingImport.wagonStyles, pendingImport.tickets); else if (danger === "import-image" && pendingImport?.kind === "image") applyImageImport(pendingImport.image); else if (danger === "import-csv" && pendingImport?.kind === "csv") applyCsvImport(pendingImport.result); else deleteSelected(); }}>{danger === "reset" ? "Start over" : "Continue"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    <AlertDialog open={danger !== null} onOpenChange={(open) => { if (!open) { setDanger(null); setPendingImport(null); } }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{danger === "import-map" ? "Replace the current map with the one in the file?" : danger === "reset" ? "Start over with an empty map?" : danger === "load-blank" ? "Replace the current map with a blank one?" : danger === "load-example" ? "Replace the current map with the example?" : danger === "load-problems" ? "Replace the current map with the example with problems?" : danger === "import-background" ? "Replace the background?" : danger === "import-network" ? "Replace stops and routes?" : danger === "import-image" ? "Replace the background image?" : danger === "import-csv" ? (pendingImport?.kind === "csv" && pendingImport.result.part === "stops" ? "Replace the stops?" : pendingImport?.kind === "csv" && pendingImport.result.part === "routes" ? "Replace the routes?" : "Replace stops and routes?") : (selectedStop && data.stops.find((stop) => stop.id === selectedStop) ? `Delete ${data.stops.find((stop) => stop.id === selectedStop)!.name}?` : "Delete the selected object?")}</AlertDialogTitle><AlertDialogDescription asChild><div>{danger === "import-map" ? "The map in the file replaces this one, with its stops, routes, tickets and decks, rules, notes and background. Undo brings this one back until you close the page; export first to keep a copy." : danger === "reset" ? "Everything on this map is removed from this browser: its stops, routes, tickets and decks, rules, notes and background. An empty map takes its place. Undo brings it back until you close the page; export first to keep a copy." : danger === "load-blank" ? "Your current background objects, stops and routes will be replaced with a blank map. Export the map first if you want to keep your work." : danger === "load-example" ? "Your current background objects, stops and routes will be replaced with the neutral example map. Export the map first if you want to keep your work." : danger === "load-problems" ? "Your current background objects, stops and routes will be replaced with the example map that has two problems on purpose, a crossing and a dead end, to show how the warnings look. Export the map first if you want to keep your work." : danger === "import-background" ? "The imported background, including any background image, will replace the current one. Stops and routes are kept as they are." : danger === "import-network" ? "The imported stops and routes will replace the current network, and any tickets in the file replace the deck you are working in. Background objects are kept as they are." : danger === "import-image" ? "The new image will replace the current background image." : danger === "import-csv" ? (pendingImport?.kind === "csv" && pendingImport.result.part === "stops" ? `The ${plural(pendingImport.result.stops.length, "stop")} in the spreadsheet will replace the map's stops. The map's routes between stops the file has are kept${pendingImport.result.droppedRoutes ? `; ${plural(pendingImport.result.droppedRoutes, "route ends", "routes end")} at a stop the file does not have and will be left out` : ""}.${pendingImport.result.tickets.length ? " Tickets in it arrive as new decks, beside the ones you have." : ""} Undo brings it all back.` : pendingImport?.kind === "csv" && pendingImport.result.part === "routes" ? `The ${plural(pendingImport.result.routes.length, "route")} in the spreadsheet will replace the map's routes. The map's stops are kept where they are.${pendingImport.result.tickets.length ? " Tickets in it arrive as new decks, beside the ones you have." : ""} Undo brings it all back.` : (pendingImport?.kind === "csv" ? `The ${plural(pendingImport.result.stops.length, "stop")} and ${plural(pendingImport.result.routes.length, "route")} in the spreadsheets will replace the current network. Tickets in them arrive as new decks, beside the ones you have. Background objects are kept as they are.` : "")) : selectedStop ? <StopDeletionList data={data} stopId={selectedStop} /> : "The selected object will be deleted."}</div></AlertDialogDescription></AlertDialogHeader><AlertDialogFooter>{(danger === "reset" || danger === "import-map") && <Button variant="outline" onClick={exportMap}><Download />Export first</Button>}<AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { if (danger === "reset") startOver(); else if (danger === "import-map" && pendingImport?.kind === "map") applyMapImport(pendingImport.map); else if (danger === "load-blank") applyGuideChoice(emptyMap); else if (danger === "load-example") applyGuideChoice(initialMap); else if (danger === "load-problems") applyGuideChoice(problemMap); else if (danger === "import-background" && pendingImport?.kind === "background") applyBackgroundImport(pendingImport.background, pendingImport.backgroundImage); else if (danger === "import-network" && pendingImport?.kind === "network") applyNetworkImport(pendingImport.stops, pendingImport.routes, pendingImport.lineStyles, pendingImport.routeTypeStyles, pendingImport.stopTypeStyles, pendingImport.wagonStyles, pendingImport.tickets); else if (danger === "import-image" && pendingImport?.kind === "image") applyImageImport(pendingImport.image); else if (danger === "import-csv" && pendingImport?.kind === "csv") applyCsvImport(pendingImport.result); else deleteSelected(); }}>{danger === "reset" ? "Start over" : "Continue"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <StopTicketsDialog open={stopTicketView !== null} onOpenChange={(open) => { if (!open) setStopTicketView(null); }}
       stopName={stopTicketView ? stopById(data, stopTicketView.stopId)?.name ?? "" : ""} band={stopTicketView?.band ?? null} tickets={viewedStopTickets}
       onOpen={(ticketId) => { setStopTicketView(null); openTicket(ticketId); }} />
@@ -1723,7 +1744,7 @@ export function MapEditor() {
     <PrintPages data={data} smallCards={smallCards} plan={printPlan(data, (printScope !== "map" || !printParts.board) && printChoice.split === "page" ? { ...printChoice, split: "panel" } : printChoice, printProfile, format.orientation)} parts={runParts} setId={activeTicketSet.id} />
     {makingImage && <ImageStage data={data} onDone={saveImage} onFail={() => setMakingImage(false)} />}
     {/* After the ticket question, never beside it: two modal dialogs at once hide each other from a screen reader. */}<AlertDialog open={turnOffer !== null && rebind === null} onOpenChange={(open) => { if (!open) setTurnOffer(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{turnOffer?.to === "portrait" ? "Stand the board up?" : "Lay the board down?"}</AlertDialogTitle><AlertDialogDescription>{turnOffer ? `These stops have about ${Math.round((turnOffer.gain - 1) * 100)} % more room on a ${turnOffer.to === "portrait" ? "standing" : "lying"} board. North stays at the top: the stops are placed for that board as the files say, and the background and notes stay as they are. Undo brings the board back as it was.` : ""}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep the board as it is</AlertDialogCancel><AlertDialogAction onClick={() => { if (turnOffer) acceptTurn(turnOffer); }}>{turnOffer?.to === "portrait" ? "Stand it up" : "Lay it down"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    <AiGuideDialog key={showAiGuide ? "open" : "closed"} open={showAiGuide} onOpenChange={setShowAiGuide} map={data} mapName={data.name} onImport={() => anyFileRef.current?.click()} />
+    <AiGuideDialog open={showAiGuide} onOpenChange={setShowAiGuide} map={data} mapName={data.name} onImport={() => anyFileRef.current?.click()} />
     <RebindTicketsDialog open={rebind !== null && stopKeyOf(data.stops) === rebind.stopKey} groups={rebind?.groups ?? []} stops={data.stops} choices={rebind?.choices ?? NO_CHOICES}
       onChoice={(oldId, value) => setRebind((current) => current && { ...current, choices: new Map(current.choices).set(oldId, value) })}
       onApply={() => rebind && applyRebindChoices(rebind.choices)}

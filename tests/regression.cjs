@@ -7304,8 +7304,38 @@ const sectionStart = (n) => {
     const namedPrompt = await ap.locator("#ai-prompt").inputValue();
     check("a name typed for the map names the files in the prompt and in the guide's steps", /named exactly sverige-1900-stops\.csv and sverige-1900-routes\.csv/.test(namedPrompt) && /sverige-1900-stops\.csv/.test(await dialog.locator(".ai-guide-steps").textContent()), (namedPrompt.match(/named exactly [^,]*/) || [""])[0]);
     check("and the wishes typed stand in the prompt under My own wishes, one a line", /My own wishes for the map[^\n]*\n- Kiruna and Narvik on it\n- a long route along the coast\n/.test(namedPrompt), (namedPrompt.match(/My own wishes[\s\S]{0,120}/) || [""])[0]);
+    // The three fields stand side by side with room for what each holds: the subject widest, the number narrow (the review of 1.9.0).
+    const widths = await ap.evaluate(() => ["ai-name", "ai-subject", "ai-stops"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().width)));
+    check("the subject field is the widest of the three and the number of stops the narrowest", widths[1] > widths[0] && widths[2] < widths[0] && widths[2] >= 60, widths.join(", "));
+    // What was typed stays when the guide is closed and opened again (the review of 1.9.0).
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    check("closed and opened again, the guide still has the name and the wishes typed", (await ap.locator("#ai-name").inputValue()) === "Sverige 1900" && /a long route along the coast/.test(await ap.locator("#ai-wishes").inputValue()), await ap.locator("#ai-name").inputValue());
     const importChooser = await Promise.all([ap.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), dialog.getByRole("button", { name: /Import the spreadsheets/ }).click()]).then(([c]) => c); await ap.waitForTimeout(400);
     check("Import the spreadsheets goes straight to the file chooser", importChooser !== null);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    // On a small board the number of stops starts at what the board holds, the same in the field, its note and the prompt (Codex on 1.9.0).
+    await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
+    await ap.locator('#settings-format input[value="small-new-york"]').check(); await ap.waitForTimeout(600);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    const smallField = await ap.locator("#ai-stops").inputValue();
+    const smallMost = ((await dialog.textContent()).match(/holds about (\d+) at most/) || [])[1];
+    check("on the New York board the number of stops starts at what the board holds, and the prompt asks for the same", smallField === smallMost && new RegExp(`about ${smallMost} stops`).test(await ap.locator("#ai-prompt").inputValue()), `${smallField} in the field, ${smallMost} at most`);
+    // Focus alone records no number (Codex, second look), nor does Enter without typing (third look): focused, Enter pressed and left on the small
+    // board, the number typed before is not replaced by 32.
+    await ap.locator("#ai-stops").focus(); await ap.waitForTimeout(100); await ap.keyboard.press("Enter"); await ap.waitForTimeout(100); await ap.locator("#ai-subject").focus(); await ap.waitForTimeout(100);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
+    await ap.locator('#settings-format input[value="board-2x3"]').check(); await ap.waitForTimeout(600);
+    await ap.getByRole("radio", { name: /Landscape/ }).check(); await ap.waitForTimeout(400);
+    await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
+    await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
+    await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
+    const backTo = await ap.locator("#ai-stops").inputValue();
+    check("a number typed earlier (500, held to 80) is not overwritten by only focusing the field and pressing Enter on the small board: back on the standard board it is 80 again", backTo === "80", `${backTo}`);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
@@ -7456,6 +7486,48 @@ const sectionStart = (n) => {
     await openFiles(op, [stopsFile, await pictureFile(op, 40, 30)]);
     const mixed = (await op.locator("[data-sonner-toast]").allTextContents()).join(" | ");
     check("a spreadsheet and a picture chosen together: one kind at a time, it says, and nothing changes", /one kind of file at a time/.test(mixed) && JSON.stringify(await storedMap()) === beforeMixed, mixed);
+    // A .csv is a spreadsheet even when its header starts with a brace (1.8.3 read it; Codex on 1.9.0).
+    const braceFile = path.join(dir, "brace.csv"); fs.writeFileSync(braceFile, "{extra},Name,X,Y\nignore,Braceton,120,140\n");
+    await openFiles(op, [braceFile]);
+    if (await op.getByRole("alertdialog", { name: /Replace/ }).count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    const braced = (await storedMap()).stops.find((s) => s.name === "Braceton");
+    check("a .csv whose header starts with a brace is read as a spreadsheet, not as a map file", braced && braced.x === 120 && braced.y === 140, JSON.stringify(braced));
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    // A .txt of type text/csv is a spreadsheet, brace or not (Codex, second look at 1.9.0).
+    await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
+    const txtChooser = op.waitForEvent("filechooser"); await op.getByRole("menuitem", { name: /Open files/ }).click();
+    await (await txtChooser).setFiles({ name: "places.txt", mimeType: "text/csv", buffer: Buffer.from("{extra},Name,X,Y\nignore,Txtville,130,150\n") }); await op.waitForTimeout(700);
+    if (await op.getByRole("alertdialog", { name: /Replace/ }).count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    check("a .txt of type text/csv with a brace in its header is read as a spreadsheet", Boolean((await storedMap()).stops.find((s) => s.name === "Txtville")));
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    // A route file with no route in it does not clear the map's routes (Codex on 1.9.0).
+    const routesBefore = (await storedMap()).routes.length;
+    const emptyRoutes = path.join(dir, "empty-routes.csv"); fs.writeFileSync(emptyRoutes, "From,To,Length\n");
+    await openFiles(op, [emptyRoutes]);
+    const emptyAsk = await op.getByRole("alertdialog").count();
+    if (emptyAsk) { await op.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await op.waitForTimeout(300); }
+    check("a route file with no route in it asks nothing and leaves the routes", emptyAsk === 0 && routesBefore > 0 && (await storedMap()).routes.length === routesBefore, `${routesBefore} routes before; asked ${emptyAsk}`);
+    // Nor beside a stop file: the stops are replaced, the map's routes kept, and it is said (Codex, second look at 1.9.0).
+    await openFiles(op, [stopsFile, emptyRoutes]);
+    const pairAsk = await op.getByRole("alertdialog").textContent().catch(() => "");
+    if (await op.getByRole("alertdialog").count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
+    check("a stop file with an empty route file asks only about the stops and keeps the map's routes", /Replace the stops\?/.test(pairAsk) && (await storedMap()).routes.length === routesBefore, `${pairAsk.slice(0, 80)}; ${(await storedMap()).routes.length} routes`);
+    await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    // Nor beside a ticket file: the ticket comes in on the map's stops, the network stays, and nothing is asked (Codex, third look at 1.9.0).
+    const ticketFile = path.join(dir, "tickets.csv"); fs.writeFileSync(ticketFile, "From,To,Points\nAlpha,Gamma,5\n");
+    const beforeTicket = await storedMap();
+    await openFiles(op, [emptyRoutes, ticketFile]);
+    const ticketAsk = await op.getByRole("alertdialog", { name: /Replace/ }).count();
+    if (ticketAsk) { await op.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await op.waitForTimeout(300); }
+    const afterTicket = await storedMap();
+    check("an empty route file with a ticket file asks nothing, keeps the stops and routes, and adds the ticket", ticketAsk === 0 && JSON.stringify(afterTicket.routes) === JSON.stringify(beforeTicket.routes) && JSON.stringify(afterTicket.stops) === JSON.stringify(beforeTicket.stops) && afterTicket.tickets.length === beforeTicket.tickets.length + 1, `asked ${ticketAsk}; ${afterTicket.routes.length} of ${beforeTicket.routes.length} routes; ${afterTicket.tickets.length - beforeTicket.tickets.length} tickets added`);
+    await op.keyboard.press("Escape"); await op.waitForTimeout(300);
+    // A picture with no type, told by its name, comes in (Codex on 1.9.0: it was refused after being taken for a picture).
+    const untyped = fs.readFileSync(await pictureFile(op, 60, 40));
+    await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
+    const untypedChooser = op.waitForEvent("filechooser"); await op.getByRole("menuitem", { name: /Open files/ }).click();
+    await (await untypedChooser).setFiles({ name: "board.png", mimeType: "", buffer: untyped }); await op.waitForTimeout(800);
+    check("a picture with no type but a .png name comes in as the background picture", Boolean((await storedMap()).backgroundImage));
     // Import → New empty map… asks first, and empties the map.
     await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);
     await op.getByRole("menuitem", { name: "New empty map…" }).click(); await op.waitForTimeout(300);
@@ -7490,6 +7562,7 @@ const sectionStart = (n) => {
     const ask = tp.getByRole("alertdialog", { name: "Stand the board up?" });
     check("stops made for a standing board, read onto a lying one: the editor asks to stand the board up", (await ask.count()) === 1, (await tp.getByRole("alertdialog").allTextContents()).join(" | "));
     check("and says how much more room the stops get, and that north stays at the top", /% more room on a standing board/.test(await ask.textContent()) && /North stays at the top/.test(await ask.textContent()));
+    const readOnto = (await storedMap()).stops.map((s) => [s.name, s.x, s.y]);
     await ask.getByRole("button", { name: "Stand it up" }).click(); await tp.waitForTimeout(500);
     const stood = await storedMap();
     const e = stood.stops.find((s) => s.name === "E");
@@ -7497,7 +7570,7 @@ const sectionStart = (n) => {
     check("and the background picture is left as it was, not turned with the board", stood.backgroundImage && (stood.backgroundImage.rotation ?? 0) === (pictureBefore.rotation ?? 0) && stood.backgroundImage.x === pictureBefore.x && stood.backgroundImage.y === pictureBefore.y, JSON.stringify(stood.backgroundImage && { r: stood.backgroundImage.rotation, x: stood.backgroundImage.x }));
     await tp.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await tp.keyboard.press("ControlOrMeta+z"); await tp.waitForTimeout(400);
     const undone = await storedMap();
-    check("one Undo lays the board down again, with the stops as they were read onto it", undone.orientation !== "portrait" && undone.stops.length === 5, String(undone.orientation));
+    check("one Undo lays the board down again, with the stops as they were read onto it", undone.orientation !== "portrait" && JSON.stringify(undone.stops.map((s) => [s.name, s.x, s.y])) === JSON.stringify(readOnto), String(undone.orientation));
     // The other way: a wide map read onto the standing board.
     await tp.keyboard.press("ControlOrMeta+Shift+z"); await tp.waitForTimeout(400);
     const wideStops = path.join(dir, "wide-stops.csv");

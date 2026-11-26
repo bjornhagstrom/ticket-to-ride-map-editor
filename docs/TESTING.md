@@ -16,7 +16,7 @@ browser at a time, one test after another.
 | unit suites, all but two | about 15 s | each 0–4 s |
 | `deck-tension` | 47 s | calibrates the deck tension on the eight official maps |
 | `ticket-calibration` | 17 s | the ticket suggester against the same maps |
-| regression, Chromium | about 7 min (418 s) | 850 checks in 58 sections, one after another; **124 s in parallel, 93 s with shorter waits** (steps 3 and 4) |
+| regression, Chromium | about 7 min (418 s) | 850 checks in 58 sections when measured, one after another; **124 s in parallel, 93 s with shorter waits** (steps 3 and 4). At 1.9.0 (2026-11-24): about 1,500 checks in 97 sections, 4 to 6 min in parallel in the release tier |
 | regression, WebKit | about the same | the same sections |
 | a full release check | about 25 min | `npm test`, regression on dev and on the production build, and WebKit, one after another |
 

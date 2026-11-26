@@ -173,12 +173,13 @@ guard('16. A rule made from Small boards shows the small officia', () => {
   check("a rule of one's own made from Small boards is measured against the small official maps", reference.officialFor({ id: "own", basedOn: "small" }).maxPerStop.join() === S.TICKET_SUGGESTER.officialSmall.maxPerStop.join() && reference.officialFor({ id: "own", basedOn: "classic" }) === S.TICKET_SUGGESTER.official && reference.officialFor({ id: "small" }).maxPerStop.join() === S.TICKET_SUGGESTER.officialSmall.maxPerStop.join());
 });
 
-// The measure itself: work counts, waiting does not. 150 ms of busy work is counted as such; 150 ms asleep (as a process waits while other
-// programs have the machine) is not, so a slow piece of code still fails the checks above, and a busy machine does not.
+// The measure itself: work counts, waiting does not. A fixed piece of work (about 0.15 s on the owner's machine) counts as work; 150 ms asleep
+// (as a process waits while other programs have the machine) does not, so slow code still fails the checks above and a busy machine does not.
+// The work is a count, not a time on the clock (Codex on 1.9.0: spinning until the clock said 150 ms could count little work on a busy machine).
 {
-  const [, busy] = cpuTime(() => { const end = Date.now() + 150; let n = 0; while (Date.now() < end) n += 1; return n; });
+  const [, busy] = cpuTime(() => { let n = 0; for (let i = 0; i < 6e7; i += 1) n = (n + i * 7) % 1000003; return n; });
   const [, asleep] = cpuTime(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150));
-  check("the timer counts work: 150 ms of busy work counts at least 100 ms, and 150 ms asleep under 30", busy >= 100 && asleep < 30, `busy ${busy} ms, asleep ${asleep} ms`);
+  check("the timer counts work: a fixed piece of work counts at least 20 ms, and 150 ms asleep under 30", busy >= 20 && asleep < 30, `busy ${busy} ms, asleep ${asleep} ms`);
 }
 
 for (const line of ok) console.log(`  ok    ${line}`);

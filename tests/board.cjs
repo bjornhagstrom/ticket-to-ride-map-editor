@@ -71,6 +71,13 @@ const kept = (n) => { const t = turned.notes.find((x) => x.id === n.id); return 
 const withoutEdge = (m) => ({ ...m, orientation: undefined, notes: m.notes.filter((n) => kept(map.notes.find((x) => x.id === n.id))) });
 check("a note away from the edges is back exactly where it was", kept(map.notes.find((n) => n.id === "n-test")) && same(back.notes.find((n) => n.id === "n-test")) === same(map.notes.find((n) => n.id === "n-test")));
 check("turned and turned back, it is the map it was, to the last coordinate", same(withoutEdge(back)) === same(withoutEdge(map)), "");
+// A folded note is 26 high on the board: kept on it by that, not by its unfolded height (Codex on 1.9.0), as after the turn offered on import.
+{
+  const lying = board.boardOf({ format: "board-2x3" });
+  const folded = board.keepNoteOnBoard({ id: "f", x: 100, y: 690, width: 200, height: 200, text: "", collapsed: true }, lying);
+  const open = board.keepNoteOnBoard({ id: "o", x: 100, y: 690, width: 200, height: 200, text: "" }, lying);
+  check("a folded note that fits as folded stays where it is; an open one of the same size is moved up onto the board", folded.y === 690 && open.y === lying.height - 200, `${folded.y}, ${open.y}`);
+}
 check("turning a map to the way it already lies changes nothing", same(board.rotateMap(clone(map), "landscape")) === same(map));
 check("tickets, decks, styles and rules do not move", same(turned.tickets) === same(map.tickets) && same(turned.routeTypeStyles) === same(map.routeTypeStyles) && turned.rules === map.rules);
 

@@ -107,7 +107,7 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (newest !== APP_VERSION) warnings.push(`These files were written by a newer version of the editor (${newest}; this one is ${APP_VERSION}). Some of what they hold may be missing or changed here. Reload the page to get the newest version.`);
 
   const stamp = Date.now();
-  const network = sorted.stops.length > 0 || sorted.routes.length > 0;
+  let network = sorted.stops.length > 0 || sorted.routes.length > 0;
   const stops: Stop[] = [];
   const read = new Map<Stop, { x: number; y: number; geo: boolean }>();
   // A stop is found by its id when a row has one that a stop of the file has, otherwise by name. Ids are what
@@ -257,8 +257,19 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (routeTypes.length) warnings.push(`Route types this map does not have became railways: ${listed(routeTypes)}.`);
 
   // ---- the part of the network the files do not hold, kept from the map
-  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
+  // A route file that reads no route, beside a stop file, is taken as no route file at all: the map's routes are kept, and it is said (Codex on
+  // 1.9.0: an empty route file chosen with a stop file cleared every route).
+  const emptyRoutesFile = sorted.stops.length > 0 && sorted.routes.length > 0 && routes.length === 0;
+  // With no stop file, a route file that reads no route is no route file either: the network is left as it is, and tickets with it go into this map's
+  // own stops (Codex's third look at 1.9.0: an empty route file chosen with a ticket file cleared every route).
+  const emptyRoutesAlone = !sorted.stops.length && sorted.routes.length > 0 && routes.length === 0;
+  if (emptyRoutesFile || emptyRoutesAlone) warnings.push("The route file has no route in it, so the map's routes were kept.");
+  if (emptyRoutesAlone) { network = false; stops.length = 0; }
+  const part: CsvImport["part"] = emptyRoutesAlone ? "none" : sorted.stops.length && sorted.routes.length && !emptyRoutesFile ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
   let keptRoutes = 0, droppedRoutes = 0;
+  // Where the ends of each route kept from the map stood before: its bends stay when both ends stand there still (Codex on 1.9.0: a bend was lost
+  // from a route whose stops did not move, because another stop of the file was laid out).
+  const keptEnds = new Map<Route, [Point, Point]>();
   if (part === "stops") {
     // Each route of the map finds its stops among the file's: by the stop's id when a stop of the file has it, else by its name.
     const oldStops = new Map(data.stops.map((stop) => [stop.id, stop]));
@@ -269,7 +280,10 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
       const a = counterpart(route.a), b = counterpart(route.b);
       if (a && b && a === b) { joined += 1; droppedRoutes += 1; continue; }
       if (!a || !b) { droppedRoutes += 1; continue; }
-      routes.push({ ...route, a: a.id, b: b.id });
+      const kept = { ...route, a: a.id, b: b.id };
+      routes.push(kept);
+      const oldA = oldStops.get(route.a)!, oldB = oldStops.get(route.b)!;
+      keptEnds.set(kept, [{ x: oldA.x, y: oldA.y }, { x: oldB.x, y: oldB.y }]);
       keptRoutes += 1;
     }
     const missingEnd = droppedRoutes - joined;
@@ -287,8 +301,14 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   const { placed, scaled } = position(stops, routes, read, board);
   // A bend is a place on the board, in the same units as the stops': when the stops were fitted to the board or laid
   // out from the routes it would not be where it was meant, so the bends are left out and it is said.
-  const withBends = routes.filter((route) => route.points).length;
-  if ((scaled || placed.length) && withBends) { for (const route of routes) delete route.points; warnings.push(`${plural(withBends, "route had bends", "routes had bends")} that ${withBends === 1 ? "was" : "were"} left out, because the stops were fitted to the board or laid out from the routes and the bends would not fit them.`); }
+  // A route kept from the map keeps its bends when both its stops stand exactly where they stood, and loses them, said, when one moved at all.
+  const byStopId = new Map(stops.map((stop) => [stop.id, stop]));
+  const still = (route: Route) => { const was = keptEnds.get(route); if (!was) return false; const a = byStopId.get(route.a), b = byStopId.get(route.b); return Boolean(a && b) && a!.x === was[0].x && a!.y === was[0].y && b!.x === was[1].x && b!.y === was[1].y; };
+  const keptMoved = routes.filter((route) => route.points && keptEnds.has(route) && !still(route));
+  for (const route of keptMoved) delete route.points;
+  if (keptMoved.length) warnings.push(`${plural(keptMoved.length, "route of the map lost its bends", "routes of the map lost their bends")}, because a stop at ${keptMoved.length === 1 ? "its" : "their"} end moved.`);
+  const withBends = routes.filter((route) => route.points && !keptEnds.has(route)).length;
+  if ((scaled || placed.length) && withBends) { for (const route of routes) if (!keptEnds.has(route)) delete route.points; warnings.push(`${plural(withBends, "route had bends", "routes had bends")} that ${withBends === 1 ? "was" : "were"} left out, because the stops were fitted to the board or laid out from the routes and the bends would not fit them.`); }
   if (badBends) warnings.push(`${plural(badBends, "route has", "routes have")} a Bends cell that could not be read, and ${badBends === 1 ? "was" : "were"} read without bends.`);
   if (placed.length) warnings.push(`${plural(placed.length, "stop", "stops")} had no position and ${placed.length === 1 ? "was" : "were"} laid out from the routes: drag ${placed.length === 1 ? "it" : "them"} into place (${listed(placed)}).`);
 
@@ -378,7 +398,15 @@ function position(stops: Stop[], routes: Route[], read: Map<Stop, { x: number; y
         progress = true;
       }
     }
-    // What nothing leads to waits in a row along the top, to be dragged into place.
+    // Stops with no placed stop anywhere in their part of the network (a routes file of a network the map does not have, read over a map that has
+    // stops: the review of 1.9.0) are laid out among themselves by the spring layout, as on an empty map. Only a stop with no route at all waits
+    // in a row along the top, to be dragged into place.
+    const adrift = unknown.filter((stop) => !done.has(stop) && near.get(stop)!.length > 0);
+    if (adrift.length > 1) {
+      const ids = new Set(adrift.map((stop) => stop.id));
+      springLayout(adrift, routes.filter((route) => ids.has(route.a) && ids.has(route.b)), board, margin);
+      for (const stop of adrift) done.add(stop);
+    }
     unknown.filter((stop) => !done.has(stop)).forEach((stop, index) => { stop.x = margin + (index % 14) * 70; stop.y = 30 + Math.floor(index / 14) * 40; });
   }
   spreadApart(stops, new Set(unknown), board, 30);
@@ -463,11 +491,19 @@ function nearestSpread(stops: Stop[]): number {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 }
 
+/** Whether the map's network is still the one an import made: each stop by id, name and place, each route by id, ends, length and bends. Turning
+ *  the board for an import puts its stops and bends where the files say, so it is done only over that network (Codex's third look at 1.9.0: a stop
+ *  moved since, under the same id, was moved back, and a changed route of the same length given the read's bends). */
+export function madeByImport(map: Pick<MapData, "stops" | "routes">, base: Pick<CsvImport, "stops" | "routes">): boolean {
+  const key = (stops: Stop[], routes: Route[]) => JSON.stringify([stops.map((stop) => [stop.id, stop.name, stop.x, stop.y]), routes.map((route) => [route.id, route.a, route.b, route.length, route.points ?? null])]);
+  return key(map.stops, map.routes) === key(base.stops, base.routes);
+}
+
 /** After an import (the owner, 2026-11-24): the board turned the other way when the stops would have clearly more room on it, a fifth or more,
  *  with the files read for that board; else null. Stops made for a standing board read onto a lying one, a tall land by latitude and longitude,
- *  a wide map read onto a standing board. Not for stops laid out from routes, routes alone, or a square board. */
+ *  a wide map read onto a standing board. Not for stops laid out from routes, routes alone, fewer than two stops, or a square board. */
 export function orientationOffer(files: { name: string; text: string; encoding?: string }[], data: MapData, result: CsvImport): { to: "landscape" | "portrait"; result: CsvImport; gain: number } | null {
-  if (!result.network || result.part === "routes" || result.placed.length || result.stops.length < 3) return null;
+  if (!result.network || result.part === "routes" || result.placed.length || result.stops.length < 2) return null;
   const board = boardOf(data);
   if (board.width === board.height) return null;
   const to = board.orientation === "portrait" ? "landscape" : "portrait";

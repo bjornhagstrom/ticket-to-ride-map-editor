@@ -25,7 +25,7 @@ in the same commit as the work (AGENTS.md).
   that points at the file format and the CSV templates. Built 2026-11-22 (merge 8cf2bf5, section 93, tests/ai-guide.cjs), taken out before 1.8.3 and
   brought back after trying the prompt with Claude: with latitude and longitude Sweden came out cramped (all 88 routes too short for their
   lengths), so the second version asks for the board's own X,Y, a bent geography and a table of distances per length worked out for the board
-  (85 of 87 routes fitted, none crossed). Left: one try in another assistant (ChatGPT or Gemini) before it is released.
+  (85 of 87 routes fitted, none crossed); two more tries with Claude (2026-11-24) fitted every route, north up on a standing board, files to download named after the map. In 1.9.0. Left: a try in another assistant (ChatGPT or Gemini), the owner to say whether before or after the release.
 - **A map file straight from the AI, or a service that joins spreadsheets into one** (the owner, 2026-11-24): a service that takes several CSV and
   gives one map file in the right format, or the AI guide asking the assistant for the map file (JSON, docs/FILE-FORMAT.md) at once, which the
   owner thinks simplest. To weigh: one file to download instead of two; but a JSON map has ids, styles and settings the assistant can get wrong

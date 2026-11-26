@@ -300,6 +300,69 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("a tall land by latitude and longitude on a lying board: the editor offers to stand it up", geo && geo.to === "portrait" && geo.gain >= 1.2, JSON.stringify(geo && { to: geo.to, gain: geo.gain }));
   const routesOnly = [{ name: "routes.csv", text: "From,To,Length,Colour\nA,B,2,Red\nB,C,2,Blue\nC,D,2,Green\n" }];
   check("routes alone, laid out from the routes: nothing to offer", imp.orientationOffer(routesOnly, lying, imp.readCsvImport(routesOnly, lying)) === null);
+  // Routes alone over a map whose stops stand where they are (none laid out): still nothing, because routes alone move no stop.
+  const placedMap = { ...JSON.parse(JSON.stringify(emptyMap)), stops: ["A", "B", "C", "D"].map((n, i) => ({ id: n, name: n, type: "city", x: 100 + i * 150, y: 100 + i * 150 })) };
+  const routesOver = imp.readCsvImport(routesOnly, placedMap);
+  check("routes alone over stops that are all placed: nothing to offer, as routes alone move no stop", routesOver.placed.length === 0 && imp.orientationOffer(routesOnly, placedMap, routesOver) === null);
+}
+
+// Codex on 1.9.0: a stop file alone, giving two stops their very places and leaving a third without one, lost the bend of the route between the two.
+{
+  const bent = { ...JSON.parse(JSON.stringify(emptyMap)), stops: [{ id: "a", name: "A", type: "city", x: 200, y: 200 }, { id: "b", name: "B", type: "city", x: 400, y: 200 }, { id: "c", name: "C", type: "city", x: 600, y: 300 }],
+    routes: [{ id: "ab", a: "a", b: "b", length: 3, type: "city", color: "red", points: [{ x: 300, y: 150 }] }, { id: "bc", a: "b", b: "c", length: 3, type: "city", color: "blue", points: [{ x: 500, y: 320 }] }] };
+  const kept = imp.readCsvImport([{ name: "stops.csv", text: "Name,X,Y\nA,200,200\nB,400,200\nC,,\n" }], bent);
+  const ab = kept.routes.find((r) => r.id === "ab"), bc = kept.routes.find((r) => r.id === "bc");
+  check("stops alone: a route of the map whose stops stand where they stood keeps its bend, though another stop was laid out", ab && JSON.stringify(ab.points) === JSON.stringify([{ x: 300, y: 150 }]), JSON.stringify(ab && ab.points));
+  check("and a route whose stop moved loses its bend, and it is said", bc && !bc.points && kept.warnings.some((w) => /lost its bends/.test(w)), kept.warnings.join(" | "));
+}
+// Two stops are enough for an offer to turn the board (Codex on 1.9.0).
+{
+  const two = [{ name: "stops.csv", text: "Name,Type,X,Y\nA,Regular,100,50\nB,Regular,100,1050\n" }];
+  const lyingMap = JSON.parse(JSON.stringify(emptyMap));
+  const offer2 = imp.orientationOffer(two, lyingMap, imp.readCsvImport(two, lyingMap));
+  check("two stops made for a standing board, read onto a lying one: the offer to stand it up comes", offer2 && offer2.to === "portrait", JSON.stringify(offer2 && offer2.gain));
+}
+
+// The review of 1.9.0: branches with no check. (a) A route of the map whose two stops become one stop of the file is left out and said as such.
+// (b) A map stop whose name the file has twice, under other ids, is not guessed at: its routes are left out. (c) A routes file of another network,
+// read over a map with stops, lays its new stops out among themselves, not in a row along the top.
+{
+  const two = { ...JSON.parse(JSON.stringify(emptyMap)), stops: [{ id: "id1", name: "A", type: "city", x: 200, y: 200 }, { id: "id2", name: "B", type: "city", x: 400, y: 200 }, { id: "id3", name: "C", type: "city", x: 600, y: 200 }],
+    routes: [{ id: "ab", a: "id1", b: "id2", length: 3, type: "city", color: "red" }, { id: "bc", a: "id2", b: "id3", length: 3, type: "city", color: "red" }] };
+  const joined = imp.readCsvImport([{ name: "stops.csv", text: "Id,Name,X,Y\nid1,B,200,200\nid3,C,600,200\n" }], JSON.parse(JSON.stringify(two)));
+  check("a route of the map whose two stops are one stop in the file is left out, and said as such", !joined.routes.some((r) => r.id === "ab") && joined.warnings.some((w) => /two stops that are one in the stop file/.test(w)), joined.warnings.join(" | "));
+  const twice = imp.readCsvImport([{ name: "stops.csv", text: "Id,Name,X,Y\nx1,B,300,200\nx2,B,350,250\nid3,C,600,200\nid1,A,200,200\n" }], JSON.parse(JSON.stringify(two)));
+  check("a map stop whose name the file has twice, under other ids, is not guessed at: its routes are left out and said", !twice.routes.some((r) => r.id === "ab" || r.id === "bc") && twice.droppedRoutes === 2, `${twice.routes.length} routes, ${twice.droppedRoutes} dropped`);
+  const other = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length,Colour\nNorth,Middle,3,Red\nMiddle,South,3,Blue\nSouth,East,2,Green\nEast,North,4,Black\n" }], JSON.parse(JSON.stringify(initialMap)));
+  const fresh = other.stops.filter((st) => ["North", "Middle", "South", "East"].includes(st.name));
+  check("a routes file of another network over a map with stops lays its new stops out among themselves, not in a row along the top", fresh.length === 4 && new Set(fresh.map((st) => Math.round(st.y))).size > 1 && fresh.some((st) => st.y > 120), JSON.stringify(fresh.map((st) => [st.name, Math.round(st.x), Math.round(st.y)])));
+}
+
+// Codex, second look at 1.9.0: an empty route file chosen with a stop file cleared every route; and a stop moved by a hair kept its bends.
+{
+  const m = JSON.parse(JSON.stringify(initialMap));
+  const stopsText = "Name,X,Y\n" + m.stops.map((st) => `${st.name},${st.x},${st.y}`).join("\n") + "\n";
+  const pair = imp.readCsvImport([{ name: "stops.csv", text: stopsText }, { name: "routes.csv", text: "From,To,Length\n" }], JSON.parse(JSON.stringify(m)));
+  check("a stop file with an empty route file: the map's routes are kept, and it is said", pair.part === "stops" && pair.routes.length === m.routes.length && pair.warnings.some((w) => /route file has no route in it/.test(w)), `${pair.part}, ${pair.routes.length} of ${m.routes.length}`);
+  const bent = { ...JSON.parse(JSON.stringify(emptyMap)), stops: [{ id: "a", name: "A", type: "city", x: 100, y: 200 }, { id: "b", name: "B", type: "city", x: 400, y: 200 }], routes: [{ id: "ab", a: "a", b: "b", length: 3, type: "city", color: "red", points: [{ x: 250, y: 150 }] }] };
+  const hair = imp.readCsvImport([{ name: "stops.csv", text: "Name,X,Y\nA,100.005,200\nB,400,200\n" }], bent);
+  check("a stop moved by a hair is a stop that moved: the route loses its bends, and it is said", !hair.routes[0].points && hair.warnings.some((w) => /lost its bends/.test(w)));
+}
+
+// Codex, third look at 1.9.0: an empty route file chosen with a ticket file cleared every route; and turning the board for an import went ahead
+// over a map whose stops had moved since, under the same ids.
+{
+  const m = JSON.parse(JSON.stringify(initialMap));
+  const [s1, s2] = m.stops;
+  const withTicket = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length\n" }, { name: "tickets.csv", text: `From,To,Points\n${s1.name},${s2.name},7\n` }], JSON.parse(JSON.stringify(m)));
+  check("an empty route file with a ticket file: the network is left as it is and the ticket comes in on the map's own stops", withTicket.network === false && withTicket.part === "none" && withTicket.tickets.length === 1 && withTicket.tickets[0].a === s1.id && withTicket.tickets[0].b === s2.id && withTicket.warnings.some((w) => /route file has no route in it/.test(w)), `${withTicket.part}, network ${withTicket.network}, ${withTicket.tickets.length} tickets`);
+  const alone = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length\nA,B,0\n" }], JSON.parse(JSON.stringify(m)));
+  check("a route file alone that reads no route reads nothing: no network, no stops, no tickets", alone.network === false && alone.stops.length === 0 && alone.routes.length === 0 && alone.tickets.length === 0, `${alone.part}, ${alone.stops.length} stops`);
+  const base = imp.readCsvImport([{ name: "stops.csv", text: "Name,X,Y\nA,100,200\nB,400,200\n" }, { name: "routes.csv", text: "From,To,Length\nA,B,3\n" }], JSON.parse(JSON.stringify(emptyMap)));
+  const same = { stops: base.stops.map((st) => ({ ...st })), routes: base.routes.map((r) => ({ ...r })) };
+  check("the map an import made is that import's, copied or not", imp.madeByImport(same, base));
+  check("a stop moved since, under the same id and name, makes it another map", !imp.madeByImport({ ...same, stops: same.stops.map((st, i) => (i === 0 ? { ...st, x: st.x + 1 } : st)) }, base));
+  check("so does a route changed since, under the same id and length", !imp.madeByImport({ ...same, routes: same.routes.map((r) => ({ ...r, points: [{ x: 250, y: 150 }] })) }, base) && !imp.madeByImport({ ...same, routes: same.routes.map((r) => ({ ...r, b: r.a })) }, base));
 }
 
 for (const line of ok) console.log(`  ok    ${line}`);

@@ -65,6 +65,13 @@ export function rotateMap(data: MapData, to: Orientation): MapData {
   if (to === "portrait") turned.orientation = "portrait"; else delete turned.orientation;
   // A note is not turned, so one in a corner can be pushed past the edge: keep it on the board.
   const board = boardOf(turned);
-  turned.notes = turned.notes.map((note) => ({ ...note, x: Math.max(0, Math.min(board.width - note.width, note.x)), y: Math.max(0, Math.min(board.height - note.height, note.y)) }));
+  turned.notes = turned.notes.map((note) => keepNoteOnBoard(note, board));
   return turned;
+}
+
+/** A note moved back onto the board where it hangs over an edge, by the size it is drawn at: a folded note is 26 high (Codex on 1.9.0: one that
+ *  fitted folded was pushed up by its unfolded height). */
+export function keepNoteOnBoard(note: NoteBox, board: { width: number; height: number }): NoteBox {
+  const tall = note.collapsed ? 26 : note.height;
+  return { ...note, x: Math.max(0, Math.min(board.width - note.width, note.x)), y: Math.max(0, Math.min(board.height - tall, note.y)) };
 }
