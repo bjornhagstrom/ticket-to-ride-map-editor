@@ -38,7 +38,7 @@ import { RouteLogo } from "./logo";
 import { ACTION_GAP_MS, countChange, EXPORT_REMINDER_KEY, exportAge, exported, forNewMap, freshReminder, isDue, isLastStep, later, lessOften, readReminder, stop as stopReminding, turnOn, type ExportReminder } from "./export-reminder";
 import { boardOf, keepNoteOnBoard, orientationOf, type Orientation } from "./board";
 import { distancesCsv, routesCsv, stopsCsv, templatesZip, ticketsCsv } from "./csv-export";
-import { decodeCsvFile, orientationOffer, readCsvImport, type CsvImport } from "./csv-import";
+import { decodeCsvFile, madeByImport, orientationOffer, readCsvImport, type CsvImport } from "./csv-import";
 import { planRebind, applyRebind, stopKeyOf, type RebindGroup } from "./ticket-rebind";
 import { APP_VERSION, fileNameBase, applyBoard, applyBoardPreset, gameForPreset, type BoardChoice, moveLegacyStorage, repairMap, cloneForHistory, cloneMap, formatTimestamp, GUIDE_SEEN_KEY, HISTORY_LIMIT, MAX_IMAGE_WARN_BYTES, normalizeBackgroundFile, normalizeNetworkFile, normalizeTicketFile, defaultDeckName, buildTicketFile, readMapFile, writeMapFile, mapPayload, networkPayload, readBackgroundImage, MAP_HINT_KEY, MAP_HINT_X_KEY } from "./map-storage";
 import { boardDefinition, hasPanelProfile, wagonOf, W, tensionOf, problemMap, colorLabels, defaultTicketSet, DEFAULT_PLAYERS, DEFAULT_WAGONS_PER_PLAYER, IMAGE_KEEP_ON_BOARD, type Ticket, type StopTypeStyle, type WagonStyle, ticketsInSet, type TicketSet, emptyMap, initialMap, type LineStyle, DEFAULT_END_GAP_MM, type BackgroundImage, type BackgroundShape, type BackgroundType, type MapData, type Point, type Route, type RouteType, type RouteTypeStyle, routeColors, STORAGE_KEY, type Stop, type StopSize, stopSizeMeta, type StopSymbol, stopSymbolMeta, type StopType } from "./map-data";
@@ -1337,12 +1337,13 @@ export function MapEditor() {
   const applyMapImport = (incoming: MapData) => {
     resetZoom();
     change(() => incoming);
+    setTurnOffer(null); turnOfferRef.current = null;
     setReminder(forNewMap);
     clearSelection(); setDanger(null); setPendingImport(null);
   };
   // What is selected on the map while a panel holds the column in place of its Properties: named, so the person is not left looking for them.
   const behindPanel = selectedStop ? data.stops.find((stop) => stop.id === selectedStop)?.name : selectedRoute ? (() => { const route = data.routes.find((item) => item.id === selectedRoute); return route ? `${stopById(data, route.a)?.name ?? "a stop"} – ${stopById(data, route.b)?.name ?? "a stop"}` : undefined; })() : selectedBackground ? `the shape ${data.background.find((shape) => shape.id === selectedBackground)?.label || ""}`.trim() : selectedNote ? "the note" : imageSelected ? "the background image" : undefined;
-  const startOver = () => { resetZoom(); change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
+  const startOver = () => { setTurnOffer(null); turnOfferRef.current = null; resetZoom(); change(() => withClosedNotes(cloneMap(emptyMap))); setReminder(forNewMap); clearSelection(); setDanger(null); };
   const applyBackgroundImport = (background: BackgroundShape[], backgroundImage?: BackgroundImage) => { change((draft) => ({ ...draft, background, backgroundImage })); clearSelection(); setDanger(null); setPendingImport(null); };
   const applyNetworkImport = (stops: Stop[], routes: Route[], lineStyles: LineStyle[], routeTypeStyles: RouteTypeStyle[], stopTypeStyles: StopTypeStyle[], wagonStyles: WagonStyle[], tickets: Ticket[]) => {
     change((draft) => {
@@ -1358,6 +1359,8 @@ export function MapEditor() {
       return next;
     });
     clearSelection(); setDanger(null); setPendingImport(null);
+    // A map file's network takes the place of an offer made for a spreadsheet import, as another spreadsheet import does.
+    setTurnOffer(null); turnOfferRef.current = null;
     if (tickets.length) toast.success(`${plural(tickets.length, "ticket")} came with the network and went into ${activeTicketSet.label}.`);
     // The tickets of the decks that stay may name stops that are gone or now mean something else: ask.
     askAboutTickets(stops, data.tickets.filter((ticket) => (ticket.set ?? data.ticketSets[0].id) !== activeTicketSet.id || !tickets.length));
@@ -1387,8 +1390,7 @@ export function MapEditor() {
   // The board turned for the stops just imported: stood up or laid down, with the stops and bends read for that board as the files say. One step of Undo.
   const acceptTurn = (offer: NonNullable<ReturnType<typeof orientationOffer>> & { base: CsvImport }) => {
     // Only over the map the import made: its stops, by id and in order, are the ones the offer was read for; anything else is left as it is.
-    const made = offer.base.stops.map((stop) => stop.id).join("\n");
-    if (data.stops.map((stop) => stop.id).join("\n") !== made) { setTurnOffer(null); toast.warning("The map has changed since the import, so the board was not turned."); return; }
+    if (!madeByImport(data, offer.base)) { setTurnOffer(null); toast.warning("The map has changed since the import, so the board was not turned."); return; }
     change((draft) => {
       // Only the board turns: the background, its picture and the notes stay as they are, north up like the stops (the review of 1.9.0: turning them
       // with the board left a picture of the land on its side). A note is kept on the board.
@@ -1463,7 +1465,7 @@ export function MapEditor() {
     const offerFor = orientationOffer(files, data, result);
     turnOfferRef.current = offerFor ? { ...offerFor, base: result } : null;
     // Nothing read of what the files hold is nothing to import: a route file with no route in it does not clear the map's routes (Codex on 1.9.0).
-    const readNothing = result.part === "routes" ? !result.routes.length && !result.tickets.length : result.part === "stops" ? !result.stops.length && !result.tickets.length : !result.stops.length && !result.routes.length && !result.tickets.length;
+    const readNothing = !result.tickets.length && (result.part === "routes" ? !result.routes.length : result.part === "stops" ? !result.stops.length : result.part === "both" ? !result.stops.length && !result.routes.length : true);
     if (readNothing) { toast.error(result.warnings.join(" ") || "Nothing in those files could be read."); return; }
     // Asked first when the import replaces something the map has: stops alone replace the stops, routes alone the routes, both the network.
     const replaces = result.part === "stops" ? data.stops.length > 0 : result.part === "routes" ? data.routes.length > 0 : data.stops.length > 0 || data.routes.length > 0;

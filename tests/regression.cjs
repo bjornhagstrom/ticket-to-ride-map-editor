@@ -7324,8 +7324,9 @@ const sectionStart = (n) => {
     const smallField = await ap.locator("#ai-stops").inputValue();
     const smallMost = ((await dialog.textContent()).match(/holds about (\d+) at most/) || [])[1];
     check("on the New York board the number of stops starts at what the board holds, and the prompt asks for the same", smallField === smallMost && new RegExp(`about ${smallMost} stops`).test(await ap.locator("#ai-prompt").inputValue()), `${smallField} in the field, ${smallMost} at most`);
-    // Focus alone records no number (Codex, second look): focused and left on the small board, the number typed before is not replaced by 32.
-    await ap.locator("#ai-stops").focus(); await ap.waitForTimeout(100); await ap.locator("#ai-subject").focus(); await ap.waitForTimeout(100);
+    // Focus alone records no number (Codex, second look), nor does Enter without typing (third look): focused, Enter pressed and left on the small
+    // board, the number typed before is not replaced by 32.
+    await ap.locator("#ai-stops").focus(); await ap.waitForTimeout(100); await ap.keyboard.press("Enter"); await ap.waitForTimeout(100); await ap.locator("#ai-subject").focus(); await ap.waitForTimeout(100);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
     await ap.locator('#settings-format input[value="board-2x3"]').check(); await ap.waitForTimeout(600);
@@ -7334,7 +7335,7 @@ const sectionStart = (n) => {
     await ap.getByRole("button", { name: "Help" }).click(); await ap.waitForTimeout(200);
     await ap.getByRole("menuitem", { name: /Build a map with AI/ }).click(); await ap.waitForTimeout(300);
     const backTo = await ap.locator("#ai-stops").inputValue();
-    check("a number typed earlier (500, held to 80) is not overwritten by only focusing the field on the small board: back on the standard board it is 80 again", backTo === "80", `${backTo}`);
+    check("a number typed earlier (500, held to 80) is not overwritten by only focusing the field and pressing Enter on the small board: back on the standard board it is 80 again", backTo === "80", `${backTo}`);
     await ap.keyboard.press("Escape"); await ap.waitForTimeout(300);
     // The second version of the prompt (after trying it with Claude): its size and table of distances follow the board chosen in Settings.
     await ap.getByRole("button", { name: "Settings" }).click(); await ap.waitForTimeout(400);
@@ -7512,6 +7513,15 @@ const sectionStart = (n) => {
     if (await op.getByRole("alertdialog").count()) { await op.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); await op.waitForTimeout(500); }
     check("a stop file with an empty route file asks only about the stops and keeps the map's routes", /Replace the stops\?/.test(pairAsk) && (await storedMap()).routes.length === routesBefore, `${pairAsk.slice(0, 80)}; ${(await storedMap()).routes.length} routes`);
     await op.locator("svg.map-canvas").click({ position: { x: 5, y: 5 } }); await op.keyboard.press("ControlOrMeta+z"); await op.waitForTimeout(400);
+    // Nor beside a ticket file: the ticket comes in on the map's stops, the network stays, and nothing is asked (Codex, third look at 1.9.0).
+    const ticketFile = path.join(dir, "tickets.csv"); fs.writeFileSync(ticketFile, "From,To,Points\nAlpha,Gamma,5\n");
+    const beforeTicket = await storedMap();
+    await openFiles(op, [emptyRoutes, ticketFile]);
+    const ticketAsk = await op.getByRole("alertdialog", { name: /Replace/ }).count();
+    if (ticketAsk) { await op.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await op.waitForTimeout(300); }
+    const afterTicket = await storedMap();
+    check("an empty route file with a ticket file asks nothing, keeps the stops and routes, and adds the ticket", ticketAsk === 0 && JSON.stringify(afterTicket.routes) === JSON.stringify(beforeTicket.routes) && JSON.stringify(afterTicket.stops) === JSON.stringify(beforeTicket.stops) && afterTicket.tickets.length === beforeTicket.tickets.length + 1, `asked ${ticketAsk}; ${afterTicket.routes.length} of ${beforeTicket.routes.length} routes; ${afterTicket.tickets.length - beforeTicket.tickets.length} tickets added`);
+    await op.keyboard.press("Escape"); await op.waitForTimeout(300);
     // A picture with no type, told by its name, comes in (Codex on 1.9.0: it was refused after being taken for a picture).
     const untyped = fs.readFileSync(await pictureFile(op, 60, 40));
     await op.getByRole("button", { name: "Import", exact: true }).click(); await op.waitForTimeout(250);

@@ -107,7 +107,7 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   if (newest !== APP_VERSION) warnings.push(`These files were written by a newer version of the editor (${newest}; this one is ${APP_VERSION}). Some of what they hold may be missing or changed here. Reload the page to get the newest version.`);
 
   const stamp = Date.now();
-  const network = sorted.stops.length > 0 || sorted.routes.length > 0;
+  let network = sorted.stops.length > 0 || sorted.routes.length > 0;
   const stops: Stop[] = [];
   const read = new Map<Stop, { x: number; y: number; geo: boolean }>();
   // A stop is found by its id when a row has one that a stop of the file has, otherwise by name. Ids are what
@@ -260,8 +260,12 @@ export function readCsvImport(files: { name: string; text: string; encoding?: st
   // A route file that reads no route, beside a stop file, is taken as no route file at all: the map's routes are kept, and it is said (Codex on
   // 1.9.0: an empty route file chosen with a stop file cleared every route).
   const emptyRoutesFile = sorted.stops.length > 0 && sorted.routes.length > 0 && routes.length === 0;
-  if (emptyRoutesFile) warnings.push("The route file has no route in it, so the map's routes were kept.");
-  const part: CsvImport["part"] = sorted.stops.length && sorted.routes.length && !emptyRoutesFile ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
+  // With no stop file, a route file that reads no route is no route file either: the network is left as it is, and tickets with it go into this map's
+  // own stops (Codex's third look at 1.9.0: an empty route file chosen with a ticket file cleared every route).
+  const emptyRoutesAlone = !sorted.stops.length && sorted.routes.length > 0 && routes.length === 0;
+  if (emptyRoutesFile || emptyRoutesAlone) warnings.push("The route file has no route in it, so the map's routes were kept.");
+  if (emptyRoutesAlone) { network = false; stops.length = 0; }
+  const part: CsvImport["part"] = emptyRoutesAlone ? "none" : sorted.stops.length && sorted.routes.length && !emptyRoutesFile ? "both" : sorted.stops.length ? "stops" : sorted.routes.length ? "routes" : "none";
   let keptRoutes = 0, droppedRoutes = 0;
   // Where the ends of each route kept from the map stood before: its bends stay when both ends stand there still (Codex on 1.9.0: a bend was lost
   // from a route whose stops did not move, because another stop of the file was laid out).
@@ -485,6 +489,14 @@ function nearestSpread(stops: Stop[]): number {
   const nearest = stops.map((stop) => Math.min(...stops.filter((other) => other !== stop).map((other) => Math.hypot(other.x - stop.x, other.y - stop.y))));
   const sorted = nearest.filter(Number.isFinite).sort((a, b) => a - b);
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+}
+
+/** Whether the map's network is still the one an import made: each stop by id, name and place, each route by id, ends, length and bends. Turning
+ *  the board for an import puts its stops and bends where the files say, so it is done only over that network (Codex's third look at 1.9.0: a stop
+ *  moved since, under the same id, was moved back, and a changed route of the same length given the read's bends). */
+export function madeByImport(map: Pick<MapData, "stops" | "routes">, base: Pick<CsvImport, "stops" | "routes">): boolean {
+  const key = (stops: Stop[], routes: Route[]) => JSON.stringify([stops.map((stop) => [stop.id, stop.name, stop.x, stop.y]), routes.map((route) => [route.id, route.a, route.b, route.length, route.points ?? null])]);
+  return key(map.stops, map.routes) === key(base.stops, base.routes);
 }
 
 /** After an import (the owner, 2026-11-24): the board turned the other way when the stops would have clearly more room on it, a fifth or more,

@@ -349,6 +349,22 @@ if (!fs.existsSync(path.join(reference, "europe", "routes.csv"))) {
   check("a stop moved by a hair is a stop that moved: the route loses its bends, and it is said", !hair.routes[0].points && hair.warnings.some((w) => /lost its bends/.test(w)));
 }
 
+// Codex, third look at 1.9.0: an empty route file chosen with a ticket file cleared every route; and turning the board for an import went ahead
+// over a map whose stops had moved since, under the same ids.
+{
+  const m = JSON.parse(JSON.stringify(initialMap));
+  const [s1, s2] = m.stops;
+  const withTicket = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length\n" }, { name: "tickets.csv", text: `From,To,Points\n${s1.name},${s2.name},7\n` }], JSON.parse(JSON.stringify(m)));
+  check("an empty route file with a ticket file: the network is left as it is and the ticket comes in on the map's own stops", withTicket.network === false && withTicket.part === "none" && withTicket.tickets.length === 1 && withTicket.tickets[0].a === s1.id && withTicket.tickets[0].b === s2.id && withTicket.warnings.some((w) => /route file has no route in it/.test(w)), `${withTicket.part}, network ${withTicket.network}, ${withTicket.tickets.length} tickets`);
+  const alone = imp.readCsvImport([{ name: "routes.csv", text: "From,To,Length\nA,B,0\n" }], JSON.parse(JSON.stringify(m)));
+  check("a route file alone that reads no route reads nothing: no network, no stops, no tickets", alone.network === false && alone.stops.length === 0 && alone.routes.length === 0 && alone.tickets.length === 0, `${alone.part}, ${alone.stops.length} stops`);
+  const base = imp.readCsvImport([{ name: "stops.csv", text: "Name,X,Y\nA,100,200\nB,400,200\n" }, { name: "routes.csv", text: "From,To,Length\nA,B,3\n" }], JSON.parse(JSON.stringify(emptyMap)));
+  const same = { stops: base.stops.map((st) => ({ ...st })), routes: base.routes.map((r) => ({ ...r })) };
+  check("the map an import made is that import's, copied or not", imp.madeByImport(same, base));
+  check("a stop moved since, under the same id and name, makes it another map", !imp.madeByImport({ ...same, stops: same.stops.map((st, i) => (i === 0 ? { ...st, x: st.x + 1 } : st)) }, base));
+  check("so does a route changed since, under the same id and length", !imp.madeByImport({ ...same, routes: same.routes.map((r) => ({ ...r, points: [{ x: 250, y: 150 }] })) }, base) && !imp.madeByImport({ ...same, routes: same.routes.map((r) => ({ ...r, b: r.a })) }, base));
+}
+
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);
 console.log(`\n${ok.length} passed, ${bad.length} failed`);

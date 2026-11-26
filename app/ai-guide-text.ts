@@ -33,11 +33,14 @@ export function lengthDistances(map: GuideMap): LengthRow[] {
     const data: MapData = { ...initialMap, format: map.format, orientation: map.orientation, panelMm: map.panelMm, wagonMm: map.wagonMm, laneGapMm: map.laneGapMm, stops: [{ id: "a", name: "A", type: "regular", x: 0, y: 0 }, { id: "b", name: "B", type: "regular", x: distance, y: 0 }], routes, tickets: [], ticketSets: [] };
     return routeSpacing(data, boardDefinition(map).widthMm).every((s) => s.verdict === "ok");
   };
+  // No two stops can stand farther apart than the board's diagonal inside the 40 kept clear at each edge (Codex's third look at 1.9.0: on a small
+  // custom board with long wagons length 2 began at 1,403, more than the whole board).
+  const inside = boardOf(map), reach = Math.floor(Math.hypot(Math.max(0, inside.width - 80), Math.max(0, inside.height - 80)));
   const rows: LengthRow[] = [];
   for (const length of [1, 2, 3, 4, 5, 6]) {
     const neededMm = length * (wagon.length + wagon.gap) + wagon.endMargin;
     // A route alone: its range is the reckoned one, rounded inwards and checked at both ends.
-    let min = Math.max(1, Math.ceil(SPACING_SHORT * neededMm / unitMm)), max = Math.floor(SPACING_LONG * neededMm / unitMm);
+    let min = Math.max(1, Math.ceil(SPACING_SHORT * neededMm / unitMm)), max = Math.min(reach, Math.floor(SPACING_LONG * neededMm / unitMm));
     while (min <= max && !probe(length, min, false)) min++;
     while (max >= min && !probe(length, max, false)) max--;
     if (min > max) continue;
@@ -65,6 +68,8 @@ const mm = (value: number) => String(Math.round(value * 10) / 10);
 function lengthMix(rows: LengthRow[]): string {
   const share: Record<number, string> = { 1: "a quarter", 2: "a third", 3: "a fifth", 4: "an eighth" };
   const lengths = rows.map((r) => r.length);
+  if (!lengths.length) return "";
+  if (lengths.length === 1) return `Every route is of length ${lengths[0]}.`;
   if (lengths.join() === "1,2,3,4,5,6") return "Aim for roughly: a quarter of the routes length 1, a third length 2, a fifth length 3, an eighth length 4, and only a few of 5 or 6.";
   const short = lengths.filter((l) => l <= 4), long = lengths.filter((l) => l > 4);
   if (short.length && lengths[0] === 1) return `Aim for roughly: ${short.map((l) => `${share[l]} of the routes length ${l}`).join(", ")}${long.length ? `, and only a few of ${long.join(" or ")}` : ""}.`;
@@ -113,7 +118,7 @@ ${stopsFile} — columns: Name,Type,X,Y
 
 ${routesFile} — columns: From,To,Length,Colour
 - From and To: stop names exactly as in ${stopsFile}.
-- Length: wagon spaces, a whole number${ranges.length === 6 ? " from 1 to 6" : `, one of ${ranges.map((r) => r.length).join(", ")} (this board takes no other)`}. ${lengthMix(ranges)}
+- Length: wagon spaces, a whole number${ranges.length === 6 ? " from 1 to 6" : ranges.length ? `, one of ${ranges.map((r) => r.length).join(", ")} (this board takes no other)` : ". No length fits this board: its wagons are too long for it. Say so, and make no routes"}. ${lengthMix(ranges)}
 - The distance between two stops on the board must fit the length of the route between them. Distance from (X,Y) to (X,Y), straight line:
   ${ranges.map((r) => `length ${r.length}: ${r.min} to ${r.max}${r.double ? "" : " (single routes only)"}`).join("; ")}.
   Place the stops so that these hold, and check every route against them before you answer.

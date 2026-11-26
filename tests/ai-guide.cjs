@@ -77,6 +77,19 @@ const wideRows = guide.lengthDistances(wide);
 const widePrompt = guide.aiMapPrompt({ subject: "x", stops: 30, map: wide });
 check("where the table has no length 1, the prompt names the lengths it has and asks for no route of length 1", !wideRows.some((r) => r.length === 1) && new RegExp(`one of ${wideRows.map((r) => r.length).join(", ")} \\(this board takes no other\\)`).test(widePrompt) && !/length 1\b/.test(widePrompt.replace(/length 1\d/g, "")), JSON.stringify(wideRows.map((r) => r.length)));
 check("the table worked out once and handed to the prompt gives the same prompt", guide.aiMapPrompt({ subject: "x", stops: 30, map: wide, table: wideRows }) === widePrompt);
+// Codex, third look: the check above passes as well when the prompt works its own table out again. A table it could not work out shows it is used.
+const handed = guide.aiMapPrompt({ subject: "x", stops: 30, map: standard, table: [{ length: 3, min: 111, max: 222, double: true }] });
+check("a table handed to the prompt is the one it uses, not one it works out again", /length 3: 111 to 222/.test(handed) && /one of 3 \(this board takes no other\)/.test(handed) && !/length 1:/.test(handed));
+// Codex, third look: on a small custom board with long wagons, length 2 began at 1,403 units, farther than any two stops can stand on that board.
+const tiny = { ...standard, format: "board-2x4", panelMm: { width: 40, height: 40 }, wagonMm: { length: 60, width: 30, gap: 30, endMargin: 60 }, laneGapMm: 30 };
+const tinyBoard = boardOf(tiny), reach = Math.hypot(tinyBoard.width - 80, tinyBoard.height - 80);
+const tinyRows = guide.lengthDistances(tiny);
+const tinyPrompt = guide.aiMapPrompt({ subject: "x", stops: 30, map: tiny });
+check("no row of the table asks for more than the board's diagonal inside its margins", tinyRows.every((r) => r.min <= r.max && r.max <= reach), JSON.stringify({ reach: Math.round(reach), tinyRows }));
+check("where the board takes one length only, the prompt asks for that length and no mix", tinyRows.length !== 1 || (new RegExp(`Every route is of length ${tinyRows[0].length}\\.`).test(tinyPrompt) && !/a quarter/.test(tinyPrompt)), JSON.stringify(tinyRows.map((r) => r.length)));
+check("and a board no length fits says so in the prompt, with no mix of lengths it cannot hold", tinyRows.length > 0 || (/No length fits this board/.test(tinyPrompt) && !/Aim for/.test(tinyPrompt) && !/undefined/.test(tinyPrompt)), JSON.stringify(tinyRows.map((r) => r.length)));
+const emptyTable = guide.aiMapPrompt({ subject: "x", stops: 30, map: standard, table: [] });
+check("an empty table gives a prompt that says no length fits, and nothing undefined", /No length fits this board/.test(emptyTable) && !/undefined/.test(emptyTable) && !/Aim for/.test(emptyTable));
 check("a double route's lanes are longer than the straight line, so the table's top is below a single route's own", guide.lengthDistances(standard)[1].max < 124 && verdictsAt(standard, 2, 124, false)[0] === "ok", JSON.stringify(guide.lengthDistances(standard)[1]));
 check("a map's own lane gap is taken into account: a wide one lowers the top further", guide.lengthDistances({ ...standard, laneGapMm: 20 })[1].max < guide.lengthDistances(standard)[1].max);
 const fractional = guide.aiMapPrompt({ subject: "x", stops: 30, map: { ...standard, panelMm: { width: 263.3, height: 262.5 } } });
