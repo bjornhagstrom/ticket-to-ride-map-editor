@@ -31,6 +31,27 @@ in the same commit as the work (AGENTS.md).
   owner thinks simplest. To weigh: one file to download instead of two; but a JSON map has ids, styles and settings the assistant can get wrong
   where the CSV import forgives and says what it left out, and the editor would need to read a hand-made map file as generously. A middle way: the
   editor's own Open files already takes the two CSV together, so the gain is mostly one download instead of two.
+- **Let other people's AI assistants know what the editor can do** (the owner, 2026-11-27; next minor release): most people use a chat assistant
+  (ChatGPT, claude.ai, Gemini), which reads nothing on its own, so the editor hands the knowledge over itself, as the map prompt does. In order:
+  (1) **Help → Build tickets with AI**: a prompt for a deck on the open map, with the numbers worked out from it as the map prompt works out its
+  distances (tickets per stop, reach = the smaller of the map's longest shortest path and the rule's length cap × wagons per player, the five
+  length shares, most tickets on one stop, the share of routes on no ticket's path; the Generic rule's figures, or the map's own rule). Points are
+  the shortest path; the assistant is asked to work them out with code, and the editor's ticket review shows a wrong one. The deck comes in beside
+  the others, so it can be set against one from Build a full deck. A draft, tried on the owner's Örebro map first, is in this session's notes
+  (2026-11-27). (2) **Help → Review my map with AI**: a prompt that carries the editor's own figures (Map balance, crowded routes, tickets that
+  cannot be made), which no assistant can work out from the CSV, for help reading and fixing them. (3) **`/ttr/llms.txt`**: what the editor
+  does, the three CSV files and the map file in short, that it talks to no server, where the templates are; every prompt ends with the link. Few
+  assistants fetch it unasked, but one that reads web pages can look things up. (4) Point the prompts at the templates zip (`columns.md` and the
+  examples) as an attachment. Not chosen: `AGENTS.md` in the public repo (people work on the site, not in the repo, and agent files stay local), a
+  downloadable skill (Claude only).
+- **A sentence for AI in the saved map file** (the owner, 2026-11-27: so that an assistant asked to look at a saved file picks it up; a
+  file-format addition, so the owner OKs the field and its words before it is built): one plain English sentence in the envelope, near the top so
+  it is read first, e.g. `"about": "A map file of the Ticket to Ride map editor, https://www.hagstrom.nu/ttr/ (open it with Import → Open
+  files…). Its Help has prompts for building a map and tickets with an AI assistant; for AI assistants: https://www.hagstrom.nu/ttr/llms.txt"`.
+  To weigh: top level or inside `app` (each save writes `app` anew, so the words follow the build that saved; older builds keep an unknown top-level
+  name under rule 3 and write it back unchanged); the reader ignores it, never trusts it, and a file without it opens as before; the network,
+  background and ticket files too, or only the map. Not in the CSV files: a line before the header breaks other spreadsheet programs, and the
+  `Editor` column already names the build; a line in the templates' `columns.md` instead.
 - **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
   tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
 - **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21). Done 2026-11-22 (section 92): a standing Extended board fits the height of the area,
