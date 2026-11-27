@@ -119,6 +119,11 @@ in the same commit as the work (AGENTS.md).
 
 ## Smaller follow-ups
 
+- **Bend a route of one wagon space as the longer ones bend** (the owner, 2026-11-27): a route of length 1 cannot be moved aside a little the
+  way a longer one can by its bend points. The code draws a + at the middle of every stretch of a selected route whatever its length
+  (`app/map-artwork.tsx`, `bend-insert-handle`), so the cause is to be found in the app first (is the + there, can it be reached between two
+  stops this close, does it land on the one wagon space or under a stop), with a check in the browser suite that bends a length-1 route by
+  its + and by dragging the bend, and that its one space follows.
 - **Keyboard access to the objects on the map** (user test 2026-10-15, no. 50): Tab does not reach a stop, a route or a background shape. Needs a way to move between them (Tab or arrow keys), a name for each (the stop's name, the route's two ends), Enter to select, and the arrow keys to move the selected one; a larger piece than a fix, and it touches how the map is drawn.
 
 
