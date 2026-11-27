@@ -8,6 +8,9 @@ guide (`columns.md`). Get it from **Import → Templates to fill in (.zip)**, or
 main columns below and a few example rows (the bends, and the ids, are only in what the editor exports). The three together make a tiny map, so you can import them as they
 are, look at the result, and then replace the rows with your own.
 
+An AI assistant can make these files too: **Help → Build a map with AI…** gives a prompt for one, and
+https://www.hagstrom.nu/ttr/llms.txt says what the editor does and what its files hold, for an assistant that reads web pages.
+
 ## The three files
 
 You can import one file or several at once: choose them together with **Import → Open files…**, which also opens map files and background pictures.

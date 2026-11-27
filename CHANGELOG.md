@@ -4,6 +4,13 @@ What changed in each version of the [Ticket to Ride map editor](https://hagstrom
 
 This file is written from `app/version.ts` by `npm run changelog`; edit the notes there.
 
+## Unreleased
+
+Changes since the last release, to go into the next version.
+
+- Every file the editor saves now begins with a few plain words on what it is and where the editor is, so that a person, or an AI assistant asked to look at the file, knows what they are holding. Nothing of your map is in them, and files from earlier versions open as before.
+- A page for AI assistants, hagstrom.nu/ttr/llms.txt, says what the editor does and what its files and spreadsheets hold. The prompt in Help → Build a map with AI… ends by pointing at it.
+
 ## 1.9.0 · 2026-11-24
 
 **Version 1.9.0: one way to open files, a board that turns for what you import, and a guide to build a map with AI**

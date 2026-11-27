@@ -16,6 +16,7 @@ Every file has the same wrapper.
   "kind": "map",
   "written": "2026-09-29T15:12:00.000Z",
   "app": { "name": "Map prototypes", "version": "1.2.0" },
+  "about": { "text": "A map file made with Ticket to Ride Map Editor, …", "web": "https://www.hagstrom.nu/ttr/", "format": "…", "source": "…", "forAI": "https://www.hagstrom.nu/ttr/llms.txt" },
   "board": { "width": 1100, "height": 731 },
   "payload": { }
 }
@@ -28,6 +29,7 @@ Every file has the same wrapper.
 | `kind` | `map`, `background`, `network` or `tickets`. |
 | `written` | When it was written, ISO 8601. For your information; nothing depends on it. |
 | `app` | What wrote it: the name and the version of the editor (`1.2.0`). For tracing a problem back to a build, and read from 1.3.0 on for a warning (rule 7). |
+| `about` | A word to whoever reads the file, a person or an AI assistant: what it is, that the editor is unofficial and sends nothing anywhere, and links to the editor, this page, the source and the page for AI assistants (`/ttr/llms.txt`). The same in every file; never read. From 1.10.0: see *A word to whoever reads the file* below. |
 | `board` | The frame the coordinates are in. Positions in the payload are in these units. |
 | `payload` | The content. Its shape depends on `kind`. |
 
@@ -349,6 +351,29 @@ enlarged, and centred on the nearest board — and `docs/MAP-FORMAT.md` lists wh
 When version 4 comes, a reader will migrate a version 3 file to it in one named step, with a test
 that reads a real version 3 file and checks the result. `tests/file-format.cjs` is where those tests
 live.
+
+### A word to whoever reads the file
+
+From 1.10.0 every file the editor writes, of every kind, carries `about` in the envelope, after `app` and before `board` and `payload`, so that
+a person or an AI assistant who opens the file sees it before the map (the owner, 2026-11-27):
+
+```json
+"about": {
+  "text": "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor sends nothing anywhere, and the map belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
+  "web": "https://www.hagstrom.nu/ttr/",
+  "format": "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md",
+  "source": "https://github.com/bjornhagstrom/ticket-to-ride-map-editor",
+  "forAI": "https://www.hagstrom.nu/ttr/llms.txt"
+}
+```
+
+It says nothing of the map, so it is the same in every file a build writes (`FILE_ABOUT` in `app/map-storage.ts`). It is written, never read: a
+reader takes nothing from it, an odd value in it (a number, a list, `__proto__`) opens the file all the same, and a file without it, as every
+file before 1.10.0, opens as it always did. It is the envelope's and not the map's, so it is not one of the unknown fields a reader carries
+(rule 3, which is about the payload): a file read and written again carries the `about` of the build that wrote it, and older builds, which
+know nothing of it, write their files without it. No schema version changes. `tests/file-format.cjs` holds these, and section 39 of the browser
+suite reads it in a real export. `/ttr/llms.txt` (`public/llms.txt`), the page it points at, says what the editor does and what its files and
+spreadsheets hold, for an assistant that reads web pages; the prompt of **Help → Build a map with AI…** ends by pointing at it too.
 
 ## Files for other tools
 

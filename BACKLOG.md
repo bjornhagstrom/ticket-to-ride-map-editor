@@ -40,18 +40,16 @@ in the same commit as the work (AGENTS.md).
   the others, so it can be set against one from Build a full deck. A draft, to be tried on the owner's Örebro map first, is in
   docs/PROPOSAL-AI-TICKETS.md. (2) **Help → Review my map with AI**: a prompt that carries the editor's own figures (Map balance, crowded routes, tickets that
   cannot be made), which no assistant can work out from the CSV, for help reading and fixing them. (3) **`/ttr/llms.txt`**: what the editor
-  does, the three CSV files and the map file in short, that it talks to no server, where the templates are; every prompt ends with the link. Few
+  does, the three CSV files and the map file in short, that it talks to no server, where the templates are; every prompt ends with the link. Built 2026-11-27 (branch about-field, with the next item): `public/llms.txt`, and the map prompt ends with the link (tests/ai-guide.cjs). Few
   assistants fetch it unasked, but one that reads web pages can look things up. (4) Point the prompts at the templates zip (`columns.md` and the
   examples) as an attachment. Not chosen: `AGENTS.md` in the public repo (people work on the site, not in the repo, and agent files stay local), a
   downloadable skill (Claude only).
-- **A sentence for AI in the saved map file** (the owner, 2026-11-27: so that an assistant asked to look at a saved file picks it up; a
-  file-format addition, so the owner OKs the field and its words before it is built): one plain English sentence in the envelope, near the top so
-  it is read first, e.g. `"about": "A map file of the Ticket to Ride map editor, https://www.hagstrom.nu/ttr/ (open it with Import → Open
-  files…). Its Help has prompts for building a map and tickets with an AI assistant; for AI assistants: https://www.hagstrom.nu/ttr/llms.txt"`.
-  To weigh: top level or inside `app` (each save writes `app` anew, so the words follow the build that saved; older builds keep an unknown top-level
-  name under rule 3 and write it back unchanged); the reader ignores it, never trusts it, and a file without it opens as before; the network,
-  background and ticket files too, or only the map. Not in the CSV files: a line before the header breaks other spreadsheet programs, and the
-  `Editor` column already names the build; a line in the templates' `columns.md` instead.
+- **A word for AI in every saved file**: built 2026-11-27 on the owner's go ("börja bygga detta") for an object `about` in the envelope (text:
+  what the file is, unofficial, sends nothing, the map is its maker's, how to open it, Help's AI prompt; links `web`, `format`, `source`, `forAI`),
+  in every kind of file, after `app`; written anew by each build, never read, not carried from a file read (the envelope is written fresh; rule 3
+  is about the payload). docs/FILE-FORMAT.md, "A word to whoever reads the file". Not in the CSV files (a line before the header breaks other
+  spreadsheet programs); a line in docs/CSV.md, and so in the templates' `columns.md`, instead. Left: when the ticket prompt is built, the text may
+  say Help has prompts for a map and its tickets.
 - **A whole-code review by Codex** (the owner, 2026-11-21: after 1.8.0): not a range but the whole editor, about 11,000 lines of app and as much of
   tests, with files and data loss, import, print and access first. The prompt from `docs/user-test-2026-11-21/PROMPT-CODEX.md` as the start.
 - **From the visitor test of 1.8.0 in Claude desktop** (2026-11-21). Done 2026-11-22 (section 92): a standing Extended board fits the height of the area,

@@ -85,6 +85,9 @@ export function fileSlug(name: string): string {
   return slug || "my-map";
 }
 
+/** The page for AI assistants (public/llms.txt), which the prompt ends by pointing at; every saved file points at it too (FILE_ABOUT). */
+export const LLMS_TXT = "https://www.hagstrom.nu/ttr/llms.txt";
+
 /** Where the person's own wishes go when none are typed in the guide: a line to replace in the prompt itself before it is sent. */
 export const WISHES_PLACEHOLDER = "[Write your own wishes here, or delete this line: places that must be on the map, a theme, a part of the land to stress, how long or hard the game should be.]";
 
@@ -129,5 +132,7 @@ Make a network where every stop can be reached, each stop but a dead end (below)
 
 Deliver the result as two files I can download, named exactly ${stopsFile} and ${routesFile}, in this same answer: do not stop to ask whether I want them. If you can create files (with code, a file tool or an attachment), create both and give me the links to download them. Only if you cannot create files, put each in a code block of its own, ${stopsFile} first, so that I can save it under that name.
 
-Then say in a few lines what you chose and why, and name any route whose distance does not fit its length.`;
+Then say in a few lines what you chose and why, and name any route whose distance does not fit its length.
+
+More about the editor and its files, if you can read web pages: ${LLMS_TXT}`;
 }

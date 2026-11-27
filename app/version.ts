@@ -9,7 +9,10 @@ export type Release = { version: string; date: string; title: string; changes: s
 // Changes made since the last release, written as they are made, in the same plain words. They go at
 // the top of CHANGELOG.md under Unreleased, and become the notes of the next version when it is
 // decided; the What's new page in the editor shows released versions only.
-export const UNRELEASED: string[] = [];
+export const UNRELEASED: string[] = [
+  "Every file the editor saves now begins with a few plain words on what it is and where the editor is, so that a person, or an AI assistant asked to look at the file, knows what they are holding. Nothing of your map is in them, and files from earlier versions open as before.",
+  "A page for AI assistants, hagstrom.nu/ttr/llms.txt, says what the editor does and what its files and spreadsheets hold. The prompt in Help → Build a map with AI… ends by pointing at it.",
+];
 
 export const RELEASES: Release[] = [
   {

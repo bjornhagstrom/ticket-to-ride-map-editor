@@ -9,7 +9,7 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "ttr-ai-guide-"));
-execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/ai-guide-text.ts", "app/csv-import.ts", "app/map-data.ts", "app/map-analysis.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
+execFileSync(path.join(root, "node_modules", ".bin", "tsc"), ["app/ai-guide-text.ts", "app/csv-import.ts", "app/map-data.ts", "app/map-analysis.ts", "app/map-storage.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--moduleResolution", "node", "--skipLibCheck", "--lib", "es2022,dom"], { cwd: root, stdio: "inherit" });
 const guide = require(path.join(out, "ai-guide-text.js"));
 const csv = require(path.join(out, "csv-import.js"));
 const analysis = require(path.join(out, "map-analysis.js"));
@@ -104,6 +104,32 @@ const exampleMap = { ...standard, stops: example.stops, routes: example.routes }
 const misfit = analysis.routeSpacing(exampleMap, boardDefinition(standard).widthMm).filter((s) => s.verdict !== "ok");
 check("and on the standard board every route of it fits its length, and none crosses another", misfit.length === 0 && analysis.crossings(exampleMap).length === 0, misfit.map((s) => `${s.route.length} ${s.verdict}`).join(", "));
 check("its stops stand where the file says (the coordinates are the board's own)", example.stops.find((s) => s.name === "Highfield").x === 440 && example.stops.find((s) => s.name === "Highfield").y === 380);
+
+// The page for AI assistants, public/llms.txt, served at /ttr/llms.txt (the owner, 2026-11-27): what the editor does and what its files hold, for an
+// assistant that reads web pages; the prompt and every saved file point at it.
+const LLMS = "https://www.hagstrom.nu/ttr/llms.txt";
+check("the prompt ends by pointing at the page for AI assistants", prompt.trimEnd().endsWith(`More about the editor and its files, if you can read web pages: ${LLMS}`), prompt.slice(-160));
+const llmsFile = path.join(root, "public", "llms.txt");
+const llms = fs.existsSync(llmsFile) ? fs.readFileSync(llmsFile, "utf8") : "";
+check("public/llms.txt is there, with a title and a one-line summary as llms.txt pages begin", /^# Ticket to Ride Map Editor\n\n> .{80,}\n/.test(llms), llms.slice(0, 120));
+check("it says the editor is unofficial and not affiliated with the game's publisher", /unofficial/.test(llms) && /not affiliated with/.test(llms));
+check("and that the editor runs in the browser and sends the map nowhere", /runs in the browser/.test(llms) && /sends nothing/.test(llms));
+check("it gives the three spreadsheets by the columns the editor reads, as the prompts ask for them", /Name,Type,X,Y/.test(llms) && /From,To,Length,Colour/.test(llms) && /Deck,From,To,Points/.test(llms));
+check("and the map file by its envelope", /"format": "ticket-to-ride-map"/.test(llms) && /"payload"/.test(llms));
+const appText = fs.readdirSync(path.join(root, "app")).filter((f) => /\.(tsx?|ts)$/.test(f)).map((f) => fs.readFileSync(path.join(root, "app", f), "utf8")).join("\n");
+const menus = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => /→/.test(m)).flatMap((m) => m.split(" → "));
+check("every menu it names (in bold, with →) is one the editor has, word for word", menus.length >= 5 && menus.every((item) => appText.includes(item.replace("…", "…"))), JSON.stringify(menus.filter((item) => !appText.includes(item))));
+const links = [...llms.matchAll(/\]\((https?:[^)\s]+)\)/g)].map((m) => m[1]);
+const repoLinks = links.filter((l) => l.startsWith("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/"));
+check("every link into the repository names a file it has", repoLinks.length >= 3 && repoLinks.every((l) => fs.existsSync(path.join(root, l.replace("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/", "")))), JSON.stringify(repoLinks));
+check("and every other link is the editor's own site or its repository", links.every((l) => l.startsWith("https://www.hagstrom.nu/ttr/") || l.startsWith("https://github.com/bjornhagstrom/ticket-to-ride-map-editor")), JSON.stringify(links));
+const exampleJson = (llms.match(/```json\n([\s\S]*?)\n```/) || [])[1];
+const storage = require(path.join(out, "map-storage.js"));
+let exampleOpened = null;
+try { exampleOpened = storage.normalizeMap(storage.readMapFile(JSON.parse(exampleJson)).payload); } catch (error) { exampleOpened = String(error); }
+check("the map file it shows is one the editor opens as it stands: two stops, a route and a ticket between them, of the types and colour it names", exampleOpened && exampleOpened.stops && exampleOpened.stops.length === 2 && exampleOpened.routes.length === 1 && exampleOpened.routes[0].color === "red" && exampleOpened.stops.every((s) => s.type === "city") && exampleOpened.tickets.length === 1 && exampleOpened.tickets[0].a === "s1", typeof exampleOpened === "string" ? exampleOpened : JSON.stringify({ stops: exampleOpened && exampleOpened.stops && exampleOpened.stops.length }));
+check("its about is the one every saved file carries, shortened", JSON.parse(exampleJson).about.web === storage.FILE_ABOUT.web && storage.FILE_ABOUT.text.startsWith(JSON.parse(exampleJson).about.text.replace("…", "")));
+check("it names no AI assistant by brand, so it reads the same to all of them", !/\b(Claude|ChatGPT|Gemini|Copilot|OpenAI|Anthropic)\b/.test(llms));
 
 for (const line of ok) console.log(`  ok    ${line}`);
 for (const line of bad) console.log(`  FAIL  ${line}`);

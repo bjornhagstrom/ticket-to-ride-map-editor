@@ -219,6 +219,44 @@ check("a name from a script that has no such letters is called map as before", s
   check("a folded note is still folded after a round trip through a map file", back.notes.length > 0 && back.notes.every((note) => note.collapsed === true), JSON.stringify(back.notes.map((n) => n.collapsed)));
 }
 
+// A word to whoever reads the file, a person or an AI assistant asked to look at it (the owner, 2026-11-27): `about` in the envelope, the same in
+// every file, written by every build that writes the file and never carried from a file that was read.
+{
+  const WEB = "https://www.hagstrom.nu/ttr/";
+  const REPO = "https://github.com/bjornhagstrom/ticket-to-ride-map-editor";
+  const kinds = ["map", "network", "background", "tickets"];
+  const files = kinds.map((kind) => JSON.parse(JSON.stringify(storage.writeMapFile(kind, storage.mapPayload(sample), sample))));
+  const about = files[0].about || {};
+  const text = typeof about.text === "string" ? about.text : "";
+  check("a file says what it is to whoever reads it: about, with a text and four links", text.length > 80 && ["web", "format", "source", "forAI"].every((key) => typeof about[key] === "string"), JSON.stringify(about));
+  check("the text says it is a map file of Ticket to Ride Map Editor, a free tool in the browser", /map file made with Ticket to Ride Map Editor/.test(text) && /free tool that runs in the browser/.test(text), text);
+  check("that the editor is unofficial and not affiliated with the game's publisher", /unofficial tool, not affiliated with the game's publisher/.test(text), text);
+  check("that the editor sends nothing anywhere and the map belongs to whoever made it", /sends nothing anywhere/.test(text) && /map belongs to whoever made it/.test(text), text);
+  check("how to open it, by the menu's own words, and that Help shows how to build a map with an AI assistant", /Import → Open files…/.test(text) && /Help shows how to build a map with an AI assistant/.test(text), text);
+  check("the links: the editor, the file format, the source and the page for AI assistants", about.web === WEB && about.format === `${REPO}/blob/main/docs/FILE-FORMAT.md` && about.source === REPO && about.forAI === `${WEB}llms.txt`, JSON.stringify(about));
+  check("the format link names a file the repository has, and the page for AI assistants is one the site serves (public/llms.txt)", fs.existsSync(path.join(root, "docs/FILE-FORMAT.md")) && fs.existsSync(path.join(root, "public/llms.txt")));
+  check("about stands early, after app and before board and payload, so it is read before the map", Object.keys(files[0]).join() === "format,version,kind,written,app,about,board,payload", Object.keys(files[0]).join());
+  check("every kind of file carries the same about", files.every((f) => JSON.stringify(f.about) === JSON.stringify(about)));
+  const other = { ...sample, name: "Quite another map", stops: sample.stops.map((stop) => ({ ...stop, name: stop.name + " Town" })) };
+  const otherFile = storage.writeMapFile("map", storage.mapPayload(other), other);
+  check("and so does any other map: it holds nothing of the map itself", JSON.stringify(otherFile.about) === JSON.stringify(about) && !JSON.stringify(about).includes(sample.name) && !sample.stops.some((stop) => JSON.stringify(about).includes(`"${stop.name}`)));
+  check("the text is plain words, without markup that a reader would see as symbols", !/[<>*_`#\[\]]/.test(text), text);
+
+  // Reading: about is the envelope's, never the map's.
+  const read = storage.readMapFile(files[0]);
+  const opened = storage.normalizeMap(read.payload);
+  check("reading a file leaves about out of the map: not in the payload, not kept under unknown", read.payload.about === undefined && !(opened.unknown && "about" in opened.unknown), JSON.stringify(opened.unknown || {}));
+  const stale = { ...files[0], about: { text: "Written by an editor long ago.", web: "https://example.org/", extra: 1 } };
+  const again = JSON.parse(JSON.stringify(storage.writeMapFile("map", storage.mapPayload(storage.normalizeMap(storage.readMapFile(stale).payload)), sample)));
+  check("a file read and written again carries this build's about, never the one it came with", JSON.stringify(again.about) === JSON.stringify(about), JSON.stringify(again.about));
+  const without = { ...files[0] }; delete without.about;
+  check("a file without about, as every file before it, opens as it always did", JSON.stringify(storage.normalizeMap(storage.readMapFile(without).payload)) === JSON.stringify(opened));
+  const odd = [null, 7, "just a text", [1, 2], { text: 5 }, JSON.parse('{"__proto__": {"polluted": true}, "text": {"toString": 1}}')];
+  const oddOpen = odd.map((value) => { try { return JSON.stringify(storage.normalizeMap(storage.readMapFile({ ...files[0], about: value }).payload)) === JSON.stringify(opened); } catch (error) { return false; } });
+  check("an odd about (null, a number, a text, a list, a wrong text, __proto__) opens the file all the same", oddOpen.every(Boolean) && ({}).polluted === undefined, JSON.stringify(oddOpen));
+  check("the build says what it writes in one place: FILE_ABOUT, the same object", JSON.stringify(storage.FILE_ABOUT) === JSON.stringify(about));
+}
+
 console.log("PASS:"); ok.forEach((line) => console.log("  ✓ " + line));
 if (bad.length) { console.log("FAIL:"); bad.forEach((line) => console.log("  ✗ " + line)); }
 console.log(`\n${ok.length} passed, ${bad.length} failed`);

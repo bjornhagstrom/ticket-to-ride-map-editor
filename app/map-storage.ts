@@ -181,12 +181,24 @@ export { APP_VERSION };
 
 export type FileKind = "map" | "background" | "network" | "tickets";
 
+// A word to whoever reads a file, a person or an AI assistant asked to look at it (the owner, 2026-11-27): what the file is, where the editor is, and
+// where to read more. The same in every file and every kind, written anew by every build that writes the file, and never read: a file keeps no about
+// from the file it was read from (the envelope is written fresh, docs/FILE-FORMAT.md). Plain words, no markup: it is read as it stands in the JSON.
+export const FILE_ABOUT = {
+  text: "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor sends nothing anywhere, and the map belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
+  web: "https://www.hagstrom.nu/ttr/",
+  format: "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md",
+  source: "https://github.com/bjornhagstrom/ticket-to-ride-map-editor",
+  forAI: "https://www.hagstrom.nu/ttr/llms.txt",
+} as const;
+
 export type MapFileEnvelope<T = unknown> = {
   format: typeof FILE_FORMAT;
   version: number;
   kind: FileKind;
   written: string;
   app: { name: string; version: string };
+  about: typeof FILE_ABOUT;
   board: { width: number; height: number };
   payload: T;
 };
@@ -199,6 +211,7 @@ export function writeMapFile<T>(kind: FileKind, payload: T, data: Pick<MapData, 
     kind,
     written: new Date().toISOString(),
     app: { name: APP_NAME, version: APP_VERSION },
+    about: FILE_ABOUT,
     board: { width: board.width, height: board.height },
     payload,
   };

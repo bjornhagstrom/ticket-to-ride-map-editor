@@ -1,0 +1,69 @@
+# Ticket to Ride Map Editor
+
+> A free editor that runs in the browser for designing your own maps for games in the style of Ticket to Ride: draw a board, place the stops, join them with routes, build a deck of destination tickets, check the balance, and print it all to play on paper. An unofficial tool, not affiliated with the game's publisher.
+
+The editor is at https://www.hagstrom.nu/ttr/. It runs in the browser and sends nothing anywhere: the map is kept in the person's browser and moves only as files they export and import. There is nothing to install and no account. The editor talks to no AI assistant either; a person carries a prompt to you and your files back.
+
+This page is for an AI assistant helping someone with a map: what the editor does, what its files hold, and how to hand your work back so that it opens.
+
+## What the editor does
+
+- A board that lies or stands: the standard 2×3 panels, the extended 2×4, or a size of one's own. Positions are in board units; a lying 2×3 board is 1100 across and 731 down, a standing one 731 across and 1100 down, and the long side is always 1100.
+- Stops, and routes between them of a length in wagon spaces (1 and up) and one of nine colours: Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple. A double route is two routes between the same two stops. Routes can bend and curve; ferries and tunnels are marked with locomotives and wagon styles.
+- Wagon spaces are drawn at real size, so a printed route has room for real plastic trains, and **Map balance** says when a route is too short or too long for its spaces, which routes more tickets want than they can carry, dead ends, and crossings.
+- Decks of destination tickets. A ticket is worth the shortest path between its two stops, counted in wagon spaces (a double route counts once). **Build a full deck of tickets…** suggests a whole deck, measured against the official maps; several decks can sit side by side and be compared.
+- Print the board, the ticket cards and the rules, or save them as a PDF. Every print and export after a change gets the map's next version number.
+
+## How you can help
+
+- **A new map.** **Help → Build a map with AI…** gives the person a prompt with their board's size and the distance each route length needs. Answer it with two spreadsheets, stops and routes, which **Import → Open files…** opens together.
+- **Tickets.** Answer with a ticket spreadsheet. It arrives as a new deck beside the ones the map has, matched to the stops by name, so the decks can be compared. Work the points out with code, as shortest paths over the routes, not by eye.
+- **A saved map file.** It is JSON (see below). The map is under `payload`; everything outside it describes the file.
+- Prefer the spreadsheets to writing a map file by hand. The spreadsheet import forgives a great deal and says what it left out; a map file carries ids, styles and settings that are easy to get wrong.
+- Never make up ids. The spreadsheets need none; the editor gives every stop one.
+
+## The spreadsheets (CSV)
+
+A header row first, in any order and any case; comma, semicolon or tab between the columns.
+
+- Stops: `Name,Type,X,Y`. Type is `Regular`, `Junction` (a point where routes only meet; no ticket ends there and its name is not printed), `Ferry port`, or one of the map's own; empty means Regular. X and Y in board units, 0 at the left and top edge.
+- Routes: `From,To,Length,Colour`, with the stops' names exactly as in the stop file. A double route is two rows with the same two stops, usually in two colours.
+- Tickets: `Deck,From,To,Points`, and `Long deck` (`yes`) for a ticket of a separate long deck.
+
+**Import → Templates to fill in (.zip)** gives a file to fill in for each, with a few example rows, and the full guide to every column.
+
+## The map file (JSON)
+
+**Export → Full map** writes it and **Import → Open files…** reads it. Every file has the same envelope:
+
+```json
+{
+  "format": "ticket-to-ride-map",
+  "version": 3,
+  "kind": "map",
+  "written": "2026-11-27T12:00:00.000Z",
+  "app": { "name": "Map prototypes", "version": "1.9.0" },
+  "about": { "text": "A map file made with Ticket to Ride Map Editor…", "web": "https://www.hagstrom.nu/ttr/" },
+  "board": { "width": 1100, "height": 731 },
+  "payload": {
+    "name": "My map",
+    "stops": [
+      { "id": "s1", "name": "Westport", "type": "city", "x": 200, "y": 400 },
+      { "id": "s2", "name": "Millbrook", "type": "city", "x": 300, "y": 400 }
+    ],
+    "routes": [{ "id": "r1", "a": "s1", "b": "s2", "length": 2, "color": "red", "type": "city" }],
+    "ticketSets": [{ "id": "main", "label": "Main deck" }],
+    "tickets": [{ "id": "t1", "a": "s1", "b": "s2", "points": 2, "set": "main" }]
+  }
+}
+```
+
+Routes and tickets name their stops by id (`a`, `b`). In the file a stop or route type is its id (`city` is the Regular stop and the Railway route), a colour is written in lower case. `kind` is `map`, `network`, `background` or `tickets`. A reader keeps every field it does not know and writes it back, so files pass safely between versions.
+
+## More
+
+- [The file format](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md): every field, and the rules a reader follows.
+- [The spreadsheet columns](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md): every column, and the other names the import understands.
+- [About the editor](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/README.md): what it is for, and where its numbers come from.
+- [What's new](https://www.hagstrom.nu/ttr/whats-new): the changes, version by version.
+- [The source code](https://github.com/bjornhagstrom/ticket-to-ride-map-editor), under the MIT licence, which covers the editor, not the game, its name or its maps.

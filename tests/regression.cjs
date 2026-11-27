@@ -3529,6 +3529,12 @@ const sectionStart = (n) => {
     check("and the figures above the map move on to it", /^Version 2$/.test((await versionBadge().textContent()).trim()), await versionBadge().textContent());
     const network = await saveExport("Network only");
     check("another export of the unchanged map keeps the number, in its name too", /-v2-/.test(network.name) && (await stored()).mapVersion.number === 2, network.name);
+    // A word to whoever reads the file (the owner, 2026-11-27): about, early in every file, pointing at the page for AI assistants, which the site serves.
+    const networkJson = JSON.parse(fs.readFileSync(network.file, "utf8"));
+    check("an exported map says what it is to whoever reads it, before the map itself: about, with the editor's address", fullJson.about && /Ticket to Ride Map Editor/.test(fullJson.about.text) && fullJson.about.web === "https://www.hagstrom.nu/ttr/" && Object.keys(fullJson).indexOf("about") < Object.keys(fullJson).indexOf("payload"), JSON.stringify(fullJson.about));
+    check("and a network file the same words", JSON.stringify(networkJson.about) === JSON.stringify(fullJson.about));
+    const llms = await vp.request.get(new URL("llms.txt", BASE).href);
+    check("the page for AI assistants is served beside the editor, as plain text", llms.ok() && /^text\/plain/.test(llms.headers()["content-type"] || "") && /^# Ticket to Ride Map Editor/.test(await llms.text()), `${llms.status()} ${llms.headers()["content-type"]}`);
 
     // An older copy of the same map brought back in: warned, with a new name suggested.
     const older = JSON.parse(JSON.stringify(fullJson));
