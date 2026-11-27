@@ -37,8 +37,8 @@ in the same commit as the work (AGENTS.md).
   distances (tickets per stop, reach = the smaller of the map's longest shortest path and the rule's length cap × wagons per player, the five
   length shares, most tickets on one stop, the share of routes on no ticket's path; the Generic rule's figures, or the map's own rule). Points are
   the shortest path; the assistant is asked to work them out with code, and the editor's ticket review shows a wrong one. The deck comes in beside
-  the others, so it can be set against one from Build a full deck. A draft, tried on the owner's Örebro map first, is in this session's notes
-  (2026-11-27). (2) **Help → Review my map with AI**: a prompt that carries the editor's own figures (Map balance, crowded routes, tickets that
+  the others, so it can be set against one from Build a full deck. A draft, to be tried on the owner's Örebro map first, is in
+  docs/PROPOSAL-AI-TICKETS.md. (2) **Help → Review my map with AI**: a prompt that carries the editor's own figures (Map balance, crowded routes, tickets that
   cannot be made), which no assistant can work out from the CSV, for help reading and fixing them. (3) **`/ttr/llms.txt`**: what the editor
   does, the three CSV files and the map file in short, that it talks to no server, where the templates are; every prompt ends with the link. Few
   assistants fetch it unasked, but one that reads web pages can look things up. (4) Point the prompts at the templates zip (`columns.md` and the
