@@ -4,7 +4,7 @@
 
 The editor is at https://www.hagstrom.nu/ttr/. It runs in the browser and sends nothing anywhere: the map is kept in the person's browser and moves only as files they export and import. There is nothing to install and no account. The editor talks to no AI assistant either; a person carries a prompt to you and your files back.
 
-This page is for an AI assistant helping someone with a map: what the editor does, what its files hold, and how to hand your work back so that it opens.
+In its own menus the editor calls itself Map prototypes. This page is for an AI assistant helping someone with a map: what the editor does, what its files hold, and how to hand your work back so that it opens.
 
 ## What the editor does
 
@@ -58,12 +58,13 @@ A header row first, in any order and any case; comma, semicolon or tab between t
 }
 ```
 
-Routes and tickets name their stops by id (`a`, `b`). In the file a stop or route type is its id (`city` is the Regular stop and the Railway route), a colour is written in lower case. `kind` is `map`, `network`, `background` or `tickets`. A reader keeps every field it does not know and writes it back, so files pass safely between versions.
+Routes and tickets name their stops by id (`a`, `b`). In the file a stop or route type is its id (`city` is the Regular stop and the Railway route).
+In the file a colour is written by its id: `neutral` (Grey), `red` (Red), `blue` (Blue), `green` (Green), `yellow` (Yellow), `black` (Black), `white` (White), `orange` (Orange), `purple` (Purple). The spreadsheets take the names, and `grey` too. `kind` is `map`, `network`, `background` or `tickets`. A reader keeps every field it does not know in the payload and writes it back, so maps pass safely between versions; the envelope around it is written anew by each build.
 
 ## More
 
 - [The file format](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md): every field, and the rules a reader follows.
 - [The spreadsheet columns](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/CSV.md): every column, and the other names the import understands.
 - [About the editor](https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/README.md): what it is for, and where its numbers come from.
-- [What's new](https://www.hagstrom.nu/ttr/whats-new): the changes, version by version.
+- [What's new](https://www.hagstrom.nu/ttr/whats-new/): the changes, version by version.
 - [The source code](https://github.com/bjornhagstrom/ticket-to-ride-map-editor), under the MIT licence, which covers the editor, not the game, its name or its maps.

@@ -177,6 +177,10 @@ If nothing is found it says that, and what it looked at; it does not invent find
   the reviewer filed it under item 9. The prompt now says that the wording of a label is a finding only when it
   contradicts `docs/TERMINOLOGY.md`.
 
+- *2026-11-27, the review of `about` (uncertain, 55).* That `https://www.hagstrom.nu/ttr/` might be a dead address, as the
+  repository elsewhere writes `https://hagstrom.nu/ttr/`. The bare address answers 301 to the `www` one, which answers 200, so `www` is the
+  address the site itself names; the reviewer could not reach the network and said so.
+
 ## Testing the reviewer
 
 `node scripts/review-seeds.cjs` makes a branch `review-seed-trial` from `main` with the files in
@@ -264,6 +268,7 @@ One line a review since the trials above (the shared rules, 07: what was found, 
 | 2026-10-17 | 1.7.2 | findings | fixed before the release |
 | 2026-10-18 | zoom | handle colours lost inside the box that keeps their size; Space no longer pressed a focused button; the zoom bar's kept place could lie outside the area; Map balance at 721–1050 px and the lit ticket's chip; a print check that could not fail | all fixed with checks (654163a) |
 | 2026-11-21 | wagon spaces | 1 BLOCKER (Custom size made a map with spaces of its own a custom board), 3 SHOULD (typing 20 in Length emptied it; a length under Real sizes dropped the width; the lanes' millimetres held only on 2 × 3), 2 NOTE | each confirmed by a check that failed first; all fixed (4c1ccae) |
+| 2026-11-27 | `about` in every file, `llms.txt` (fdd8687, opus, read-only by instruction: this session started outside the repo, so the agent and its hook were not loaded) | 1 SHOULD (llms.txt said colours are written in lower case, but grey is `neutral`), 2 NOTE (rule 3 promised more than the envelope keeps; a `replace` that did nothing), 3 uncertain (the www address, the name Map prototypes, "From 1.10.0") | the SHOULD and both NOTEs held: fixed with checks that failed first; the name and the version wording taken up; the www address did not hold (see below) |
 
 ## Sources
 

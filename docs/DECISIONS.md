@@ -145,7 +145,7 @@ blank.
 ## Files carry a version and keep what they do not understand
 
 **Chosen.** Every file has an envelope with a schema version, and any field a reader does not
-recognise is written back out untouched.
+recognise in the payload is written back out untouched (the envelope itself is written anew by each build).
 
 **Why.** Once files are in other people's hands the format is fixed. Without a version there is
 nowhere to hang a migration; without preserving unknown fields, two people on different builds

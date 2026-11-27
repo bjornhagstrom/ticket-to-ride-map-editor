@@ -29,7 +29,7 @@ Every file has the same wrapper.
 | `kind` | `map`, `background`, `network` or `tickets`. |
 | `written` | When it was written, ISO 8601. For your information; nothing depends on it. |
 | `app` | What wrote it: the name and the version of the editor (`1.2.0`). For tracing a problem back to a build, and read from 1.3.0 on for a warning (rule 7). |
-| `about` | A word to whoever reads the file, a person or an AI assistant: what it is, that the editor is unofficial and sends nothing anywhere, and links to the editor, this page, the source and the page for AI assistants (`/ttr/llms.txt`). The same in every file; never read. From 1.10.0: see *A word to whoever reads the file* below. |
+| `about` | A word to whoever reads the file, a person or an AI assistant: what it is, that the editor is unofficial and sends nothing anywhere, and links to the editor, this page, the source and the page for AI assistants (`/ttr/llms.txt`). The same in every file; never read. Added after 1.9.0: see *A word to whoever reads the file* below. |
 | `board` | The frame the coordinates are in. Positions in the payload are in these units. |
 | `payload` | The content. Its shape depends on `kind`. |
 
@@ -124,8 +124,8 @@ styles and settings are only in the JSON files.
 2. **A newer version is refused, not guessed at.** If `version` is higher than the reader
    understands, it says so and names both versions. It never opens the file part way and drops the
    rest.
-3. **Unknown fields survive.** Anything the reader does not recognise is carried along and written
-   back out unchanged. Two people on different versions can pass a file back and forth without
+3. **Unknown fields survive.** Anything the reader does not recognise in the payload (the map and its parts) is carried along and written
+   back out unchanged. The envelope is not: each build writes it anew, so a field added to the envelope by hand is not kept. Two people on different versions can pass a file back and forth without
    either of them destroying what the other added. This is the property that makes the format safe
    to share before it has settled.
 4. **A file carries what it refers to.** No file points at a style it does not include.
@@ -167,7 +167,7 @@ Nothing is added to the file. A text in the list is never changed without changi
 - Ids are opaque strings, unique within a file. Do not read anything into their form.
 - Coordinates are numbers in the `board` frame. A map opened at a different board size is rescaled
   by the reader.
-- Unknown fields are preserved.
+- Unknown fields in the payload are preserved.
 
 ## What may change
 
@@ -354,7 +354,7 @@ live.
 
 ### A word to whoever reads the file
 
-From 1.10.0 every file the editor writes, of every kind, carries `about` in the envelope, after `app` and before `board` and `payload`, so that
+Added after 1.9.0, an addition: every file the editor writes, of every kind, carries `about` in the envelope, after `app` and before `board` and `payload`, so that
 a person or an AI assistant who opens the file sees it before the map (the owner, 2026-11-27):
 
 ```json
@@ -369,7 +369,7 @@ a person or an AI assistant who opens the file sees it before the map (the owner
 
 It says nothing of the map, so it is the same in every file a build writes (`FILE_ABOUT` in `app/map-storage.ts`). It is written, never read: a
 reader takes nothing from it, an odd value in it (a number, a list, `__proto__`) opens the file all the same, and a file without it, as every
-file before 1.10.0, opens as it always did. It is the envelope's and not the map's, so it is not one of the unknown fields a reader carries
+file from 1.9.0 and before, opens as it always did. It is the envelope's and not the map's, so it is not one of the unknown fields a reader carries
 (rule 3, which is about the payload): a file read and written again carries the `about` of the build that wrote it, and older builds, which
 know nothing of it, write their files without it. No schema version changes. `tests/file-format.cjs` holds these, and section 39 of the browser
 suite reads it in a real export. `/ttr/llms.txt` (`public/llms.txt`), the page it points at, says what the editor does and what its files and

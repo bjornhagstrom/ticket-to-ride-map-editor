@@ -118,7 +118,7 @@ check("it gives the three spreadsheets by the columns the editor reads, as the p
 check("and the map file by its envelope", /"format": "ticket-to-ride-map"/.test(llms) && /"payload"/.test(llms));
 const appText = fs.readdirSync(path.join(root, "app")).filter((f) => /\.(tsx?|ts)$/.test(f)).map((f) => fs.readFileSync(path.join(root, "app", f), "utf8")).join("\n");
 const menus = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => /→/.test(m)).flatMap((m) => m.split(" → "));
-check("every menu it names (in bold, with →) is one the editor has, word for word", menus.length >= 5 && menus.every((item) => appText.includes(item.replace("…", "…"))), JSON.stringify(menus.filter((item) => !appText.includes(item))));
+check("every menu it names (in bold, with →) is one the editor has, word for word", menus.length >= 5 && menus.every((item) => appText.includes(item)), JSON.stringify(menus.filter((item) => !appText.includes(item))));
 const links = [...llms.matchAll(/\]\((https?:[^)\s]+)\)/g)].map((m) => m[1]);
 const repoLinks = links.filter((l) => l.startsWith("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/"));
 check("every link into the repository names a file it has", repoLinks.length >= 3 && repoLinks.every((l) => fs.existsSync(path.join(root, l.replace("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/", "")))), JSON.stringify(repoLinks));
@@ -129,6 +129,12 @@ let exampleOpened = null;
 try { exampleOpened = storage.normalizeMap(storage.readMapFile(JSON.parse(exampleJson)).payload); } catch (error) { exampleOpened = String(error); }
 check("the map file it shows is one the editor opens as it stands: two stops, a route and a ticket between them, of the types and colour it names", exampleOpened && exampleOpened.stops && exampleOpened.stops.length === 2 && exampleOpened.routes.length === 1 && exampleOpened.routes[0].color === "red" && exampleOpened.stops.every((s) => s.type === "city") && exampleOpened.tickets.length === 1 && exampleOpened.tickets[0].a === "s1", typeof exampleOpened === "string" ? exampleOpened : JSON.stringify({ stops: exampleOpened && exampleOpened.stops && exampleOpened.stops.length }));
 check("its about is the one every saved file carries, shortened", JSON.parse(exampleJson).about.web === storage.FILE_ABOUT.web && storage.FILE_ABOUT.text.startsWith(JSON.parse(exampleJson).about.text.replace("…", "")));
+const { colorLabels } = require(path.join(out, "map-data.js"));
+const colourLine = (llms.split("\n").find((line) => /colour is written by its id/.test(line)) || "");
+const colourIds = [...colourLine.matchAll(/`([a-z]+)` \(([A-Z][a-z]+)\)/g)].map((m) => [m[1], m[2]]);
+check("the map file's colours are given by the ids the editor stores, each beside the name a person sees (Grey is neutral)", colourIds.length === Object.keys(colorLabels).length && colourIds.every(([id, label]) => Object.hasOwn(colorLabels, id) && colorLabels[id] === label), JSON.stringify(colourIds));
+check("it promises to keep unknown fields only where the editor keeps them, in the payload", /keeps every field it does not know in the payload/.test(llms) && !/keeps every field it does not know and writes it back/.test(llms));
+check("it says the name the editor's own menus use, so that a person's words can be matched to this page", /Map prototypes/.test(llms.split("## The map file")[0]));
 check("it names no AI assistant by brand, so it reads the same to all of them", !/\b(Claude|ChatGPT|Gemini|Copilot|OpenAI|Anthropic)\b/.test(llms));
 
 for (const line of ok) console.log(`  ok    ${line}`);
