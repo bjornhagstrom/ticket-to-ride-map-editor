@@ -229,7 +229,7 @@ adding the seed's exact words to it.
   stops out (as written in `docs/CSV.md`), and the example rules give 22 and 18 wagons for four and five players
   while the map holds one wagon count.
 
-- **2026-10-10, an independent review by Codex** of 1.0.0 to `ce8149f` (the basis: `~/Developer/ttr-codex-review-prompt.md`, outside the
+- **2026-10-10, an independent review by Codex** of 1.0.0 to `ce8149f` (the basis: `~/Developer/ttr/archive/ttr-codex-review-prompt.md`, outside the
   repo). Four findings, all reproduced and fixed with the checks written first (`tests/codex-findings.cjs`, section 66 of the browser
   suite): (1) **BLOCKER**, a board name that a plain object has anyway (`__proto__`, `constructor`, `toString`) was read as an old
   board by `legacyFormats[value.format]` and made every coordinate NaN, which a save turned into null and the next reading threw
