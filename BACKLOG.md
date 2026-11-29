@@ -117,6 +117,11 @@ in the same commit as the work (AGENTS.md).
 
 ## Smaller follow-ups
 
+- **Build a map with AI, step 4: no dragging needed** (the owner, 2026-11-29: in the next release): the step still says "then drag the stops into
+  place", from the first guide, when the prompt asked for latitude and longitude. Since the second version the stops land where the files put
+  them. New words: "Import them with **Import the spreadsheets** below. The stops land where the files put them. Open **Map balance** to see
+  whether a route is too short or too long for its wagons, and drag a stop a little where it is. Then make the map your own." A note in
+  UNRELEASED. The number of stops stays 40 by default (the owner: 40 is right; 80 is the most the board holds, not a suggestion).
 - **Bend a route of one wagon space as the longer ones bend** (the owner, 2026-11-27): a route of length 1 cannot be moved aside a little the
   way a longer one can by its bend points. The code draws a + at the middle of every stretch of a selected route whatever its length
   (`app/map-artwork.tsx`, `bend-insert-handle`), so the cause is to be found in the app first (is the + there, can it be reached between two
