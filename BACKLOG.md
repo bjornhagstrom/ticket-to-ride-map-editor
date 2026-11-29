@@ -122,6 +122,12 @@ in the same commit as the work (AGENTS.md).
   them. New words: "Import them with **Import the spreadsheets** below. The stops land where the files put them. Open **Map balance** to see
   whether a route is too short or too long for its wagons, and drag a stop a little where it is. Then make the map your own." A note in
   UNRELEASED. The number of stops stays 40 by default (the owner: 40 is right; 80 is the most the board holds, not a suggestion).
+  In the same change (the owner, 2026-11-29): it is not clear that the fields fill in the prompt as one types, and the examples in the
+  fields (Sweden 1900, the railways of Sweden around 1900, the wishes) look like text already typed, not suggestions, so the prompt seems to be
+  about Sweden when it asks the assistant to ask. So: the box's label "The prompt, as you fill it in" and a line under the fields "Everything you
+  type above goes into the prompt below"; the examples begin "e.g." and are drawn lighter and in italics, still readable (a contrast check);
+  the button "Copy the full prompt". Perhaps later: the part of the prompt just changed lights up briefly. Checks in section 93 of the browser
+  suite and tests/ai-guide.cjs, written first.
 - **Bend a route of one wagon space as the longer ones bend** (the owner, 2026-11-27): a route of length 1 cannot be moved aside a little the
   way a longer one can by its bend points. The code draws a + at the middle of every stretch of a selected route whatever its length
   (`app/map-artwork.tsx`, `bend-insert-handle`), so the cause is to be found in the app first (is the + there, can it be reached between two
