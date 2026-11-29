@@ -42,7 +42,7 @@ A header row first, in any order and any case; comma, semicolon or tab between t
   "version": 3,
   "kind": "map",
   "written": "2026-11-27T12:00:00.000Z",
-  "app": { "name": "Map prototypes", "version": "1.9.0" },
+  "app": { "name": "Map prototypes", "version": "1.10.0" },
   "about": { "text": "A map file made with Ticket to Ride Map Editor…", "web": "https://www.hagstrom.nu/ttr/" },
   "board": { "width": 1100, "height": 731 },
   "payload": {
