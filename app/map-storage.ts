@@ -185,7 +185,7 @@ export type FileKind = "map" | "background" | "network" | "tickets";
 // where to read more. The same in every file and every kind, written anew by every build that writes the file, and never read: a file keeps no about
 // from the file it was read from (the envelope is written fresh, docs/FILE-FORMAT.md). Plain words, no markup: it is read as it stands in the JSON.
 export const FILE_ABOUT = {
-  text: "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor sends nothing anywhere, and the map belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
+  text: "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor never uploads a map: it is kept in the browser, and it belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
   web: "https://www.hagstrom.nu/ttr/",
   format: "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md",
   source: "https://github.com/bjornhagstrom/ticket-to-ride-map-editor",

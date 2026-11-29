@@ -113,12 +113,19 @@ const llmsFile = path.join(root, "public", "llms.txt");
 const llms = fs.existsSync(llmsFile) ? fs.readFileSync(llmsFile, "utf8") : "";
 check("public/llms.txt is there, with a title and a one-line summary as llms.txt pages begin", /^# Ticket to Ride Map Editor\n\n> .{80,}\n/.test(llms), llms.slice(0, 120));
 check("it says the editor is unofficial and not affiliated with the game's publisher", /unofficial/.test(llms) && /not affiliated with/.test(llms));
-check("and that the editor runs in the browser and sends the map nowhere", /runs in the browser/.test(llms) && /sends nothing/.test(llms));
+check("and that the editor runs in the browser and never uploads a map, naming the one thing it fetches from elsewhere (Codex on 1.10.0)", /runs in the browser/.test(llms) && /never uploads a map/.test(llms) && /tour video/.test(llms) && /YouTube/.test(llms) && !/sends nothing/.test(llms));
+check("it gives a ticket's worth as the shortest path by default, and says a map may add a long-ticket bonus or a ferry premium (Codex on 1.10.0)", /shortest path[^.]*by default/.test(llms) && /long-ticket bonus/.test(llms) && /ferry premium/.test(llms));
 check("it gives the three spreadsheets by the columns the editor reads, as the prompts ask for them", /Name,Type,X,Y/.test(llms) && /From,To,Length,Colour/.test(llms) && /Deck,From,To,Points/.test(llms));
 check("and the map file by its envelope", /"format": "ticket-to-ride-map"/.test(llms) && /"payload"/.test(llms));
 const appText = fs.readdirSync(path.join(root, "app")).filter((f) => /\.(tsx?|ts)$/.test(f)).map((f) => fs.readFileSync(path.join(root, "app", f), "utf8")).join("\n");
-const menus = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => /→/.test(m)).flatMap((m) => m.split(" → "));
-check("every menu it names (in bold, with →) is one the editor has, word for word", menus.length >= 5 && menus.every((item) => appText.includes(item)), JSON.stringify(menus.filter((item) => !appText.includes(item))));
+// Each path is looked for under its own menu: from the menu's button in the toolbar to the end of that menu (Codex on 1.10.0: the words alone were
+// found anywhere, so Help → Full map passed).
+const toolbar = fs.readFileSync(path.join(root, "app", "map-editor.tsx"), "utf8");
+const menuOf = (name) => { const at = toolbar.search(new RegExp(`(?:<[A-Za-z]+ />)?${name}</Button></DropdownMenuTrigger>`)); return at < 0 ? "" : toolbar.slice(at, toolbar.indexOf("</DropdownMenuContent></DropdownMenu>", at)); };
+const paths = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => /→/.test(m)).map((m) => m.split(" → "));
+const wrongPaths = paths.filter(([menu, ...items]) => { const inside = menuOf(menu); return !inside || items.some((item) => !inside.includes(`${item}<`) && !inside.includes(`>${item}`)); });
+check("every menu path it names (in bold, with →) is found under that menu, word for word", paths.length >= 5 && wrongPaths.length === 0, JSON.stringify(wrongPaths));
+check("and the check itself sees a wrong menu: Help → Full map is not under Help", (() => { const inside = menuOf("Help"); return inside.length > 0 && !inside.includes("Full map"); })());
 const links = [...llms.matchAll(/\]\((https?:[^)\s]+)\)/g)].map((m) => m[1]);
 const repoLinks = links.filter((l) => l.startsWith("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/"));
 check("every link into the repository names a file it has", repoLinks.length >= 3 && repoLinks.every((l) => fs.existsSync(path.join(root, l.replace("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/", "")))), JSON.stringify(repoLinks));
@@ -132,8 +139,8 @@ check("its about is the one every saved file carries, shortened", JSON.parse(exa
 const { colorLabels } = require(path.join(out, "map-data.js"));
 const colourLine = (llms.split("\n").find((line) => /colour is written by its id/.test(line)) || "");
 const colourIds = [...colourLine.matchAll(/`([a-z]+)` \(([A-Z][a-z]+)\)/g)].map((m) => [m[1], m[2]]);
-check("the map file's colours are given by the ids the editor stores, each beside the name a person sees (Grey is neutral)", colourIds.length === Object.keys(colorLabels).length && colourIds.every(([id, label]) => Object.hasOwn(colorLabels, id) && colorLabels[id] === label), JSON.stringify(colourIds));
-check("it promises to keep unknown fields only where the editor keeps them, in the payload", /keeps every field it does not know in the payload/.test(llms) && !/keeps every field it does not know and writes it back/.test(llms));
+check("the map file's colours are given by the ids the editor stores, each once and beside the name a person sees (Grey is neutral)", colourIds.length === Object.keys(colorLabels).length && new Set(colourIds.map(([id]) => id)).size === colourIds.length && colourIds.every(([id, label]) => Object.hasOwn(colorLabels, id) && colorLabels[id] === label), JSON.stringify(colourIds));
+check("it promises to keep unknown fields only where the editor keeps them, in a map file's payload (Codex on 1.10.0: a background or network file keeps only what it knows)", /keeps every field it does not know in the payload of a map file/.test(llms) && /network, background and ticket files keep only what the editor knows/.test(llms));
 check("it says the name the editor's own menus use, so that a person's words can be matched to this page", /Map prototypes/.test(llms.split("## The map file")[0]));
 check("it names no AI assistant by brand, so it reads the same to all of them", !/\b(Claude|ChatGPT|Gemini|Copilot|OpenAI|Anthropic)\b/.test(llms));
 

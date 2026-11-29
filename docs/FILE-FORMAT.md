@@ -29,7 +29,7 @@ Every file has the same wrapper.
 | `kind` | `map`, `background`, `network` or `tickets`. |
 | `written` | When it was written, ISO 8601. For your information; nothing depends on it. |
 | `app` | What wrote it: the name and the version of the editor (`1.2.0`). For tracing a problem back to a build, and read from 1.3.0 on for a warning (rule 7). |
-| `about` | A word to whoever reads the file, a person or an AI assistant: what it is, that the editor is unofficial and sends nothing anywhere, and links to the editor, this page, the source and the page for AI assistants (`/ttr/llms.txt`). The same in every file; never read. Added after 1.9.0: see *A word to whoever reads the file* below. |
+| `about` | A word to whoever reads the file, a person or an AI assistant: what it is, that the editor is unofficial and never uploads a map, and links to the editor, this page, the source and the page for AI assistants (`/ttr/llms.txt`). The same in every file; never read. Added after 1.9.0: see *A word to whoever reads the file* below. |
 | `board` | The frame the coordinates are in. Positions in the payload are in these units. |
 | `payload` | The content. Its shape depends on `kind`. |
 
@@ -124,8 +124,9 @@ styles and settings are only in the JSON files.
 2. **A newer version is refused, not guessed at.** If `version` is higher than the reader
    understands, it says so and names both versions. It never opens the file part way and drops the
    rest.
-3. **Unknown fields survive.** Anything the reader does not recognise in the payload (the map and its parts) is carried along and written
-   back out unchanged. The envelope is not: each build writes it anew, so a field added to the envelope by hand is not kept. Two people on different versions can pass a file back and forth without
+3. **Unknown fields survive.** Anything the reader does not recognise in the payload of a map file (the map and its parts) is carried along and written
+   back out unchanged. The envelope is not: each build writes it anew, so a field added to the envelope by hand is not kept. Nor are the
+   network, background and ticket files: their readers take the parts they know into the open map, and a field of their own is left out. Two people on different versions can pass a file back and forth without
    either of them destroying what the other added. This is the property that makes the format safe
    to share before it has settled.
 4. **A file carries what it refers to.** No file points at a style it does not include.
@@ -167,7 +168,7 @@ Nothing is added to the file. A text in the list is never changed without changi
 - Ids are opaque strings, unique within a file. Do not read anything into their form.
 - Coordinates are numbers in the `board` frame. A map opened at a different board size is rescaled
   by the reader.
-- Unknown fields in the payload are preserved.
+- Unknown fields in a map file's payload are preserved.
 
 ## What may change
 
@@ -359,7 +360,7 @@ a person or an AI assistant who opens the file sees it before the map (the owner
 
 ```json
 "about": {
-  "text": "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor sends nothing anywhere, and the map belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
+  "text": "A map file made with Ticket to Ride Map Editor, a free tool that runs in the browser for designing your own boards. It is an unofficial tool, not affiliated with the game's publisher. The editor never uploads a map: it is kept in the browser, and it belongs to whoever made it. To open this file, go to the web address below and choose Import → Open files…. The editor's Help shows how to build a map with an AI assistant.",
   "web": "https://www.hagstrom.nu/ttr/",
   "format": "https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/docs/FILE-FORMAT.md",
   "source": "https://github.com/bjornhagstrom/ticket-to-ride-map-editor",
