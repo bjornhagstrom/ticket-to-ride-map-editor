@@ -8,15 +8,15 @@ In its own menus the editor calls itself Map prototypes. This page is for an AI 
 
 ## What the editor does
 
-- A board that lies or stands: the standard 2×3 panels, the extended 2×4, or a size of one's own. Positions are in board units; a lying 2×3 board is 1100 across and 731 down, a standing one 731 across and 1100 down, and the long side is always 1100.
+- A board that lies or stands: the standard 2x3 panels, the extended 2x4, or a size of one's own. Positions are in board units; a lying 2x3 board is 1100 across and 731 down, a standing one 731 across and 1100 down, and the long side is always 1100.
 - Stops, and routes between them of a length in wagon spaces (1 and up) and one of nine colours: Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple. A double route is two routes between the same two stops. Routes can bend and curve; ferries and tunnels are marked with locomotives and wagon styles.
 - Wagon spaces are drawn at real size, so a printed route has room for real plastic trains, and **Map balance** says when a route is too short or too long for its spaces, which routes more tickets want than they can carry, dead ends, and crossings.
-- Decks of destination tickets. A ticket is worth the shortest path between its two stops, counted in wagon spaces (a double route counts once), by default; a map may turn on a long-ticket bonus or a ferry premium in its settings, and then the points follow those. **Build a full deck of tickets…** suggests a whole deck, measured against the official maps; several decks can sit side by side and be compared.
+- Decks of destination tickets. A ticket is worth the shortest path between its two stops, counted in wagon spaces (a double route counts once), by default; a map may turn on a long-ticket bonus or a ferry premium in its settings, and then the points follow those. **Build a full deck of tickets...** suggests a whole deck, measured against the official maps; several decks can sit side by side and be compared.
 - Print the board, the ticket cards and the rules, or save them as a PDF. Every print and export after a change gets the map's next version number.
 
 ## How you can help
 
-- **A new map.** **Help → Build a map with AI…** gives the person a prompt with their board's size and the distance each route length needs. Answer it with two spreadsheets, stops and routes, which **Import → Open files…** opens together.
+- **A new map.** **Help > Build a map with AI...** gives the person a prompt with their board's size and the distance each route length needs. Answer it with two spreadsheets, stops and routes, which **Import > Open files...** opens together.
 - **Tickets.** Answer with a ticket spreadsheet. It arrives as a new deck beside the ones the map has, matched to the stops by name, so the decks can be compared. Work the points out with code, as shortest paths over the routes, not by eye, and ask whether the map has a long-ticket bonus or a ferry premium: the import takes the points as written.
 - **A saved map file.** It is JSON (see below). The map is under `payload`; everything outside it describes the file.
 - Prefer the spreadsheets to writing a map file by hand. The spreadsheet import forgives a great deal and says what it left out; a map file carries ids, styles and settings that are easy to get wrong.
@@ -30,11 +30,11 @@ A header row first, in any order and any case; comma, semicolon or tab between t
 - Routes: `From,To,Length,Colour`, with the stops' names exactly as in the stop file. A double route is two rows with the same two stops, usually in two colours.
 - Tickets: `Deck,From,To,Points`, and `Long deck` (`yes`) for a ticket of a separate long deck.
 
-**Import → Templates to fill in (.zip)** gives a file to fill in for each, with a few example rows, and the full guide to every column.
+**Import > Templates to fill in (.zip)** gives a file to fill in for each, with a few example rows, and the full guide to every column.
 
 ## The map file (JSON)
 
-**Export → Full map** writes it and **Import → Open files…** reads it. Every file has the same envelope:
+**Export > Full map** writes it and **Import > Open files...** reads it. Every file has the same envelope:
 
 ```json
 {
@@ -43,7 +43,7 @@ A header row first, in any order and any case; comma, semicolon or tab between t
   "kind": "map",
   "written": "2026-11-27T12:00:00.000Z",
   "app": { "name": "Map prototypes", "version": "1.10.0" },
-  "about": { "text": "A map file made with Ticket to Ride Map Editor…", "web": "https://www.hagstrom.nu/ttr/" },
+  "about": { "text": "A map file made with Ticket to Ride Map Editor...", "web": "https://www.hagstrom.nu/ttr/" },
   "board": { "width": 1100, "height": 731 },
   "payload": {
     "name": "My map",
@@ -58,7 +58,7 @@ A header row first, in any order and any case; comma, semicolon or tab between t
 }
 ```
 
-Routes and tickets name their stops by id (`a`, `b`). In the file a stop or route type is its id (`city` is the Regular stop and the Railway route).
+`version` is 3, or 4 for a standing board. Routes and tickets name their stops by id (`a`, `b`). In the file a stop or route type is its id (`city` is the Regular stop and the Railway route).
 In the file a colour is written by its id: `neutral` (Grey), `red` (Red), `blue` (Blue), `green` (Green), `yellow` (Yellow), `black` (Black), `white` (White), `orange` (Orange), `purple` (Purple). The spreadsheets take the names, and `grey` too. `kind` is `map`, `network`, `background` or `tickets`. A reader keeps every field it does not know in the payload of a map file and writes it back, so maps pass safely between versions. The envelope around it is written anew by each build, and network, background and ticket files keep only what the editor knows: do not count on a field of your own surviving in them.
 
 ## More

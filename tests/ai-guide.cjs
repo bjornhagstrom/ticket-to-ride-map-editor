@@ -116,15 +116,18 @@ check("it says the editor is unofficial and not affiliated with the game's publi
 check("and that the editor runs in the browser and never uploads a map, naming the one thing it fetches from elsewhere (Codex on 1.10.0)", /runs in the browser/.test(llms) && /never uploads a map/.test(llms) && /tour video/.test(llms) && /YouTube/.test(llms) && !/sends nothing/.test(llms));
 check("it gives a ticket's worth as the shortest path by default, and says a map may add a long-ticket bonus or a ferry premium (Codex on 1.10.0)", /shortest path[^.]*by default/.test(llms) && /long-ticket bonus/.test(llms) && /ferry premium/.test(llms));
 check("it gives the three spreadsheets by the columns the editor reads, as the prompts ask for them", /Name,Type,X,Y/.test(llms) && /From,To,Length,Colour/.test(llms) && /Deck,From,To,Points/.test(llms));
-check("and the map file by its envelope", /"format": "ticket-to-ride-map"/.test(llms) && /"payload"/.test(llms));
+check("and the map file by its envelope, with the schema version a standing board takes (the visitor test of 1.10.0)", /"format": "ticket-to-ride-map"/.test(llms) && /"payload"/.test(llms) && /`version` is 3, or 4 for a standing board/.test(llms));
 const appText = fs.readdirSync(path.join(root, "app")).filter((f) => /\.(tsx?|ts)$/.test(f)).map((f) => fs.readFileSync(path.join(root, "app", f), "utf8")).join("\n");
 // Each path is looked for under its own menu: from the menu's button in the toolbar to the end of that menu (Codex on 1.10.0: the words alone were
 // found anywhere, so Help → Full map passed).
 const toolbar = fs.readFileSync(path.join(root, "app", "map-editor.tsx"), "utf8");
 const menuOf = (name) => { const at = toolbar.search(new RegExp(`(?:<[A-Za-z]+ />)?${name}</Button></DropdownMenuTrigger>`)); return at < 0 ? "" : toolbar.slice(at, toolbar.indexOf("</DropdownMenuContent></DropdownMenu>", at)); };
-const paths = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => /→/.test(m)).map((m) => m.split(" → "));
+// Written in plain ASCII (the visitor test of 1.10.0: the site sends .txt with no character set, so × → … came out garbled), a menu path is
+// "Import > Open files..." and is compared with the editor's "Import → Open files…".
+check("llms.txt is plain ASCII, so it reads right whatever character set a server names or leaves out", /^[\x00-\x7f]*$/.test(llms), JSON.stringify([...new Set(llms.replace(/[\x00-\x7f]/g, ""))]));
+const paths = [...llms.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]).filter((m) => / > /.test(m)).map((m) => m.replace(/\.\.\./g, "…").split(" > "));
 const wrongPaths = paths.filter(([menu, ...items]) => { const inside = menuOf(menu); return !inside || items.some((item) => !inside.includes(`${item}<`) && !inside.includes(`>${item}`)); });
-check("every menu path it names (in bold, with →) is found under that menu, word for word", paths.length >= 5 && wrongPaths.length === 0, JSON.stringify(wrongPaths));
+check("every menu path it names (in bold, with >) is found under that menu, word for word", paths.length >= 5 && wrongPaths.length === 0, JSON.stringify(wrongPaths));
 check("and the check itself sees a wrong menu: Help → Full map is not under Help", (() => { const inside = menuOf("Help"); return inside.length > 0 && !inside.includes("Full map"); })());
 const links = [...llms.matchAll(/\]\((https?:[^)\s]+)\)/g)].map((m) => m[1]);
 const repoLinks = links.filter((l) => l.startsWith("https://github.com/bjornhagstrom/ticket-to-ride-map-editor/blob/main/"));
@@ -135,7 +138,7 @@ const storage = require(path.join(out, "map-storage.js"));
 let exampleOpened = null;
 try { exampleOpened = storage.normalizeMap(storage.readMapFile(JSON.parse(exampleJson)).payload); } catch (error) { exampleOpened = String(error); }
 check("the map file it shows is one the editor opens as it stands: two stops, a route and a ticket between them, of the types and colour it names", exampleOpened && exampleOpened.stops && exampleOpened.stops.length === 2 && exampleOpened.routes.length === 1 && exampleOpened.routes[0].color === "red" && exampleOpened.stops.every((s) => s.type === "city") && exampleOpened.tickets.length === 1 && exampleOpened.tickets[0].a === "s1", typeof exampleOpened === "string" ? exampleOpened : JSON.stringify({ stops: exampleOpened && exampleOpened.stops && exampleOpened.stops.length }));
-check("its about is the one every saved file carries, shortened", JSON.parse(exampleJson).about.web === storage.FILE_ABOUT.web && storage.FILE_ABOUT.text.startsWith(JSON.parse(exampleJson).about.text.replace("…", "")));
+check("its about is the one every saved file carries, shortened", JSON.parse(exampleJson).about.web === storage.FILE_ABOUT.web && storage.FILE_ABOUT.text.startsWith(JSON.parse(exampleJson).about.text.replace("...", "")));
 const { colorLabels } = require(path.join(out, "map-data.js"));
 const colourLine = (llms.split("\n").find((line) => /colour is written by its id/.test(line)) || "");
 const colourIds = [...colourLine.matchAll(/`([a-z]+)` \(([A-Z][a-z]+)\)/g)].map((m) => [m[1], m[2]]);
