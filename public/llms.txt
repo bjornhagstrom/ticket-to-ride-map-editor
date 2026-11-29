@@ -2,7 +2,7 @@
 
 > A free editor that runs in the browser for designing your own maps for games in the style of Ticket to Ride: draw a board, place the stops, join them with routes, build a deck of destination tickets, check the balance, and print it all to play on paper. An unofficial tool, not affiliated with the game's publisher.
 
-The editor is at https://www.hagstrom.nu/ttr/. It runs in the browser and never uploads a map: the map is kept in the person's browser and moves only as files they export and import. The one thing it fetches from elsewhere is the tour video in Help, from YouTube, when the person plays it. There is nothing to install and no account. The editor talks to no AI assistant either; a person carries a prompt to you and your files back.
+The editor is at https://www.hagstrom.nu/ttr/. It runs in the browser and never uploads a map: the map is kept in the person's browser and moves only as files they export and import. The one thing it reaches elsewhere for is the tour video in Help, from YouTube: it opens a connection when the pointer is on its picture, and loads the video when the person plays it. There is nothing to install and no account. The editor talks to no AI assistant either; a person carries a prompt to you and your files back.
 
 In its own menus the editor calls itself Map prototypes. This page is for an AI assistant helping someone with a map: what the editor does, what its files hold, and how to hand your work back so that it opens.
 
@@ -11,13 +11,13 @@ In its own menus the editor calls itself Map prototypes. This page is for an AI 
 - A board that lies or stands: the standard 2x3 panels, the extended 2x4, or a size of one's own. Positions are in board units; a lying 2x3 board is 1100 across and 731 down, a standing one 731 across and 1100 down, and the long side is always 1100.
 - Stops, and routes between them of a length in wagon spaces (1 and up) and one of nine colours: Grey, Red, Blue, Green, Yellow, Black, White, Orange, Purple. A double route is two routes between the same two stops. Routes can bend and curve; ferries and tunnels are marked with locomotives and wagon styles.
 - Wagon spaces are drawn at real size, so a printed route has room for real plastic trains, and **Map balance** says when a route is too short or too long for its spaces, which routes more tickets want than they can carry, dead ends, and crossings.
-- Decks of destination tickets. A ticket is worth the shortest path between its two stops, counted in wagon spaces (a double route counts once), by default; a map may turn on a long-ticket bonus or a ferry premium in its settings, and then the points follow those. **Build a full deck of tickets...** suggests a whole deck, measured against the official maps; several decks can sit side by side and be compared.
+- Decks of destination tickets. A ticket is worth the shortest path between its two stops, counted in wagon spaces (a double route counts once), by default. A deck rule of the map's own can give Extra points for the longest tickets, and then the decks the editor builds count them. **Build a full deck of tickets...** suggests a whole deck, measured against the official maps; several decks can sit side by side and be compared.
 - Print the board, the ticket cards and the rules, or save them as a PDF. Every print and export after a change gets the map's next version number.
 
 ## How you can help
 
 - **A new map.** **Help > Build a map with AI...** gives the person a prompt with their board's size and the distance each route length needs. Answer it with two spreadsheets, stops and routes, which **Import > Open files...** opens together.
-- **Tickets.** Answer with a ticket spreadsheet. It arrives as a new deck beside the ones the map has, matched to the stops by name, so the decks can be compared. Work the points out with code, as shortest paths over the routes, not by eye, and ask whether the map has a long-ticket bonus or a ferry premium: the import takes the points as written.
+- **Tickets.** Answer with a ticket spreadsheet. It arrives as a new deck beside the ones the map has, matched to the stops by name, so the decks can be compared. Work the points out with code, as shortest paths over the routes, not by eye, and ask whether the map's deck rule gives Extra points for the longest tickets: the import takes the points as written.
 - **A saved map file.** It is JSON (see below). The map is under `payload`; everything outside it describes the file.
 - Prefer the spreadsheets to writing a map file by hand. The spreadsheet import forgives a great deal and says what it left out; a map file carries ids, styles and settings that are easy to get wrong.
 - Never make up ids. The spreadsheets need none; the editor gives every stop one.

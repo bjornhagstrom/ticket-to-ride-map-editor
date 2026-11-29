@@ -168,7 +168,8 @@ const normalizeStopTypeStyles = (value: Partial<MapData>): StopTypeStyle[] => {
 //  - the payload sits under its own key, so file metadata and map data never share a namespace,
 //  - a file written before the envelope existed is read as version 1 and still opens,
 //  - a file from a newer build is refused with a message, never quietly stripped,
-//  - anything a reader does not understand is carried along and written back out untouched.
+//  - anything a reader does not understand in a map file's payload is carried along and written back out untouched (the envelope is
+//    written anew by each build; network, background and ticket files keep what the editor knows).
 export const FILE_FORMAT = "ticket-to-ride-map";
 // The newest version this build reads and writes. A lying map is still written as version 3, which
 // every version 3 reader opens unchanged; only a standing map needs 4, so that a reader that cannot
